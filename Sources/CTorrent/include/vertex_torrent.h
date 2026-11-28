@@ -91,6 +91,28 @@ vt_session* vt_session_create_configured_ex(const char* download_dir,
                                             const char* app_version,
                                             char** error_message);
 
+/* Extended startup entry point that also configures initial uTP (BEP 29) peer
+   transport while always setting mixed_mode_algorithm = prefer_tcp. */
+vt_session* vt_session_create_configured_v2(const char* download_dir,
+                                            const char* resume_dir,
+                                            int listen_port,
+                                            int download_limit_bytes,
+                                            int upload_limit_bytes,
+                                            int enable_dht,
+                                            int enable_pex,
+                                            int enable_lsd,
+                                            int enable_upnp,
+                                            int enable_utp,
+                                            const char* bind_address,
+                                            int proxy_type,
+                                            const char* proxy_host,
+                                            int proxy_port,
+                                            const char* proxy_user,
+                                            const char* proxy_password,
+                                            int max_active,
+                                            const char* app_version,
+                                            char** error_message);
+
 /* Saves resume data and destroys the session. It can wait up to ~3 seconds:
    callers must invoke it off the main/UI thread. */
 void vt_session_destroy(vt_session* session);
@@ -158,6 +180,10 @@ int vt_apply_settings_ex(vt_session* session,
                          int enable_upnp,
                          int enable_lsd,
                          const char* bind_address);
+
+/* Enables or disables incoming and outgoing uTP (BEP 29) peer connections at
+   runtime while keeping mixed_mode_algorithm = prefer_tcp. Returns 0 on success. */
+int vt_set_utp_enabled(vt_session* session, int enable_utp);
 
 /* Proxy configuration (SOCKS5). proxy_type: 0 = None, 1 = SOCKS5.
    hostname: server name or IP. port: proxy port (default 1080).

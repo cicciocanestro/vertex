@@ -88,6 +88,7 @@ struct SettingsSheetChangeHandlers: ViewModifier {
     @AppStorage(PrefKey.pexEnabled) var pexEnabled = PrefDefault.pexEnabled
     @AppStorage(PrefKey.lsdEnabled) var lsdEnabled = PrefDefault.lsdEnabled
     @AppStorage(PrefKey.upnpEnabled) var upnpEnabled = PrefDefault.upnpEnabled
+    @AppStorage(PrefKey.utpEnabled) var utpEnabled = PrefDefault.utpEnabled
     @AppStorage(PrefKey.seedRatioLimit) var seedRatioLimit = PrefDefault.seedRatioLimit
     @AppStorage(PrefKey.notificationsEnabled) var notificationsEnabled = PrefDefault.notificationsEnabled
     @AppStorage(PrefKey.proxyEnabled) var proxyEnabled = PrefDefault.proxyEnabled
@@ -112,6 +113,7 @@ struct SettingsSheetChangeHandlers: ViewModifier {
             .onChange(of: pexEnabled) { engine.applySettingsSoon() }
             .onChange(of: lsdEnabled) { engine.applySettingsSoon() }
             .onChange(of: upnpEnabled) { engine.applySettingsSoon() }
+            .onChange(of: utpEnabled) { engine.applySettingsNow() }
             .onChange(of: seedRatioLimit) { engine.applySettingsSoon() }
             .onChange(of: notificationsEnabled) { _, enabled in
                 if enabled {

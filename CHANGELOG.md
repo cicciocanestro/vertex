@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.17.16] — 2026-11-28
+
+### English
+- **WireGuard and VPN transport optimization (`prefer_tcp` + uTP toggle)**: `libtorrent` now defaults to `mixed_mode_algorithm = prefer_tcp` with an expanded listen backlog (`listen_queue_size = 32`), preventing latency-sensitive uTP peers over VPN/WireGuard tunnels from throttling fast TCP transfers. Added a hot-swappable **uTP Protocol** toggle in **Settings > Network** (`PrefKey.utpEnabled`, backed by `vt_session_create_configured_v2` and `vt_set_utp_enabled`) to run pure TCP peer transport without restarting the session or dropping active TCP peers, eliminating `DF=1` UDP Path MTU blackholes on tunnels. 131 tests, 350 localized keys.
+
+### Italiano
+- **Ottimizzazione trasporto su WireGuard e VPN (`prefer_tcp` + interruttore uTP)**: `libtorrent` usa ora `mixed_mode_algorithm = prefer_tcp` e una coda di ascolto ampliata (`listen_queue_size = 32`), evitando che i peer uTP rallentati dalla latenza di un tunnel VPN/WireGuard strozzino le connessioni TCP veloci. Aggiunto in **Impostazioni > Rete** l'interruttore a caldo **Protocollo uTP** (`PrefKey.utpEnabled`, supportato da `vt_session_create_configured_v2` e `vt_set_utp_enabled`) per forzare il trasporto peer su TCP puro senza riavviare la sessione né disconnettere i peer TCP attivi, azzerando gli scarti UDP `DF=1` su tunnel con MTU ridotto. 131 test, 350 chiavi localizzate.
+
 ## [1.17.15] — 2026-11-27
 
 ### English

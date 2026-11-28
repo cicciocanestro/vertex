@@ -203,7 +203,7 @@ package actor SessionController {
                         configuration.proxyUser.withCString { userPointer in
                             configuration.proxyPassword.withCString { passPointer in
                                 version.withCString { versionPointer in
-                                    vt_session_create_configured_ex(
+                                    vt_session_create_configured_v2(
                                         downloadPath,
                                         resumePath,
                                         configuration.port,
@@ -213,6 +213,7 @@ package actor SessionController {
                                         configuration.pex ? 1 : 0,
                                         configuration.lsd ? 1 : 0,
                                         configuration.upnp ? 1 : 0,
+                                        configuration.utp ? 1 : 0,
                                         bindAddress,
                                         configuration.proxyEnabled ? 1 : 0,
                                         hostPointer,

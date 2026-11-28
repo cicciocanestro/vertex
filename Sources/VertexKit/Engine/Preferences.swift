@@ -13,6 +13,7 @@ package enum PrefKey {
     package static let pexEnabled = "pexEnabled"
     package static let lsdEnabled = "lsdEnabled"
     package static let upnpEnabled = "upnpEnabled"
+    package static let utpEnabled = "utpEnabled"
     package static let startPaused = "startPaused"
     package static let sequentialDefault = "sequentialDefault"
     package static let seedRatioLimit = "seedRatioLimit"
@@ -387,6 +388,7 @@ package enum PrefDefault {
     package static let pexEnabled = true
     package static let lsdEnabled = true
     package static let upnpEnabled = true
+    package static let utpEnabled = true
     package static let startPaused = false
     package static let sequentialDefault = false
     /// 0 = seed indefinitely; a positive value pauses a finished torrent once
@@ -418,6 +420,7 @@ package enum PrefDefault {
             PrefKey.pexEnabled: pexEnabled,
             PrefKey.lsdEnabled: lsdEnabled,
             PrefKey.upnpEnabled: upnpEnabled,
+            PrefKey.utpEnabled: utpEnabled,
             PrefKey.startPaused: startPaused,
             PrefKey.sequentialDefault: sequentialDefault,
             PrefKey.seedRatioLimit: seedRatioLimit,
@@ -448,6 +451,7 @@ package struct SessionConfiguration: Sendable, Equatable {
     package var pex: Bool
     package var lsd: Bool
     package var upnp: Bool
+    package var utp: Bool
     /// Local address the session is pinned to; empty means every interface.
     package var bindAddress: String
     package var proxyEnabled: Bool
@@ -468,6 +472,7 @@ package struct SessionConfiguration: Sendable, Equatable {
         pex: Bool = false,
         lsd: Bool = false,
         upnp: Bool = false,
+        utp: Bool = true,
         bindAddress: String = "",
         proxyEnabled: Bool = false,
         proxyHost: String = "127.0.0.1",
@@ -486,6 +491,7 @@ package struct SessionConfiguration: Sendable, Equatable {
         self.pex = pex
         self.lsd = lsd
         self.upnp = upnp
+        self.utp = utp
         self.bindAddress = bindAddress
         self.proxyEnabled = proxyEnabled
         self.proxyHost = proxyHost
@@ -628,6 +634,7 @@ extension TorrentEngine {
             pex: defaults.bool(forKey: PrefKey.pexEnabled),
             lsd: defaults.bool(forKey: PrefKey.lsdEnabled),
             upnp: defaults.bool(forKey: PrefKey.upnpEnabled),
+            utp: defaults.bool(forKey: PrefKey.utpEnabled),
             bindAddress: Preferences.normalizedBindAddress(defaults.string(forKey: PrefKey.bindAddress)),
             proxyEnabled: proxyEnabled,
             proxyHost: proxyHost,

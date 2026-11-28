@@ -352,6 +352,14 @@ extension SettingsSheet {
                     palette: palette
                 )
                 Hairline(palette: palette).padding(.leading, 28)
+                toggleRow(
+                    icon: "point.3.connected.trianglepath.dotted",
+                    title: "Protocollo uTP",
+                    subtitle: "Trasporto UDP adattivo; disattivalo su VPN o tunnel se riduce la velocità",
+                    isOn: $utpEnabled,
+                    palette: palette
+                )
+                Hairline(palette: palette).padding(.leading, 28)
                 diagnosticsRow(palette)
             }
             .disabled(engine.isRestartingSession)

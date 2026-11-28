@@ -103,6 +103,7 @@ enum PreferencesTests {
                 PrefKey.pexEnabled,
                 PrefKey.lsdEnabled,
                 PrefKey.upnpEnabled,
+                PrefKey.utpEnabled,
                 PrefKey.startPaused,
                 PrefKey.sequentialDefault,
                 PrefKey.seedRatioLimit,
@@ -126,6 +127,7 @@ enum PreferencesTests {
             try TestRunner.assertEqual(defaults[PrefKey.dhtEnabled] as? Bool, true)
             try TestRunner.assertEqual(defaults[PrefKey.pexEnabled] as? Bool, true)
             try TestRunner.assertEqual(defaults[PrefKey.upnpEnabled] as? Bool, true)
+            try TestRunner.assertEqual(defaults[PrefKey.utpEnabled] as? Bool, true)
             try TestRunner.assertEqual(defaults[PrefKey.startPaused] as? Bool, false)
             try TestRunner.assertEqual(defaults[PrefKey.seedRatioLimit] as? Double, 0.0)
             try TestRunner.assertEqual(defaults[PrefKey.notificationsEnabled] as? Bool, false)

@@ -930,6 +930,63 @@
                 }
                 try TestRunner.assertFalse(onMain { engine.isPollInFlight })
             }
+
+            TestRunner.run("Engine: preferenza uTP predefinita e aggiornamento a caldo") {
+                let suiteName = "app.vertex.torrent.tests.utp.\(UUID().uuidString)"
+                let prevSuite = getenv("VERTEX_DEFAULTS_SUITE").map { String(cString: $0) }
+                setenv("VERTEX_DEFAULTS_SUITE", suiteName, 1)
+                defer {
+                    if let prevSuite {
+                        setenv("VERTEX_DEFAULTS_SUITE", prevSuite, 1)
+                    } else {
+                        unsetenv("VERTEX_DEFAULTS_SUITE")
+                    }
+                    UserDefaults.standard.removePersistentDomain(forName: suiteName)
+                }
+
+                let defaults = Preferences.userDefaults
+                Preferences.registerDefaults()
+                let initialConfig = TorrentEngine.currentConfiguration()
+                try TestRunner.assertTrue(
+                    initialConfig.utp,
+                    "PrefKey.utpEnabled deve essere attivo di default"
+                )
+
+                let workspace = try IntegrationWorkspace()
+                defer { workspace.cleanup() }
+                let download = try workspace.directory("utp-download")
+                let resume = try workspace.directory("utp-resume")
+                let port = try TestsSupport.freeTCPPort()
+                defaults.set(download.path, forKey: PrefKey.downloadPath)
+                defaults.set(port, forKey: PrefKey.listenPort)
+                defaults.set(true, forKey: PrefKey.utpEnabled)
+
+                let engine = onMain {
+                    TorrentEngine(
+                        configuration: SessionConfiguration(
+                            downloadPath: download.path,
+                            resumePath: resume.path,
+                            port: Int32(port),
+                            pex: true,
+                            utp: true
+                        )
+                    )
+                }
+                defer { shutdown(engine) }
+                try TestRunner.assertTrue(onMain { engine.isReady })
+
+                defaults.set(false, forKey: PrefKey.utpEnabled)
+                onMain {
+                    engine.configurationOverride = nil
+                    engine.applySettings()
+                }
+                try waitFor(engine) {
+                    onMain {
+                        !engine.isApplyingSettings
+                            && engine.lastAppliedConfiguration?.utp == false
+                    }
+                }
+            }
         }
 
         // MARK: - Helpers

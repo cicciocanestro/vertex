@@ -401,3 +401,5 @@
 "Compatta" = "Compact";
 
 "Righe più compatte mostrano più torrent" = "Compact rows show more torrents";
+"Protocollo uTP" = "uTP Protocol";
+"Trasporto UDP adattivo; disattivalo su VPN o tunnel se riduce la velocità" = "Adaptive UDP transport; disable on VPN or tunnels if it reduces speed";

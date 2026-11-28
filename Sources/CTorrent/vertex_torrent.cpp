@@ -381,6 +381,7 @@ struct vt_session
     bool listening = false;
     bool dht_enabled = true;
     bool upnp_enabled = true;
+    bool utp_enabled = true;
     // True when both bind_address and SOCKS5 are active and bind_address is not
     // present on any UP local interface: libtorrent's use_proxy listener binds
     // 0.0.0.0, so the bridge pauses the session itself to stay fail-closed.
@@ -1116,7 +1117,7 @@ void append_torrent_json(std::ostringstream& out,
 
 extern "C" {
 
-vt_session* vt_session_create_configured_ex(const char* download_dir,
+vt_session* vt_session_create_configured_v2(const char* download_dir,
                                             const char* resume_dir,
                                             int listen_port,
                                             int download_limit_bytes,
@@ -1125,6 +1126,7 @@ vt_session* vt_session_create_configured_ex(const char* download_dir,
                                             int enable_pex,
                                             int enable_lsd,
                                             int enable_upnp,
+                                            int enable_utp,
                                             const char* bind_address,
                                             int proxy_type,
                                             const char* proxy_host,
@@ -1160,6 +1162,7 @@ vt_session* vt_session_create_configured_ex(const char* download_dir,
         }
         session->dht_enabled = enable_dht != 0;
         session->upnp_enabled = enable_upnp != 0;
+        session->utp_enabled = enable_utp != 0;
 
         auto ensure_directory = [&](std::string const& path) {
             std::error_code ec;
@@ -1200,7 +1203,7 @@ vt_session* vt_session_create_configured_ex(const char* download_dir,
             }
         }
 
-        std::string const version_str = (app_version && *app_version) ? app_version : "1.17.15";
+        std::string const version_str = (app_version && *app_version) ? app_version : "1.17.16";
         lt::settings_pack settings;
         settings.set_str(lt::settings_pack::user_agent,
                          "Vertex/" + version_str + " libtorrent/" LIBTORRENT_VERSION);
@@ -1219,6 +1222,10 @@ vt_session* vt_session_create_configured_ex(const char* download_dir,
         bool const effective_dht = session->dht_enabled && (proxy_type != 1);
         apply_link_settings(settings, download_limit_bytes, upload_limit_bytes,
                             effective_dht ? 1 : 0, enable_upnp, enable_lsd);
+        settings.set_bool(lt::settings_pack::enable_outgoing_utp, session->utp_enabled);
+        settings.set_bool(lt::settings_pack::enable_incoming_utp, session->utp_enabled);
+        settings.set_int(lt::settings_pack::mixed_mode_algorithm, lt::settings_pack::prefer_tcp);
+        settings.set_int(lt::settings_pack::listen_queue_size, 32);
         if (proxy_type == 1)
         {
             // Configure SOCKS5 and anonymous_mode in the initial settings_pack
@@ -1384,6 +1391,48 @@ vt_session* vt_session_create_configured_ex(const char* download_dir,
             *error_message = ::strdup("Errore sconosciuto");
         return nullptr;
     }
+}
+
+vt_session* vt_session_create_configured_ex(const char* download_dir,
+                                            const char* resume_dir,
+                                            int listen_port,
+                                            int download_limit_bytes,
+                                            int upload_limit_bytes,
+                                            int enable_dht,
+                                            int enable_pex,
+                                            int enable_lsd,
+                                            int enable_upnp,
+                                            const char* bind_address,
+                                            int proxy_type,
+                                            const char* proxy_host,
+                                            int proxy_port,
+                                            const char* proxy_user,
+                                            const char* proxy_password,
+                                            int max_active,
+                                            const char* app_version,
+                                            char** error_message)
+{
+    return vt_session_create_configured_v2(
+        download_dir,
+        resume_dir,
+        listen_port,
+        download_limit_bytes,
+        upload_limit_bytes,
+        enable_dht,
+        enable_pex,
+        enable_lsd,
+        enable_upnp,
+        1,
+        bind_address,
+        proxy_type,
+        proxy_host,
+        proxy_port,
+        proxy_user,
+        proxy_password,
+        max_active,
+        app_version,
+        error_message
+    );
 }
 
 vt_session* vt_session_create_configured(const char* download_dir,
@@ -2942,6 +2991,26 @@ int vt_apply_settings_ex(vt_session* session,
         if (bind_changed)
             drop_all_peer_connections(session);
         enforce_bound_proxy_guard(session);
+        return 0;
+    }
+    VT_CATCH_ALL(session, -1)
+}
+
+int vt_set_utp_enabled(vt_session* session, int enable_utp)
+{
+    if (!session || !session->session)
+        return -1;
+    VT_LOCK_SESSION(session);
+
+    try
+    {
+        bool const enabled = (enable_utp != 0);
+        session->utp_enabled = enabled;
+        lt::settings_pack settings;
+        settings.set_bool(lt::settings_pack::enable_outgoing_utp, enabled);
+        settings.set_bool(lt::settings_pack::enable_incoming_utp, enabled);
+        settings.set_int(lt::settings_pack::mixed_mode_algorithm, lt::settings_pack::prefer_tcp);
+        session->session->apply_settings(settings);
         return 0;
     }
     VT_CATCH_ALL(session, -1)

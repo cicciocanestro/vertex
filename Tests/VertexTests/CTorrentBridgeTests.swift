@@ -646,6 +646,10 @@ enum CTorrentBridgeTests {
         TestRunner.run("Bridge: esclusione di tutti i file, invalidazione immediata cache e rimozione/riaggiunta") {
             try allSkippedCacheInvalidationAndReadd()
         }
+
+        TestRunner.run("Bridge: vt_session_create_configured_v2 e vt_set_utp_enabled") {
+            try utpTransportConfiguration()
+        }
     }
 
     /// Decodes the session snapshot through the same model the UI uses, so the
@@ -1343,5 +1347,33 @@ enum CTorrentBridgeTests {
             2,
             "Entrambi i torrent devono essere ricaricati al riavvio"
         )
+    }
+
+    private static func utpTransportConfiguration() throws {
+        let workspace = try IntegrationWorkspace()
+        defer { workspace.cleanup() }
+        let download = try workspace.directory("downloads")
+        let resume = try workspace.directory("resume")
+        let port = Int32(try TestsSupport.freeTCPPort())
+
+        try TestRunner.assertEqual(vt_set_utp_enabled(nil, 0), -1)
+
+        var errPtr: UnsafeMutablePointer<CChar>?
+        let created = download.path.withCString { dlPath in
+            resume.path.withCString { resPath in
+                vt_session_create_configured_v2(
+                    dlPath, resPath, port, 0, 0, 0, 0, 0, 0, 0, nil,
+                    0, nil, 0, nil, nil, 0, "1.17.15", &errPtr
+                )
+            }
+        }
+        if let errPtr { vt_free_string(errPtr) }
+        let session = try TestRunner.assertNotNil(created)
+        defer { vt_session_destroy(session) }
+
+        try TestRunner.assertEqual(vt_set_utp_enabled(session, 1), 0)
+        try TestRunner.assertEqual(vt_set_utp_enabled(session, 0), 0)
+        let snap = try Self.decodeSnapshot(session)
+        try TestRunner.assertTrue(snap.listening, "Disattivare uTP non deve interrompere l'ascolto TCP")
     }
 }

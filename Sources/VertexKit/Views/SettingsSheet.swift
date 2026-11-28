@@ -17,6 +17,7 @@ struct SettingsSheet: View {
     @AppStorage(PrefKey.pexEnabled) var pexEnabled = PrefDefault.pexEnabled
     @AppStorage(PrefKey.lsdEnabled) var lsdEnabled = PrefDefault.lsdEnabled
     @AppStorage(PrefKey.upnpEnabled) var upnpEnabled = PrefDefault.upnpEnabled
+    @AppStorage(PrefKey.utpEnabled) var utpEnabled = PrefDefault.utpEnabled
     @AppStorage(PrefKey.startPaused) var startPaused = PrefDefault.startPaused
     @AppStorage(PrefKey.sequentialDefault) var sequentialDefault = PrefDefault.sequentialDefault
     @AppStorage(PrefKey.seedRatioLimit) var seedRatioLimit = PrefDefault.seedRatioLimit

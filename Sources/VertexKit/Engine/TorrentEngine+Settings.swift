@@ -5,6 +5,7 @@ import Foundation
 private final class SettingsApplyOutcomeBox: @unchecked Sendable {
     var proxySucceeded = false
     var networkSucceeded = false
+    var utpSucceeded = false
     var queueSucceeded = false
     var downloadPathSucceeded = false
     var firstErrorMessage = ""
@@ -177,6 +178,7 @@ extension TorrentEngine {
                 pex: defaults.bool(forKey: PrefKey.pexEnabled),
                 lsd: defaults.bool(forKey: PrefKey.lsdEnabled),
                 upnp: defaults.bool(forKey: PrefKey.upnpEnabled),
+                utp: defaults.bool(forKey: PrefKey.utpEnabled),
                 bindAddress: bindAddress,
                 proxyEnabled: proxyEnabled,
                 proxyHost: proxyHost,
@@ -208,11 +210,13 @@ extension TorrentEngine {
 
         let downloadPathChanged: Bool
         let networkChanged: Bool
+        let utpChanged: Bool
         let queueChanged: Bool
         let proxyChanged: Bool
         if let previous {
             downloadPathChanged = previous.downloadPath != configuration.downloadPath
             queueChanged = previous.maxActive != configuration.maxActive
+            utpChanged = previous.utp != configuration.utp
             networkChanged =
                 previous.port != configuration.port
                 || previous.downloadLimit != configuration.downloadLimit
@@ -231,11 +235,12 @@ extension TorrentEngine {
         } else {
             downloadPathChanged = true
             networkChanged = true
+            utpChanged = true
             queueChanged = true
             proxyChanged = true
         }
 
-        guard downloadPathChanged || networkChanged || queueChanged || proxyChanged else {
+        guard downloadPathChanged || networkChanged || utpChanged || queueChanged || proxyChanged else {
             lastAppliedConfiguration = configuration
             lastAppliedProxyFailCloseReason = proxyFailCloseReason
             if configuration.seedRatioLimit > 0 {
@@ -322,6 +327,17 @@ extension TorrentEngine {
                     outcomeBox.networkSucceeded = true
                 }
 
+                if utpChanged {
+                    let utpResult = vt_set_utp_enabled(session, configuration.utp ? 1 : 0)
+                    if utpResult == 0 {
+                        outcomeBox.utpSucceeded = true
+                    } else {
+                        recordFailure(utpResult)
+                    }
+                } else {
+                    outcomeBox.utpSucceeded = true
+                }
+
                 if queueChanged {
                     let limitResult = vt_set_active_limit(session, configuration.maxActive)
                     if limitResult == 0 {
@@ -383,6 +399,9 @@ extension TorrentEngine {
                         updated.lsd = configuration.lsd
                         updated.bindAddress = configuration.bindAddress
                     }
+                    if outcomeBox.utpSucceeded {
+                        updated.utp = configuration.utp
+                    }
                     if outcomeBox.queueSucceeded {
                         updated.maxActive = configuration.maxActive
                     }
@@ -394,6 +413,7 @@ extension TorrentEngine {
                 let anyApplied =
                     outcomeBox.proxySucceeded
                     || outcomeBox.networkSucceeded
+                    || outcomeBox.utpSucceeded
                     || outcomeBox.queueSucceeded
                     || outcomeBox.downloadPathSucceeded
                 if anyApplied {

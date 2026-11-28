@@ -370,3 +370,5 @@
 "Compatta" = "Compatta";
 
 "Righe più compatte mostrano più torrent" = "Righe più compatte mostrano più torrent";
+"Protocollo uTP" = "Protocollo uTP";
+"Trasporto UDP adattivo; disattivalo su VPN o tunnel se riduce la velocità" = "Trasporto UDP adattivo; disattivalo su VPN o tunnel se riduce la velocità";
