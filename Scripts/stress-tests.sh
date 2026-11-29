@@ -17,15 +17,32 @@ mkdir -p "$LOG_DIR"
 swift build -c debug
 BIN="$(swift build -c debug --show-bin-path)/VertexTestRunner"
 
+TEST_ISO_DIR="$(mktemp -d "${TMPDIR:-/tmp}/vertex-stress.XXXXXX")"
+cleanup() {
+    rm -rf "$TEST_ISO_DIR"
+}
+trap cleanup EXIT INT TERM
+
 for run in $(seq 1 "$RUNS"); do
     echo "→ Run $run/$RUNS"
+    RUN_DIR="$TEST_ISO_DIR/run-$run"
+    RUN_SUITE="app.vertex.torrent.stress.$$.$run"
+    mkdir -p "$RUN_DIR/data" "$RUN_DIR/downloads"
     if ! VERTEX_TEST_REPORT="$LOG_DIR/run-$run.xml" \
+        VERTEX_DATA_DIR="$RUN_DIR/data" \
+        VERTEX_DOWNLOADS_DIR="$RUN_DIR/downloads" \
+        VERTEX_DEFAULTS_SUITE="$RUN_SUITE" \
+        VERTEX_NOTIFICATIONS_DISABLED=1 \
         VERTEX_KEYCHAIN_DISABLED=1 \
         "$BIN" >"$LOG_DIR/run-$run.log" 2>&1; then
+        defaults delete "$RUN_SUITE" >/dev/null 2>&1 || true
+        rm -rf "$RUN_DIR"
         echo "✗ Run $run fallita: $LOG_DIR/run-$run.log" >&2
         tail -20 "$LOG_DIR/run-$run.log" >&2
         exit 1
     fi
+    defaults delete "$RUN_SUITE" >/dev/null 2>&1 || true
+    rm -rf "$RUN_DIR"
     grep -E "Superati:|Falliti:" "$LOG_DIR/run-$run.log" | tail -2 || true
 done
 

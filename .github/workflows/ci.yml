@@ -357,6 +357,13 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          awk -v ver="$VERSION" '
+            index($0, "## [" ver "]") == 1 { found = 1 }
+            found && /^## \[/ && index($0, "## [" ver "]") != 1 { exit }
+            found { print }
+          ' CHANGELOG.md > dist/release-notes.md
+
           # Idempotent: re-running the workflow for the same tag uploads the
           # verified assets again instead of failing with "release exists".
           if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
@@ -365,13 +372,27 @@ jobs:
               dist/Vertex-*.dmg.sha256 \
               dist/sbom.cdx.json \
               --clobber
+            if [ -s dist/release-notes.md ]; then
+              gh release edit "${GITHUB_REF_NAME}" \
+                --title "Vertex ${VERSION}" \
+                --notes-file dist/release-notes.md
+            fi
           else
-            gh release create "${GITHUB_REF_NAME}" \
-              dist/Vertex-*.dmg \
-              dist/Vertex-*.dmg.sha256 \
-              dist/sbom.cdx.json \
-              --title "Vertex ${GITHUB_REF_NAME#v}" \
-              --generate-notes
+            if [ -s dist/release-notes.md ]; then
+              gh release create "${GITHUB_REF_NAME}" \
+                dist/Vertex-*.dmg \
+                dist/Vertex-*.dmg.sha256 \
+                dist/sbom.cdx.json \
+                --title "Vertex ${VERSION}" \
+                --notes-file dist/release-notes.md
+            else
+              gh release create "${GITHUB_REF_NAME}" \
+                dist/Vertex-*.dmg \
+                dist/Vertex-*.dmg.sha256 \
+                dist/sbom.cdx.json \
+                --title "Vertex ${VERSION}" \
+                --generate-notes
+            fi
           fi
 
       - name: Update Homebrew Tap (optional)

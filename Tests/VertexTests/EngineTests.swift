@@ -998,6 +998,25 @@
 
             TestRunner.run("Engine: Watch Folder importa .torrent, sposta nel Cestino e ignora symlink") {
                 let workspace = try IntegrationWorkspace()
+                var ownedSuiteName: String?
+                var unsetDataDir = false
+                var unsetDownloadsDir = false
+                if getenv("VERTEX_DEFAULTS_SUITE") == nil {
+                    let suite = "app.vertex.torrent.tests.watch.\(UUID().uuidString)"
+                    suite.withCString { _ = setenv("VERTEX_DEFAULTS_SUITE", $0, 1) }
+                    ownedSuiteName = suite
+                }
+                if getenv("VERTEX_DATA_DIR") == nil {
+                    let dataDir = try workspace.directory("watch-data")
+                    dataDir.path.withCString { _ = setenv("VERTEX_DATA_DIR", $0, 1) }
+                    unsetDataDir = true
+                }
+                if getenv("VERTEX_DOWNLOADS_DIR") == nil {
+                    let dlDir = try workspace.directory("watch-downloads-default")
+                    dlDir.path.withCString { _ = setenv("VERTEX_DOWNLOADS_DIR", $0, 1) }
+                    unsetDownloadsDir = true
+                }
+
                 let defaults = Preferences.userDefaults
                 let keys = [
                     PrefKey.watchFolderEnabled, PrefKey.watchFolderPath,
@@ -1006,6 +1025,7 @@
                 let backup: [String: Any?] = Dictionary(
                     uniqueKeysWithValues: keys.map { ($0, defaults.object(forKey: $0)) })
                 let trashRoot = Preferences.appSupportDirectory.appendingPathComponent(".Trash", isDirectory: true)
+                try? FileManager.default.removeItem(at: trashRoot)
                 defer {
                     try? FileManager.default.removeItem(at: trashRoot)
                     for (key, value) in backup {
@@ -1014,6 +1034,16 @@
                         } else {
                             defaults.removeObject(forKey: key)
                         }
+                    }
+                    if let ownedSuiteName {
+                        unsetenv("VERTEX_DEFAULTS_SUITE")
+                        UserDefaults.standard.removePersistentDomain(forName: ownedSuiteName)
+                    }
+                    if unsetDataDir {
+                        unsetenv("VERTEX_DATA_DIR")
+                    }
+                    if unsetDownloadsDir {
+                        unsetenv("VERTEX_DOWNLOADS_DIR")
                     }
                     workspace.cleanup()
                 }
@@ -1061,8 +1091,10 @@
                 onMain { engine.syncWatchFolder() }
 
                 try waitFor(engine, timeout: 10) {
-                    onMain { engine.torrents.count == 1 }
+                    let trashed = (try? FileManager.default.contentsOfDirectory(atPath: trashRoot.path)) ?? []
+                    return onMain { engine.torrents.count == 1 }
                         && !FileManager.default.fileExists(atPath: validCopy.path)
+                        && trashed.contains { $0.hasPrefix("valid-v1") }
                 }
 
                 try TestRunner.assertTrue(
