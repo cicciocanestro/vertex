@@ -4,6 +4,7 @@ import Foundation
 
 private final class SettingsApplyOutcomeBox: @unchecked Sendable {
     var proxySucceeded = false
+    var proxyDHTSucceeded = false
     var networkSucceeded = false
     var utpSucceeded = false
     var queueSucceeded = false
@@ -184,7 +185,8 @@ extension TorrentEngine {
                 proxyHost: proxyHost,
                 proxyPort: proxyPort,
                 proxyUser: defaults.string(forKey: PrefKey.proxyUser) ?? "",
-                proxyPassword: proxyEnabled ? Preferences.proxyPassword : ""
+                proxyPassword: proxyEnabled ? Preferences.proxyPassword : "",
+                proxyAllowDHT: defaults.bool(forKey: PrefKey.proxyAllowDHT)
             )
         }
 
@@ -213,6 +215,7 @@ extension TorrentEngine {
         let utpChanged: Bool
         let queueChanged: Bool
         let proxyChanged: Bool
+        let proxyDHTChanged: Bool
         if let previous {
             downloadPathChanged = previous.downloadPath != configuration.downloadPath
             queueChanged = previous.maxActive != configuration.maxActive
@@ -232,15 +235,18 @@ extension TorrentEngine {
                 || previous.proxyPort != configuration.proxyPort
                 || previous.proxyUser != configuration.proxyUser
                 || previous.proxyPassword != configuration.proxyPassword
+            proxyDHTChanged = previous.proxyAllowDHT != configuration.proxyAllowDHT
         } else {
             downloadPathChanged = true
             networkChanged = true
             utpChanged = true
             queueChanged = true
             proxyChanged = true
+            proxyDHTChanged = true
         }
 
-        guard downloadPathChanged || networkChanged || utpChanged || queueChanged || proxyChanged else {
+        guard downloadPathChanged || networkChanged || utpChanged || queueChanged || proxyChanged || proxyDHTChanged
+        else {
             lastAppliedConfiguration = configuration
             lastAppliedProxyFailCloseReason = proxyFailCloseReason
             if configuration.seedRatioLimit > 0 {
@@ -303,6 +309,20 @@ extension TorrentEngine {
                     }
                 } else {
                     outcomeBox.proxySucceeded = true
+                }
+
+                if proxyDHTChanged {
+                    let proxyDHTResult = vt_set_proxy_allow_dht(
+                        session,
+                        configuration.proxyAllowDHT ? 1 : 0
+                    )
+                    if proxyDHTResult == 0 {
+                        outcomeBox.proxyDHTSucceeded = true
+                    } else {
+                        recordFailure(proxyDHTResult)
+                    }
+                } else {
+                    outcomeBox.proxyDHTSucceeded = true
                 }
 
                 if networkChanged {
@@ -390,6 +410,9 @@ extension TorrentEngine {
                         updated.proxyUser = configuration.proxyUser
                         updated.proxyPassword = configuration.proxyPassword
                     }
+                    if outcomeBox.proxyDHTSucceeded {
+                        updated.proxyAllowDHT = configuration.proxyAllowDHT
+                    }
                     if outcomeBox.networkSucceeded {
                         updated.port = configuration.port
                         updated.downloadLimit = configuration.downloadLimit
@@ -412,6 +435,7 @@ extension TorrentEngine {
                 }
                 let anyApplied =
                     outcomeBox.proxySucceeded
+                    || outcomeBox.proxyDHTSucceeded
                     || outcomeBox.networkSucceeded
                     || outcomeBox.utpSucceeded
                     || outcomeBox.queueSucceeded

@@ -103,7 +103,25 @@ extension SettingsSheet {
                     proxyPasswordValue: proxyPasswordValue,
                     suppressNextPasswordSave: suppressNextPasswordSave,
                     scheduleSave: scheduleProxyPasswordSave
-                ))
+                )
+            )
+            .alert(
+                L("Abilitare il DHT con il proxy SOCKS5?"),
+                isPresented: $confirmingProxyDHT.value
+            ) {
+                Button(L("Abilita comunque"), role: .destructive) {
+                    proxyAllowDHT = true
+                }
+                Button(L("Annulla"), role: .cancel) {
+                    confirmingProxyDHT.value = false
+                }
+            } message: {
+                Text(
+                    L(
+                        "Abilitando il DHT con SOCKS5 attivo, la risoluzione dei nodi di bootstrap usa il DNS di sistema (possibile leak DNS verso l'ISP) e il traffico DHT richiede il relay UDP (UDP ASSOCIATE), non supportato da Tor."
+                    )
+                )
+            }
     }
 
     func handleOnAppear() {
@@ -408,6 +426,25 @@ extension SettingsSheet {
                         ),
                         palette: palette
                     )
+                    Hairline(palette: palette).padding(.leading, 28)
+                    toggleRow(
+                        icon: "globe",
+                        title: "Consenti DHT con proxy SOCKS5",
+                        subtitle: "Richiede relay UDP (UDP ASSOCIATE) sul proxy; può esporre query DNS locali",
+                        isOn: Binding(
+                            get: { proxyAllowDHT },
+                            set: { newValue in
+                                if newValue {
+                                    if !proxyAllowDHT {
+                                        confirmingProxyDHT.value = true
+                                    }
+                                } else {
+                                    proxyAllowDHT = false
+                                }
+                            }
+                        ),
+                        palette: palette
+                    )
                 }
             }
 
@@ -428,15 +465,31 @@ extension SettingsSheet {
                     .padding(.horizontal, 4)
                 }
 
-                Text(
-                    L(
-                        "Tutte le connessioni verso tracker e peer passano dal proxy SOCKS5. DHT, UPnP e NAT-PMP vengono disabilitati per prevenire leak dell'IP locale."
+                if proxyAllowDHT {
+                    HStack(alignment: .top, spacing: 6) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(Typography.captionTinyText)
+                        Text(
+                            L(
+                                "Attenzione: il DHT con SOCKS5 risolve i nodi di bootstrap tramite il DNS di sistema (possibile leak DNS) e richiede il relay UDP (UDP ASSOCIATE, non supportato da Tor). UPnP e NAT-PMP restano disattivati."
+                            )
+                        )
+                        .font(Typography.captionTinyNarrowText)
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .foregroundStyle(palette.amberText)
+                    .padding(.horizontal, 4)
+                } else {
+                    Text(
+                        L(
+                            "Tutte le connessioni verso tracker e peer passano dal proxy SOCKS5. DHT, UPnP e NAT-PMP vengono disabilitati per prevenire leak dell'IP locale."
+                        )
                     )
-                )
-                .font(Typography.captionTinyNarrowText)
-                .foregroundStyle(palette.tertiary)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 4)
+                    .font(Typography.captionTinyNarrowText)
+                    .foregroundStyle(palette.tertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 4)
+                }
             }
         case .behavior:
             section(.behavior, palette) {

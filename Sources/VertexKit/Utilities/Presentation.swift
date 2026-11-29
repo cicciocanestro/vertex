@@ -85,7 +85,8 @@ package enum DiagnosticsChecklist {
     package static func checks(
         stats: SessionStats,
         upnpEnabled: Bool,
-        dhtEnabled: Bool
+        dhtEnabled: Bool,
+        proxyAllowDHT: Bool = false
     ) -> [DiagnosticCheck] {
         var checks: [DiagnosticCheck] = []
 
@@ -182,7 +183,9 @@ package enum DiagnosticsChecklist {
 
         if let reason = DiagnosticsPresentation.dhtDisabledReason(
             isProxyActive: stats.isProxyActive,
-            dhtEnabled: dhtEnabled
+            dhtEnabled: dhtEnabled,
+            proxyAllowDHT: proxyAllowDHT,
+            isProxyFailClosed: stats.proxy.isFailClosed
         ) {
             checks.append(
                 DiagnosticCheck(
@@ -231,12 +234,15 @@ package enum DiagnosticsPresentation {
     }
 
     /// Why the DHT cannot run at all: either disabled by the SOCKS5 proxy to
-    /// prevent clearnet DNS/UDP leaks, or turned off in Settings.
+    /// prevent clearnet DNS/UDP leaks (or during fail-closed lockdown), or
+    /// turned off in Settings.
     package static func dhtDisabledReason(
         isProxyActive: Bool,
-        dhtEnabled: Bool
+        dhtEnabled: Bool,
+        proxyAllowDHT: Bool = false,
+        isProxyFailClosed: Bool = false
     ) -> String? {
-        if isProxyActive {
+        if isProxyActive && (!proxyAllowDHT || isProxyFailClosed) {
             return L("Disattivato dal proxy SOCKS5 per prevenire leak.")
         }
         if !dhtEnabled {

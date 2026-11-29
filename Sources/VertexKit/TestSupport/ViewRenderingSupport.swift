@@ -397,12 +397,18 @@
 
             let defaults = Preferences.userDefaults
             let savedProxyEnabled = defaults.object(forKey: PrefKey.proxyEnabled)
+            let savedProxyAllowDHT = defaults.object(forKey: PrefKey.proxyAllowDHT)
             let savedBindAddress = defaults.object(forKey: PrefKey.bindAddress)
             defer {
                 if let savedProxyEnabled {
                     defaults.set(savedProxyEnabled, forKey: PrefKey.proxyEnabled)
                 } else {
                     defaults.removeObject(forKey: PrefKey.proxyEnabled)
+                }
+                if let savedProxyAllowDHT {
+                    defaults.set(savedProxyAllowDHT, forKey: PrefKey.proxyAllowDHT)
+                } else {
+                    defaults.removeObject(forKey: PrefKey.proxyAllowDHT)
                 }
                 if let savedBindAddress {
                     defaults.set(savedBindAddress, forKey: PrefKey.bindAddress)
@@ -411,6 +417,7 @@
                 }
             }
             defaults.set(true, forKey: PrefKey.proxyEnabled)
+            defaults.set(false, forKey: PrefKey.proxyAllowDHT)
             results["SettingsSheet.proxyExpanded"] = render(
                 SettingsSheet(
                     engine: engine,
@@ -421,6 +428,18 @@
                 width: 700,
                 height: 700
             )
+            defaults.set(true, forKey: PrefKey.proxyAllowDHT)
+            results["SettingsSheet.proxyExpandedDHTWarning"] = render(
+                SettingsSheet(
+                    engine: engine,
+                    initialSection: .proxy,
+                    onClose: {},
+                    onOpenDiagnostics: {}
+                ),
+                width: 700,
+                height: 700
+            )
+            defaults.set(false, forKey: PrefKey.proxyAllowDHT)
             defaults.set(false, forKey: PrefKey.proxyEnabled)
             defaults.set("10.8.0.2", forKey: PrefKey.bindAddress)
             results["SettingsSheet.networkBound"] = render(

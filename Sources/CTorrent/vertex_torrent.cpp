@@ -382,6 +382,7 @@ struct vt_session
     bool dht_enabled = true;
     bool upnp_enabled = true;
     bool utp_enabled = true;
+    bool proxy_allow_dht = false;
     // True when both bind_address and SOCKS5 are active and bind_address is not
     // present on any UP local interface: libtorrent's use_proxy listener binds
     // 0.0.0.0, so the bridge pauses the session itself to stay fail-closed.
@@ -641,6 +642,7 @@ void invalidate_status_cache(vt_session* session,
 }
 
 void drop_all_peer_connections(vt_session* session);
+void reannounce_active_torrents(vt_session* session);
 
 // When both bind_address and SOCKS5 proxy are active, libtorrent 2.1's
 // use_proxy path binds its internal proxy listener to 0.0.0.0, ignoring
@@ -690,6 +692,7 @@ void enforce_bound_proxy_guard(vt_session* session)
     {
         session->session_guard_paused = false;
         session->session->resume();
+        reannounce_active_torrents(session);
     }
 }
 
@@ -709,6 +712,9 @@ void apply_link_settings(lt::settings_pack& settings,
 {
     settings.set_int(lt::settings_pack::download_rate_limit, (std::max)(0, download_limit_bytes));
     settings.set_int(lt::settings_pack::upload_rate_limit, (std::max)(0, upload_limit_bytes));
+    // Do not drain estimated TCP/IP ACK overhead from payload rate limits, so
+    // a tight upload cap cannot throttle high-speed TCP downloads.
+    settings.set_bool(lt::settings_pack::rate_limit_ip_overhead, false);
     settings.set_bool(lt::settings_pack::enable_dht, enable_dht != 0);
     settings.set_bool(lt::settings_pack::enable_upnp, enable_upnp != 0);
     settings.set_bool(lt::settings_pack::enable_natpmp, enable_upnp != 0);
@@ -783,13 +789,16 @@ bool configure_proxy_pack(vt_session* session,
         // by the caller (see drop_all_peer_connections).
         settings.set_bool(lt::settings_pack::anonymous_mode, true);
 
-        // With SOCKS5 active, router UPnP/NAT-PMP mapping and DHT are disabled:
-        // libtorrent resolves dht_bootstrap_nodes via the system DNS resolver
-        // even when proxy_hostnames and anonymous_mode are enabled.
-        settings.set_bool(lt::settings_pack::enable_dht, false);
+        // With SOCKS5 active, router UPnP/NAT-PMP mapping is always disabled.
+        // DHT is disabled by default (libtorrent resolves dht_bootstrap_nodes
+        // via the system DNS resolver even with proxy_hostnames and
+        // anonymous_mode), unless the user explicitly opts in via proxy_allow_dht.
+        bool const allow_dht_over_proxy = session->dht_enabled && session->proxy_allow_dht;
+        settings.set_bool(lt::settings_pack::enable_dht, allow_dht_over_proxy);
         settings.set_bool(lt::settings_pack::enable_upnp, false);
         settings.set_bool(lt::settings_pack::enable_natpmp, false);
-        session->dht_nodes = 0;
+        if (!allow_dht_over_proxy)
+            session->dht_nodes = 0;
         reset_portmap_state(session);
     }
     else
@@ -832,6 +841,52 @@ void drop_all_peer_connections(vt_session* session)
         {
             if (handle.is_valid())
                 handle.clear_peers();
+        }
+    }
+    catch (...)
+    {
+    }
+}
+
+void reannounce_active_torrents(vt_session* session)
+{
+    if (!session || !session->session)
+        return;
+    if (session->session_guard_paused
+        || session->bound_interface_down
+        || session->proxy_config_guard_paused)
+    {
+        return;
+    }
+    if (!session->bind_address.empty()
+        && !is_local_address_present(session->bind_address))
+    {
+        return;
+    }
+
+    bool const dht_active = session->dht_enabled
+        && ((session->proxy_type == 0) || session->proxy_allow_dht);
+
+    try
+    {
+        for (auto const& handle : session->session->get_torrents())
+        {
+            try
+            {
+                if (!handle.is_valid())
+                    continue;
+                if (has_flag(handle.flags(), lt::torrent_flags::paused))
+                    continue;
+                handle.force_reannounce(
+                    0,
+                    lt::torrent_handle::ignore_min_interval
+                        | lt::torrent_handle::high_priority);
+                if (dht_active)
+                    handle.force_dht_announce();
+            }
+            catch (...)
+            {
+            }
         }
     }
     catch (...)
@@ -1117,7 +1172,7 @@ void append_torrent_json(std::ostringstream& out,
 
 extern "C" {
 
-vt_session* vt_session_create_configured_v2(const char* download_dir,
+vt_session* vt_session_create_configured_v3(const char* download_dir,
                                             const char* resume_dir,
                                             int listen_port,
                                             int download_limit_bytes,
@@ -1133,6 +1188,7 @@ vt_session* vt_session_create_configured_v2(const char* download_dir,
                                             int proxy_port,
                                             const char* proxy_user,
                                             const char* proxy_password,
+                                            int enable_proxy_dht,
                                             int max_active,
                                             const char* app_version,
                                             char** error_message)
@@ -1163,6 +1219,7 @@ vt_session* vt_session_create_configured_v2(const char* download_dir,
         session->dht_enabled = enable_dht != 0;
         session->upnp_enabled = enable_upnp != 0;
         session->utp_enabled = enable_utp != 0;
+        session->proxy_allow_dht = enable_proxy_dht != 0;
 
         auto ensure_directory = [&](std::string const& path) {
             std::error_code ec;
@@ -1203,7 +1260,7 @@ vt_session* vt_session_create_configured_v2(const char* download_dir,
             }
         }
 
-        std::string const version_str = (app_version && *app_version) ? app_version : "1.17.16";
+        std::string const version_str = (app_version && *app_version) ? app_version : "1.17.17";
         lt::settings_pack settings;
         settings.set_str(lt::settings_pack::user_agent,
                          "Vertex/" + version_str + " libtorrent/" LIBTORRENT_VERSION);
@@ -1219,7 +1276,8 @@ vt_session* vt_session_create_configured_v2(const char* download_dir,
         {
             settings.set_str(lt::settings_pack::outgoing_interfaces, session->bind_address);
         }
-        bool const effective_dht = session->dht_enabled && (proxy_type != 1);
+        bool const effective_dht = session->dht_enabled
+            && ((proxy_type != 1) || session->proxy_allow_dht);
         apply_link_settings(settings, download_limit_bytes, upload_limit_bytes,
                             effective_dht ? 1 : 0, enable_upnp, enable_lsd);
         settings.set_bool(lt::settings_pack::enable_outgoing_utp, session->utp_enabled);
@@ -1391,6 +1449,50 @@ vt_session* vt_session_create_configured_v2(const char* download_dir,
             *error_message = ::strdup("Errore sconosciuto");
         return nullptr;
     }
+}
+
+vt_session* vt_session_create_configured_v2(const char* download_dir,
+                                            const char* resume_dir,
+                                            int listen_port,
+                                            int download_limit_bytes,
+                                            int upload_limit_bytes,
+                                            int enable_dht,
+                                            int enable_pex,
+                                            int enable_lsd,
+                                            int enable_upnp,
+                                            int enable_utp,
+                                            const char* bind_address,
+                                            int proxy_type,
+                                            const char* proxy_host,
+                                            int proxy_port,
+                                            const char* proxy_user,
+                                            const char* proxy_password,
+                                            int max_active,
+                                            const char* app_version,
+                                            char** error_message)
+{
+    return vt_session_create_configured_v3(
+        download_dir,
+        resume_dir,
+        listen_port,
+        download_limit_bytes,
+        upload_limit_bytes,
+        enable_dht,
+        enable_pex,
+        enable_lsd,
+        enable_upnp,
+        enable_utp,
+        bind_address,
+        proxy_type,
+        proxy_host,
+        proxy_port,
+        proxy_user,
+        proxy_password,
+        0,
+        max_active,
+        app_version,
+        error_message
+    );
 }
 
 vt_session* vt_session_create_configured_ex(const char* download_dir,
@@ -2968,7 +3070,7 @@ int vt_apply_settings_ex(vt_session* session,
             reset_portmap_state(session);
         }
         bool const effective_dht = session->dht_enabled
-            && (session->proxy_type == 0)
+            && ((session->proxy_type == 0) || session->proxy_allow_dht)
             && !session->proxy_config_guard_paused;
         bool const effective_upnp = (enable_upnp != 0)
             && (session->proxy_type == 0)
@@ -2988,9 +3090,12 @@ int vt_apply_settings_ex(vt_session* session,
             enforce_bound_proxy_guard(session);
         }
         session->session->apply_settings(settings);
-        if (bind_changed)
-            drop_all_peer_connections(session);
         enforce_bound_proxy_guard(session);
+        if (bind_changed)
+        {
+            drop_all_peer_connections(session);
+            reannounce_active_torrents(session);
+        }
         return 0;
     }
     VT_CATCH_ALL(session, -1)
@@ -3012,6 +3117,20 @@ int vt_set_utp_enabled(vt_session* session, int enable_utp)
         settings.set_int(lt::settings_pack::mixed_mode_algorithm, lt::settings_pack::prefer_tcp);
         session->session->apply_settings(settings);
         return 0;
+    }
+    VT_CATCH_ALL(session, -1)
+}
+
+int vt_rate_limit_ip_overhead_enabled(vt_session* session)
+{
+    if (!session || !session->session)
+        return -1;
+    VT_LOCK_SESSION(session);
+
+    try
+    {
+        auto const current = session->session->get_settings();
+        return current.get_bool(lt::settings_pack::rate_limit_ip_overhead) ? 1 : 0;
     }
     VT_CATCH_ALL(session, -1)
 }
@@ -3121,9 +3240,55 @@ int vt_apply_proxy_settings(vt_session* session,
                     || previous_user != session->proxy_user
                     || previous_password != session->proxy_password));
         if (endpoint_changed)
+        {
+            enforce_bound_proxy_guard(session);
             drop_all_peer_connections(session);
-        enforce_bound_proxy_guard(session);
+            reannounce_active_torrents(session);
+        }
+        else
+        {
+            enforce_bound_proxy_guard(session);
+        }
         return 0;
+    }
+    VT_CATCH_ALL(session, -1)
+}
+
+int vt_set_proxy_allow_dht(vt_session* session, int allow_dht)
+{
+    if (!session || !session->session)
+        return -1;
+    VT_LOCK_SESSION(session);
+
+    try
+    {
+        bool const previous_allow = session->proxy_allow_dht;
+        session->proxy_allow_dht = (allow_dht != 0);
+        bool const effective_dht = session->dht_enabled
+            && ((session->proxy_type == 0) || session->proxy_allow_dht)
+            && !session->proxy_config_guard_paused;
+        if (!effective_dht)
+            session->dht_nodes = 0;
+        lt::settings_pack settings;
+        settings.set_bool(lt::settings_pack::enable_dht, effective_dht);
+        session->session->apply_settings(settings);
+        if (!previous_allow && effective_dht && session->proxy_type == 1)
+            reannounce_active_torrents(session);
+        return 0;
+    }
+    VT_CATCH_ALL(session, -1)
+}
+
+int vt_dht_enabled(vt_session* session)
+{
+    if (!session || !session->session)
+        return -1;
+    VT_LOCK_SESSION(session);
+
+    try
+    {
+        auto const current = session->session->get_settings();
+        return current.get_bool(lt::settings_pack::enable_dht) ? 1 : 0;
     }
     VT_CATCH_ALL(session, -1)
 }

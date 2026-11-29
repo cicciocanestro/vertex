@@ -28,6 +28,8 @@ struct SettingsSheet: View {
     @AppStorage(PrefKey.proxyPort) var proxyPort = PrefDefault.proxyPort
     @AppStorage(PrefKey.proxyUser) var proxyUser = PrefDefault.proxyUser
     @AppStorage(PrefKey.proxyPasswordInFile) var proxyPasswordInFile = PrefDefault.proxyPasswordInFile
+    @AppStorage(PrefKey.proxyAllowDHT) var proxyAllowDHT = PrefDefault.proxyAllowDHT
+    @StateObject var confirmingProxyDHT = UIState(false)
     /// The proxy password lives in the Keychain, not in UserDefaults. The field
     /// is edited locally and written after a short debounce (or on close) so a
     /// keystroke does not hit the keychain.

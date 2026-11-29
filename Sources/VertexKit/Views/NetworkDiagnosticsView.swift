@@ -12,6 +12,7 @@ struct NetworkDiagnosticsView: View {
     /// every render.
     @StateObject private var localIP = UIState(LocalNetwork.primaryIPv4Address() ?? "—")
     @AppStorage(PrefKey.dhtEnabled) private var dhtEnabled = PrefDefault.dhtEnabled
+    @AppStorage(PrefKey.proxyAllowDHT) private var proxyAllowDHT = PrefDefault.proxyAllowDHT
     @AppStorage(PrefKey.upnpEnabled) private var upnpEnabled = PrefDefault.upnpEnabled
 
     private var upnpDisabledReason: String? {
@@ -32,7 +33,8 @@ struct NetworkDiagnosticsView: View {
         DiagnosticsChecklist.checks(
             stats: engine.stats,
             upnpEnabled: upnpEnabled,
-            dhtEnabled: dhtEnabled
+            dhtEnabled: dhtEnabled,
+            proxyAllowDHT: proxyAllowDHT
         )
     }
 
@@ -181,7 +183,9 @@ struct NetworkDiagnosticsView: View {
 
             let dhtDisabled = DiagnosticsPresentation.dhtDisabledReason(
                 isProxyActive: engine.stats.isProxyActive,
-                dhtEnabled: dhtEnabled
+                dhtEnabled: dhtEnabled,
+                proxyAllowDHT: proxyAllowDHT,
+                isProxyFailClosed: engine.stats.proxy.isFailClosed
             )
             statusCard(
                 title: "Nodi DHT",

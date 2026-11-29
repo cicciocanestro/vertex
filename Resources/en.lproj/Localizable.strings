@@ -403,3 +403,10 @@
 "Righe più compatte mostrano più torrent" = "Compact rows show more torrents";
 "Protocollo uTP" = "uTP Protocol";
 "Trasporto UDP adattivo; disattivalo su VPN o tunnel se riduce la velocità" = "Adaptive UDP transport; disable on VPN or tunnels if it reduces speed";
+"Consenti DHT con proxy SOCKS5" = "Allow DHT with SOCKS5 proxy";
+"Richiede relay UDP (UDP ASSOCIATE) sul proxy; può esporre query DNS locali" = "Requires UDP relay (UDP ASSOCIATE) on the proxy; may expose local DNS queries";
+"Abilitare il DHT con il proxy SOCKS5?" = "Enable DHT with SOCKS5 proxy?";
+"Abilita comunque" = "Enable Anyway";
+"Abilitando il DHT con SOCKS5 attivo, la risoluzione dei nodi di bootstrap usa il DNS di sistema (possibile leak DNS verso l'ISP) e il traffico DHT richiede il relay UDP (UDP ASSOCIATE), non supportato da Tor." = "Enabling DHT while SOCKS5 is active resolves bootstrap nodes via the system DNS (potential DNS leak to your ISP) and requires UDP relay (UDP ASSOCIATE), which Tor does not support.";
+"Attenzione: il DHT con SOCKS5 risolve i nodi di bootstrap tramite il DNS di sistema (possibile leak DNS) e richiede il relay UDP (UDP ASSOCIATE, non supportato da Tor). UPnP e NAT-PMP restano disattivati." = "Warning: DHT with SOCKS5 resolves bootstrap nodes via the system DNS (potential DNS leak) and requires UDP relay (UDP ASSOCIATE, not supported by Tor). UPnP and NAT-PMP remain disabled.";
+"DHT consentito su proxy SOCKS5 (possibile leak DNS di bootstrap)." = "DHT allowed over SOCKS5 proxy (potential bootstrap DNS leak).";

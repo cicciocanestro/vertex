@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.17.17] — 2026-11-29
+
+### English
+- **Exempt TCP/IP protocol overhead from speed limits (`rate_limit_ip_overhead = false`)**: `apply_link_settings` now sets `lt::settings_pack::rate_limit_ip_overhead = false` (exposed via `vt_rate_limit_ip_overhead_enabled`), preventing tight upload caps from draining on TCP `ACK` overhead and throttling high-speed downloads.
+- **Optional DHT over SOCKS5 `UDP ASSOCIATE` (`PrefKey.proxyAllowDHT`)**: added **Allow DHT with SOCKS5 proxy** in **Settings > SOCKS5 Proxy** (`vt_session_create_configured_v3`, `vt_set_proxy_allow_dht`, `vt_dht_enabled`), guarded by an explicit confirmation alert and persistent inline warning explaining initial bootstrap system-DNS resolution and `UDP ASSOCIATE` relay requirements (incompatible with TCP-only proxies such as Tor, which safely drop UDP with `EACCES` without clearnet fallback), while keeping DHT strictly disabled during fail-closed proxy lockdown and keeping UPnP/NAT-PMP always off under SOCKS5.
+- **Immediate tracker and DHT reannounce on network switches**: switching `bindAddress`, toggling or updating the SOCKS5 proxy, recovering a bound interface, or enabling DHT under SOCKS5 now triggers `force_reannounce(0, ignore_min_interval | high_priority)` and `force_dht_announce()` on active unpaused torrents right after dropping stale peer sockets (`reannounce_active_torrents`), restoring swarms within seconds while leaving paused torrents and fail-closed states untouched. 132 tests, 357 localized keys.
+
+### Italiano
+- **Esenzione dell'overhead TCP/IP dai limiti di banda (`rate_limit_ip_overhead = false`)**: `apply_link_settings` imposta ora `lt::settings_pack::rate_limit_ip_overhead = false` (esposto tramite `vt_rate_limit_ip_overhead_enabled`), evitando che limiti stretti in upload vengano erosi dai pacchetti `ACK` TCP fino a strozzare i download ad alta velocità.
+- **DHT opzionale su SOCKS5 via `UDP ASSOCIATE` (`PrefKey.proxyAllowDHT`)**: aggiunta l'opzione **Consenti DHT con proxy SOCKS5** in **Impostazioni > Proxy SOCKS5** (`vt_session_create_configured_v3`, `vt_set_proxy_allow_dht`, `vt_dht_enabled`), protetta da un avviso di conferma esplicito e da un banner persistente sul rischio DNS di bootstrap tramite resolver di sistema e sul requisito di relay `UDP ASSOCIATE` (incompatibile con proxy solo TCP come Tor, che scartano in sicurezza i pacchetti UDP con `EACCES` senza fallback in chiaro), mantenendo comunque il DHT forzatamente spento in fail-closed e UPnP/NAT-PMP sempre disattivati sotto proxy.
+- **Reannounce immediato ai tracker e al DHT sui cambi di rete**: cambiare `bindAddress`, attivare o aggiornare il proxy SOCKS5, recuperare un'interfaccia associata o attivare il DHT sotto SOCKS5 invoca ora `force_reannounce(0, ignore_min_interval | high_priority)` e `force_dht_announce()` sui soli torrent attivi non in pausa subito dopo la chiusura dei socket obsoleti (`reannounce_active_torrents`), ristabilendo i peer in pochi secondi senza toccare i torrent in pausa o gli stati di blocco. 132 test, 357 chiavi localizzate.
+
 ## [1.17.16] — 2026-11-28
 
 ### English

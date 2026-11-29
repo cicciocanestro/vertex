@@ -109,10 +109,11 @@ shasum -a 256 -c Vertex-*.dmg.sha256
 - **Proxy SOCKS5 con protezione anti-leak (fail-closed)**: instrada tracker e peer attraverso
   un proxy anonimo (come Tor su `127.0.0.1:9050` o proxy VPN SOCKS5) con supporto opzionale
   all'autenticazione (password nel Portachiavi di macOS). Abilita automaticamente
-  `anonymous_mode` rigoroso, disattiva DHT e UPnP/NAT-PMP
-  per prevenire leak dell'IP locale e query DNS di bootstrap in chiaro, blocca il traffico se il
-  proxy o l'interfaccia associata cadono e chiude le connessioni già aperte quando il proxy o
-  l'indirizzo associato vengono attivati o modificati.
+  `anonymous_mode` rigoroso, disattiva UPnP/NAT-PMP e disattiva il DHT per impostazione
+  predefinita (con opt-in esplicito per proxy con `UDP ASSOCIATE`) per prevenire leak dell'IP
+  locale e query DNS di bootstrap in chiaro, blocca il traffico se il proxy o l'interfaccia
+  associata cadono, chiude le connessioni già aperte e ri-annuncia subito i torrent attivi
+  sui cambi validi di rete o proxy.
 - **Diagnostica rete**: una checklist di stato più porta effettiva, IP locale, stato proxy, stato dei mapping e raggiungibilità TCP.
 - **Onboarding al primo avvio**: la libreria vuota mostra tre passi (aggiungi, cartella, proxy) e una scorciatoia alle impostazioni.
 - Interfaccia in italiano o inglese in base alla lingua di sistema.
@@ -189,9 +190,11 @@ compila le dipendenze fissate in `Scripts/deps.env`; le build successive riusano
   caso il bridge usa il tipo `socks5_pw` di libtorrent; senza utente il proxy resta `socks5`.
   La password sta nel Portachiavi per impostazione predefinita; un'opzione la salva in un file
   locale `0600`, per chi non vuole i prompt del Portachiavi dopo gli aggiornamenti. Attivare o
-  cambiare il proxy chiude le connessioni aperte prima della modifica.
+  cambiare il proxy chiude le connessioni aperte prima della modifica e ri-annuncia subito i
+  torrent attivi sui cambi validi.
   Tutto il traffico verso tracker e peer passa dal proxy, mentre UPnP/NAT-PMP viene disattivato
-  sul router locale. Un badge dedicato nella barra di stato (`SOCKS5`) ne monitora la raggiungibilità
+  sul router locale e il DHT resta spento salvo abilitazione esplicita per proxy compatibili con
+  `UDP ASSOCIATE`. Un badge dedicato nella barra di stato (`SOCKS5`) ne monitora la raggiungibilità
   in tempo reale: verde menta quando è attivo, rosso corallo `[!]` quando il proxy non risponde.
 - **Interfaccia di rete**: vincolando il client a un indirizzo IPv4 locale (per esempio
   quello di un tunnel WireGuard) il motore usa quell'indirizzo sia per il socket in ascolto
@@ -378,7 +381,7 @@ solo arm64; una release universale richiede dipendenze per entrambe le architett
 LCOV). La CI carica entrambi, tratta ogni warning del compilatore come errore, impone una
 soglia di copertura, esegue la suite sotto ThreadSanitizer e AddressSanitizer e fa fuzzing
 di escaping JSON e validazione UTF-8 dello snapshot su ogni build non di release. La suite
-(131 test) copre formattatori, decodifica snapshot JSON,
+(132 test) copre formattatori, decodifica snapshot JSON,
 modelli, preferenze, tabelle GeoIP offline (IPv4 e IPv6), ciclo vitale del bridge C++, magnet malformati,
 engine (aggiunta, dettaglio, priorità, pausa/ripresa, riavvio PEX, shutdown), navigazione da
 tastiera, drag&drop, politica di polling adattivo, raggiungibilità rete con loader HTTP finto

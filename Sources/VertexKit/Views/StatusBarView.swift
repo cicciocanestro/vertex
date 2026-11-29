@@ -5,6 +5,7 @@ struct StatusBarView: View {
     var onOpenDiagnostics: () -> Void = {}
 
     @AppStorage(PrefKey.dhtEnabled) private var dhtEnabled = PrefDefault.dhtEnabled
+    @AppStorage(PrefKey.proxyAllowDHT) private var proxyAllowDHT = PrefDefault.proxyAllowDHT
     @AppStorage(PrefKey.downloadLimitKB) private var downloadLimitKB = PrefDefault.downloadLimitKB
     @AppStorage(PrefKey.uploadLimitKB) private var uploadLimitKB = PrefDefault.uploadLimitKB
 
@@ -30,7 +31,9 @@ struct StatusBarView: View {
             .fixedSize(horizontal: true, vertical: false)
             .help(
                 engine.stats.isProxyActive && dhtEnabled
-                    ? L("Disattivato dal proxy SOCKS5 per prevenire leak.")
+                    ? (proxyAllowDHT && !engine.stats.proxy.isFailClosed
+                        ? L("DHT consentito su proxy SOCKS5 (possibile leak DNS di bootstrap).")
+                        : L("Disattivato dal proxy SOCKS5 per prevenire leak."))
                     : ""
             )
 
@@ -151,7 +154,11 @@ struct StatusBarView: View {
     }
 
     private var isDHTActive: Bool {
-        dhtEnabled && !engine.stats.isProxyActive
+        guard dhtEnabled else { return false }
+        if engine.stats.isProxyActive {
+            return proxyAllowDHT && !engine.stats.proxy.isFailClosed
+        }
+        return true
     }
 
     nonisolated static func proxyHelpText(_ proxy: ProxyInfo) -> String {

@@ -32,4 +32,5 @@ __pycache__/
 
 # Local agent handoff
 HANDOFF.txt
+TEST_RETE.md
 

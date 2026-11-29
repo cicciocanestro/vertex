@@ -144,6 +144,17 @@
                     L("Disattivato dal proxy SOCKS5 per prevenire leak.")
                 )
 
+                // Opting into proxyAllowDHT restores DHT status while the proxy
+                // endpoint is valid, but a fail-closed proxy lockdown still forces DHT off.
+                checks = DiagnosticsChecklist.checks(
+                    stats: stats,
+                    upnpEnabled: true,
+                    dhtEnabled: true,
+                    proxyAllowDHT: true
+                )
+                try TestRunner.assertEqual(checks[3].status, .warning)
+                try TestRunner.assertEqual(checks[3].detail, L("In attesa"))
+
                 // #14: during vt_fail_close_proxy, hostname is "" and port is 0 while enabled == true:
                 // UPnP and DHT must still report .info (disabled by SOCKS5), and StatusBarView help text
                 // must surface the localized proxy error without formatting a broken "(:0)" endpoint.
@@ -194,6 +205,22 @@
 
                 try TestRunner.assertEqual(
                     DiagnosticsPresentation.dhtDisabledReason(isProxyActive: true, dhtEnabled: true),
+                    L("Disattivato dal proxy SOCKS5 per prevenire leak.")
+                )
+                try TestRunner.assertNil(
+                    DiagnosticsPresentation.dhtDisabledReason(
+                        isProxyActive: true,
+                        dhtEnabled: true,
+                        proxyAllowDHT: true
+                    )
+                )
+                try TestRunner.assertEqual(
+                    DiagnosticsPresentation.dhtDisabledReason(
+                        isProxyActive: true,
+                        dhtEnabled: true,
+                        proxyAllowDHT: true,
+                        isProxyFailClosed: true
+                    ),
                     L("Disattivato dal proxy SOCKS5 per prevenire leak.")
                 )
                 try TestRunner.assertEqual(

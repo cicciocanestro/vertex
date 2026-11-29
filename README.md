@@ -107,10 +107,11 @@ shasum -a 256 -c Vertex-*.dmg.sha256
 - **SOCKS5 proxy with fail-closed leak prevention**: route trackers and peers through an
   anonymous proxy (such as Tor on `127.0.0.1:9050` or a VPN SOCKS5 proxy) with optional
   authentication (password stored in the macOS Keychain). Automatically enables strict
-  `anonymous_mode`, disables DHT and UPnP/NAT-PMP to
-  prevent local IP and bootstrap DNS leaks, halts traffic immediately if the proxy or a bound
-  tunnel interface is unreachable, and drops the connections already open when the proxy or
-  bound address is enabled or changed.
+  `anonymous_mode`, disables UPnP/NAT-PMP and disables DHT by default (with an explicit
+  opt-in for proxies supporting `UDP ASSOCIATE`) to prevent local IP and bootstrap DNS
+  leaks, halts traffic immediately if the proxy or a bound tunnel interface is unreachable,
+  and drops stale connections then immediately reannounces active torrents on valid network
+  or proxy switches.
 - **Network diagnostics**: a status checklist plus effective port, local IP, proxy status, mapping state and TCP reachability.
 - **First-run onboarding**: the empty library shows three steps (add, folder, proxy) and a settings shortcut.
 - Italian or English interface based on the system language.
@@ -184,9 +185,11 @@ the pinned engine dependencies from `Scripts/deps.env`; later builds reuse
   switches libtorrent to the `socks5_pw` type; without a username it stays `socks5`.
   The password lives in the Keychain by default; an optional switch stores it in a local
   `0600` file instead, for users who do not want Keychain prompts after updates.
-  Enabling or changing the proxy closes the connections opened before the change.
+  Enabling or changing the proxy closes the connections opened before the change and
+  immediately reannounces active torrents on valid transitions.
   Traffic to peers and trackers is routed through the proxy, while local
-  router port-mapping (UPnP/NAT-PMP) is disabled. A dedicated status bar badge (`SOCKS5`)
+  router port-mapping (UPnP/NAT-PMP) is disabled and DHT stays disabled unless explicitly
+  opted in for `UDP ASSOCIATE` proxies. A dedicated status bar badge (`SOCKS5`)
   monitors reachability in real time: mint green when active, coral red `[!]` when the proxy
   is unreachable or down.
 - **Network interface**: binding the client to one local IPv4 address (for example the
@@ -373,7 +376,7 @@ release requires dependencies for both architectures.
 LCOV). CI uploads both, treats every compiler warning as an error, enforces a coverage
 floor, runs the suite under ThreadSanitizer and AddressSanitizer, and fuzzes the JSON
 escaping and UTF-8 validation used by the snapshot on every non-tag build. The suite
-(131 tests) covers formatters, snapshot JSON decoding, models, preferences,
+(132 tests) covers formatters, snapshot JSON decoding, models, preferences,
 the offline GeoIP tables (IPv4 and IPv6), the C++ bridge lifecycle, malformed magnet input, the engine (add,
 detail, priorities, pause/resume, PEX restart, shutdown), keyboard navigation, drag-and-drop,
 the adaptive polling policy, network reachability with a fake HTTP loader and command

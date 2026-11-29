@@ -197,6 +197,10 @@ enum NetworkLeakTests {
         TestRunner.run("Rete: senza proxy il tracker diretto viene contattato (controllo)") {
             try assertNoDirectTrackerTraffic(proxyEnabled: false)
         }
+
+        TestRunner.run("Rete: disattivazione proxy ri-annuncia subito i torrent attivi senza attese") {
+            try assertImmediateReannounceOnProxyDisable()
+        }
     }
 
     /// Runs a direct tracker stub and a SOCKS5 stub, then adds a magnet whose
@@ -278,6 +282,105 @@ enum NetworkLeakTests {
                 direct.acceptedCount > 0,
                 "Senza proxy il tracker diretto deve essere contattato"
             )
+        }
+    }
+
+    private static func assertImmediateReannounceOnProxyDisable() throws {
+        let direct = try LocalTCPListener()
+        let pausedTracker = try LocalTCPListener()
+        let proxy = try LocalTCPListener()
+        defer {
+            direct.stop()
+            pausedTracker.stop()
+            proxy.stop()
+        }
+
+        direct.start { _ in }
+        pausedTracker.start { _ in }
+        proxy.start { fd in
+            Loopback.handleSOCKS5(fd)
+        }
+
+        let workspace = try IntegrationWorkspace()
+        defer { workspace.cleanup() }
+        let download = try workspace.directory("downloads")
+        let resume = try workspace.directory("resume")
+
+        let session = try createSession(
+            download: download,
+            resume: resume,
+            port: try TestsSupport.freeTCPPort(),
+            proxyPort: proxy.port
+        )
+        defer { vt_session_destroy(session) }
+
+        let activeID = String(repeating: "a", count: 40)
+        let activeMagnet = "magnet:?xt=urn:btih:\(activeID)&dn=reannounce-active"
+        let activeAdded = activeMagnet.withCString { uri in
+            download.path.withCString { vt_add_magnet(session, uri, $0, 0, 0) }
+        }
+        guard activeAdded == 0 else {
+            throw IntegrationTestError.bridge("add active magnet: \(lastError(session))")
+        }
+
+        let pausedID = String(repeating: "b", count: 40)
+        let pausedMagnet = "magnet:?xt=urn:btih:\(pausedID)&dn=reannounce-paused"
+        let pausedAdded = pausedMagnet.withCString { uri in
+            download.path.withCString { vt_add_magnet(session, uri, $0, 1, 0) }
+        }
+        guard pausedAdded == 0 else {
+            throw IntegrationTestError.bridge("add paused magnet: \(lastError(session))")
+        }
+
+        let activeTrackerURL = "http://127.0.0.1:\(direct.port)/announce"
+        guard
+            activeID.withCString({ idPtr in
+                activeTrackerURL.withCString { vt_set_trackers(session, idPtr, $0) }
+            }) == 0
+        else {
+            throw IntegrationTestError.bridge("set active trackers: \(lastError(session))")
+        }
+
+        let pausedTrackerURL = "http://127.0.0.1:\(pausedTracker.port)/announce"
+        guard
+            pausedID.withCString({ idPtr in
+                pausedTrackerURL.withCString { vt_set_trackers(session, idPtr, $0) }
+            }) == 0
+        else {
+            throw IntegrationTestError.bridge("set paused trackers: \(lastError(session))")
+        }
+
+        _ = activeID.withCString { vt_control(session, $0, "reannounce") }
+        try waitUntil("connessione iniziale al proxy", timeout: 10) {
+            vt_session_poll(session)
+            return proxy.acceptedCount > 0
+        }
+        try TestRunner.assertEqual(
+            direct.acceptedCount, 0,
+            "Con il proxy attivo il tracker diretto non deve ricevere connessioni"
+        )
+
+        // Disable proxy without calling vt_control("reannounce"): the bridge
+        // must immediately force_reannounce active torrents while skipping paused ones.
+        let disabled = "".withCString { host in
+            "".withCString { user in
+                "".withCString { pass in
+                    vt_apply_proxy_settings(session, 0, host, 0, user, pass)
+                }
+            }
+        }
+        try TestRunner.assertEqual(disabled, 0)
+
+        try waitUntil("ri-annuncio automatico al tracker diretto", timeout: 10) {
+            vt_session_poll(session)
+            return direct.acceptedCount > 0
+        }
+        try TestsSupport.waitUntilStable(
+            "nessun annuncio per il torrent in pausa",
+            duration: 0.5
+        ) {
+            vt_session_poll(session)
+            return pausedTracker.acceptedCount == 0
         }
     }
 

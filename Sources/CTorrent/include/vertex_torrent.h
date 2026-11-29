@@ -113,6 +113,30 @@ vt_session* vt_session_create_configured_v2(const char* download_dir,
                                             const char* app_version,
                                             char** error_message);
 
+/* Extended startup entry point that also configures whether DHT is allowed
+   while a SOCKS5 proxy is active (`enable_proxy_dht`, default 0 = disabled
+   to prevent bootstrap DNS leaks). */
+vt_session* vt_session_create_configured_v3(const char* download_dir,
+                                            const char* resume_dir,
+                                            int listen_port,
+                                            int download_limit_bytes,
+                                            int upload_limit_bytes,
+                                            int enable_dht,
+                                            int enable_pex,
+                                            int enable_lsd,
+                                            int enable_upnp,
+                                            int enable_utp,
+                                            const char* bind_address,
+                                            int proxy_type,
+                                            const char* proxy_host,
+                                            int proxy_port,
+                                            const char* proxy_user,
+                                            const char* proxy_password,
+                                            int enable_proxy_dht,
+                                            int max_active,
+                                            const char* app_version,
+                                            char** error_message);
+
 /* Saves resume data and destroys the session. It can wait up to ~3 seconds:
    callers must invoke it off the main/UI thread. */
 void vt_session_destroy(vt_session* session);
@@ -185,6 +209,10 @@ int vt_apply_settings_ex(vt_session* session,
    runtime while keeping mixed_mode_algorithm = prefer_tcp. Returns 0 on success. */
 int vt_set_utp_enabled(vt_session* session, int enable_utp);
 
+/* Returns 1 when libtorrent's rate_limit_ip_overhead is enabled, 0 when
+   disabled, or -1 if session is NULL or invalid. */
+int vt_rate_limit_ip_overhead_enabled(vt_session* session);
+
 /* Proxy configuration (SOCKS5). proxy_type: 0 = None, 1 = SOCKS5.
    hostname: server name or IP. port: proxy port (default 1080).
    username/password: optional credentials for RFC 1929 authentication. When
@@ -197,6 +225,15 @@ int vt_apply_proxy_settings(vt_session* session,
                             int port,
                             const char* username,
                             const char* password);
+
+/* Controls whether DHT may run while a SOCKS5 proxy is active (`allow_dht` != 0).
+   UPnP/NAT-PMP remain disabled, and fail-closed proxy states still force DHT off.
+   Returns 0 on success. */
+int vt_set_proxy_allow_dht(vt_session* session, int allow_dht);
+
+/* Returns 1 when libtorrent's enable_dht is currently active in the session
+   settings, 0 when disabled, or -1 if session is NULL or invalid. */
+int vt_dht_enabled(vt_session* session);
 
 /* Clears any active proxy error recorded in the session. */
 void vt_clear_proxy_error(vt_session* session);

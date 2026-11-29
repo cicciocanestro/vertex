@@ -24,6 +24,7 @@ package enum PrefKey {
     package static let proxyPort = "proxyPort"
     package static let proxyUser = "proxyUser"
     package static let proxyPassword = "proxyPassword"
+    package static let proxyAllowDHT = "proxyAllowDHT"
     /// Store the SOCKS5 password in a 0600 file instead of the Keychain, to
     /// avoid access prompts after rebuilds. Default: Keychain.
     package static let proxyPasswordInFile = "proxyPasswordInFile"
@@ -407,6 +408,7 @@ package enum PrefDefault {
     package static let proxyUser = ""
     package static let proxyPassword = ""
     package static let proxyPasswordInFile = false
+    package static let proxyAllowDHT = false
 
     package static var dictionary: [String: Any] {
         [
@@ -433,6 +435,7 @@ package enum PrefDefault {
             PrefKey.proxyUser: proxyUser,
             PrefKey.proxyPassword: proxyPassword,
             PrefKey.proxyPasswordInFile: proxyPasswordInFile,
+            PrefKey.proxyAllowDHT: proxyAllowDHT,
         ]
     }
 }
@@ -459,6 +462,7 @@ package struct SessionConfiguration: Sendable, Equatable {
     package var proxyPort: Int32
     package var proxyUser: String
     package var proxyPassword: String
+    package var proxyAllowDHT: Bool
 
     package init(
         downloadPath: String,
@@ -478,7 +482,8 @@ package struct SessionConfiguration: Sendable, Equatable {
         proxyHost: String = "127.0.0.1",
         proxyPort: Int32 = 1080,
         proxyUser: String = "",
-        proxyPassword: String = ""
+        proxyPassword: String = "",
+        proxyAllowDHT: Bool = false
     ) {
         self.downloadPath = downloadPath
         self.resumePath = resumePath
@@ -498,6 +503,7 @@ package struct SessionConfiguration: Sendable, Equatable {
         self.proxyPort = proxyPort
         self.proxyUser = proxyUser
         self.proxyPassword = proxyPassword
+        self.proxyAllowDHT = proxyAllowDHT
     }
 }
 
@@ -642,7 +648,8 @@ extension TorrentEngine {
             proxyUser: defaults.string(forKey: PrefKey.proxyUser) ?? "",
             proxyPassword: proxyEnabled
                 ? Preferences.proxyPassword
-                : ""
+                : "",
+            proxyAllowDHT: defaults.bool(forKey: PrefKey.proxyAllowDHT)
         )
     }
 }

@@ -537,7 +537,7 @@
                 let extended = onMain {
                     ViewRenderingSupport.renderExtendedViews(engine: engine, torrents: engine.torrents)
                 }
-                try TestRunner.assertEqual(extended.count, 27)
+                try TestRunner.assertEqual(extended.count, 28)
                 for (name, area) in extended {
                     try TestRunner.assertTrue(
                         area > 0,
@@ -951,6 +951,10 @@
                     initialConfig.utp,
                     "PrefKey.utpEnabled deve essere attivo di default"
                 )
+                try TestRunner.assertFalse(
+                    initialConfig.proxyAllowDHT,
+                    "PrefKey.proxyAllowDHT deve essere disattivato di default"
+                )
 
                 let workspace = try IntegrationWorkspace()
                 defer { workspace.cleanup() }
@@ -960,6 +964,7 @@
                 defaults.set(download.path, forKey: PrefKey.downloadPath)
                 defaults.set(port, forKey: PrefKey.listenPort)
                 defaults.set(true, forKey: PrefKey.utpEnabled)
+                defaults.set(false, forKey: PrefKey.proxyAllowDHT)
 
                 let engine = onMain {
                     TorrentEngine(
@@ -968,7 +973,8 @@
                             resumePath: resume.path,
                             port: Int32(port),
                             pex: true,
-                            utp: true
+                            utp: true,
+                            proxyAllowDHT: false
                         )
                     )
                 }
@@ -976,6 +982,7 @@
                 try TestRunner.assertTrue(onMain { engine.isReady })
 
                 defaults.set(false, forKey: PrefKey.utpEnabled)
+                defaults.set(true, forKey: PrefKey.proxyAllowDHT)
                 onMain {
                     engine.configurationOverride = nil
                     engine.applySettings()
@@ -984,6 +991,7 @@
                     onMain {
                         !engine.isApplyingSettings
                             && engine.lastAppliedConfiguration?.utp == false
+                            && engine.lastAppliedConfiguration?.proxyAllowDHT == true
                     }
                 }
             }

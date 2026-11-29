@@ -116,6 +116,7 @@ enum PreferencesTests {
                 PrefKey.proxyUser,
                 PrefKey.proxyPassword,
                 PrefKey.proxyPasswordInFile,
+                PrefKey.proxyAllowDHT,
             ]
             try TestRunner.assertEqual(Set(defaults.keys), expectedKeys)
             try TestRunner.assertEqual(defaults[PrefKey.downloadPath] as? String, Preferences.suggestedDownloadPath)
@@ -138,6 +139,7 @@ enum PreferencesTests {
             try TestRunner.assertEqual(defaults[PrefKey.proxyPort] as? Int, 1080)
             try TestRunner.assertEqual(defaults[PrefKey.proxyUser] as? String, "")
             try TestRunner.assertEqual(defaults[PrefKey.proxyPassword] as? String, "")
+            try TestRunner.assertEqual(defaults[PrefKey.proxyAllowDHT] as? Bool, false)
         }
 
         TestRunner.run("ResolvedDownloadPath: sanitizzazione e percorsi fallback") {

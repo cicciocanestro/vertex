@@ -96,6 +96,7 @@ struct SettingsSheetChangeHandlers: ViewModifier {
     @AppStorage(PrefKey.proxyPort) var proxyPort = PrefDefault.proxyPort
     @AppStorage(PrefKey.proxyUser) var proxyUser = PrefDefault.proxyUser
     @AppStorage(PrefKey.proxyPasswordInFile) var proxyPasswordInFile = PrefDefault.proxyPasswordInFile
+    @AppStorage(PrefKey.proxyAllowDHT) var proxyAllowDHT = PrefDefault.proxyAllowDHT
     @AppStorage(PrefKey.appearance) var appearanceRaw = PrefDefault.appearance
 
     func body(content: Content) -> some View {
@@ -136,6 +137,7 @@ struct SettingsSheetChangeHandlers: ViewModifier {
             .onChange(of: proxyHost) { engine.applySettingsSoon() }
             .onChange(of: proxyPort) { engine.applySettingsSoon() }
             .onChange(of: proxyUser) { engine.applySettingsSoon() }
+            .onChange(of: proxyAllowDHT) { engine.applySettingsNow() }
             .onChange(of: proxyPasswordValue.value) {
                 if suppressNextPasswordSave.value {
                     suppressNextPasswordSave.value = false

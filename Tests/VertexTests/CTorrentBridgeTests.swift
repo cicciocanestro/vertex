@@ -647,7 +647,7 @@ enum CTorrentBridgeTests {
             try allSkippedCacheInvalidationAndReadd()
         }
 
-        TestRunner.run("Bridge: vt_session_create_configured_v2 e vt_set_utp_enabled") {
+        TestRunner.run("Bridge: vt_session_create_configured_v2, vt_set_utp_enabled e rate_limit_ip_overhead") {
             try utpTransportConfiguration()
         }
     }
@@ -1357,6 +1357,7 @@ enum CTorrentBridgeTests {
         let port = Int32(try TestsSupport.freeTCPPort())
 
         try TestRunner.assertEqual(vt_set_utp_enabled(nil, 0), -1)
+        try TestRunner.assertEqual(vt_rate_limit_ip_overhead_enabled(nil), -1)
 
         var errPtr: UnsafeMutablePointer<CChar>?
         let created = download.path.withCString { dlPath in
@@ -1371,9 +1372,90 @@ enum CTorrentBridgeTests {
         let session = try TestRunner.assertNotNil(created)
         defer { vt_session_destroy(session) }
 
+        try TestRunner.assertEqual(vt_rate_limit_ip_overhead_enabled(session), 0)
+        try TestRunner.assertEqual(
+            vt_apply_settings_ex(session, port, 0, 150 * 1024, 0, 0, 0, nil),
+            0
+        )
+        try TestRunner.assertEqual(vt_rate_limit_ip_overhead_enabled(session), 0)
+
         try TestRunner.assertEqual(vt_set_utp_enabled(session, 1), 0)
         try TestRunner.assertEqual(vt_set_utp_enabled(session, 0), 0)
         let snap = try Self.decodeSnapshot(session)
         try TestRunner.assertTrue(snap.listening, "Disattivare uTP non deve interrompere l'ascolto TCP")
+
+        // proxy_allow_dht checks (runtime + fail-closed + v3 cold startup)
+        try TestRunner.assertEqual(vt_dht_enabled(nil), -1)
+        try TestRunner.assertEqual(vt_set_proxy_allow_dht(nil, 1), -1)
+
+        let dhtProxyPort = Int32(try TestsSupport.freeTCPPort())
+        let createdProxy = download.path.withCString { dlPath in
+            resume.path.withCString { resPath in
+                "127.0.0.1".withCString { proxyHost in
+                    vt_session_create_configured_v3(
+                        dlPath, resPath, dhtProxyPort, 0, 0, 1, 0, 0, 0, 1, nil,
+                        1, proxyHost, 9050, nil, nil, 0, 0, "1.17.17", &errPtr
+                    )
+                }
+            }
+        }
+        if let errPtr { vt_free_string(errPtr) }
+        let proxySession = try TestRunner.assertNotNil(createdProxy)
+        defer { vt_session_destroy(proxySession) }
+
+        try TestRunner.assertEqual(
+            vt_dht_enabled(proxySession), 0,
+            "Con proxy SOCKS5 attivo il DHT deve restare spento di default"
+        )
+        try TestRunner.assertEqual(vt_set_proxy_allow_dht(proxySession, 1), 0)
+        try TestRunner.assertEqual(
+            vt_dht_enabled(proxySession), 1,
+            "vt_set_proxy_allow_dht(1) deve abilitare il DHT anche con SOCKS5 attivo"
+        )
+        try TestRunner.assertEqual(
+            vt_apply_settings_ex(proxySession, dhtProxyPort, 0, 0, 1, 0, 0, nil), 0
+        )
+        try TestRunner.assertEqual(
+            vt_dht_enabled(proxySession), 1,
+            "vt_apply_settings_ex deve preservare proxy_allow_dht"
+        )
+        "Host proxy non valido".withCString { reason in
+            vt_fail_close_proxy(proxySession, reason)
+        }
+        try TestRunner.assertEqual(
+            vt_dht_enabled(proxySession), 0,
+            "vt_fail_close_proxy deve forzare il DHT spento anche con proxy_allow_dht=1"
+        )
+        try TestRunner.assertEqual(
+            "127.0.0.1".withCString { proxyHost in
+                vt_apply_proxy_settings(proxySession, 1, proxyHost, 9050, nil, nil)
+            },
+            0
+        )
+        try TestRunner.assertEqual(
+            vt_dht_enabled(proxySession), 1,
+            "Il ripristino di un proxy valido deve riattivare il DHT se proxy_allow_dht=1"
+        )
+        try TestRunner.assertEqual(vt_set_proxy_allow_dht(proxySession, 0), 0)
+        try TestRunner.assertEqual(vt_dht_enabled(proxySession), 0)
+
+        let dhtStartPort = Int32(try TestsSupport.freeTCPPort())
+        let createdColdDHT = download.path.withCString { dlPath in
+            resume.path.withCString { resPath in
+                "127.0.0.1".withCString { proxyHost in
+                    vt_session_create_configured_v3(
+                        dlPath, resPath, dhtStartPort, 0, 0, 1, 0, 0, 0, 1, nil,
+                        1, proxyHost, 9050, nil, nil, 1, 0, "1.17.17", &errPtr
+                    )
+                }
+            }
+        }
+        if let errPtr { vt_free_string(errPtr) }
+        let coldDHTSession = try TestRunner.assertNotNil(createdColdDHT)
+        defer { vt_session_destroy(coldDHTSession) }
+        try TestRunner.assertEqual(
+            vt_dht_enabled(coldDHTSession), 1,
+            "vt_session_create_configured_v3 deve avviare il DHT quando enable_proxy_dht=1"
+        )
     }
 }
