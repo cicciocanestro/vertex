@@ -41,8 +41,8 @@ dall'intervallo scelto.
 - La policy è coperta da test senza sessione (`EngineTests`); il loop resta
   sottile e non testabile, ma non contiene decisioni.
 - `Task.sleep` non riceve leeway: non c'è coalescenza esplicita dei timer.
-- In background non si spegne il polling: le notifiche di completamento e i
-  badge della status bar hanno bisogno di continuare a funzionare.
+- In background non si spegne il polling: le notifiche di completamento,
+  l'indicatore nella barra dei menu (velocità live) e i badge della status bar hanno bisogno di continuare a funzionare.
 
 ## Alternative scartate
 

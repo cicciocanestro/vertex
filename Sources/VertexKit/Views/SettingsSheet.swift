@@ -8,8 +8,13 @@ struct SettingsSheet: View {
     @Environment(\.accessibilityReduceMotion) var reduceMotion
 
     @AppStorage(PrefKey.downloadPath) var downloadPath = PrefDefault.downloadPath
+    @AppStorage(PrefKey.watchFolderEnabled) var watchFolderEnabled = PrefDefault.watchFolderEnabled
+    @AppStorage(PrefKey.watchFolderPath) var watchFolderPath = PrefDefault.watchFolderPath
     @AppStorage(PrefKey.downloadLimitKB) var downloadLimitKB = PrefDefault.downloadLimitKB
     @AppStorage(PrefKey.uploadLimitKB) var uploadLimitKB = PrefDefault.uploadLimitKB
+    @AppStorage(PrefKey.altSpeedEnabled) var altSpeedEnabled = PrefDefault.altSpeedEnabled
+    @AppStorage(PrefKey.altDownloadLimitKB) var altDownloadLimitKB = PrefDefault.altDownloadLimitKB
+    @AppStorage(PrefKey.altUploadLimitKB) var altUploadLimitKB = PrefDefault.altUploadLimitKB
     @AppStorage(PrefKey.listenPort) var listenPort = PrefDefault.listenPort
     @AppStorage(PrefKey.maxActiveTorrents) var maxActiveTorrents = PrefDefault.maxActiveTorrents
     @AppStorage(PrefKey.bindAddress) var bindAddress = PrefDefault.bindAddress
@@ -22,6 +27,7 @@ struct SettingsSheet: View {
     @AppStorage(PrefKey.sequentialDefault) var sequentialDefault = PrefDefault.sequentialDefault
     @AppStorage(PrefKey.seedRatioLimit) var seedRatioLimit = PrefDefault.seedRatioLimit
     @AppStorage(PrefKey.notificationsEnabled) var notificationsEnabled = PrefDefault.notificationsEnabled
+    @AppStorage(PrefKey.menuBarExtraEnabled) var menuBarExtraEnabled = PrefDefault.menuBarExtraEnabled
     @AppStorage(PrefKey.uiDensity) var densityRaw = PrefDefault.uiDensity
     @AppStorage(PrefKey.proxyEnabled) var proxyEnabled = PrefDefault.proxyEnabled
     @AppStorage(PrefKey.proxyHost) var proxyHost = PrefDefault.proxyHost

@@ -1,4 +1,5 @@
 #if DEBUG
+    import CoreGraphics
     import Foundation
     @testable import VertexKit
 
@@ -28,6 +29,82 @@
                     "I caratteri sconosciuti vanno ignorati"
                 )
                 try TestRunner.assertEqual(PeerFlagPresentation.description(for: ""), "")
+
+                try TestRunner.assertEqual(
+                    PeerSourcePresentation.description(for: "Tracker"),
+                    L("Scoperto tramite tracker")
+                )
+                try TestRunner.assertEqual(
+                    PeerSourcePresentation.description(for: "pex"),
+                    L("Scoperto tramite scambio peer (PEX)")
+                )
+                try TestRunner.assertEqual(
+                    PeerSourcePresentation.description(for: "DHT"),
+                    L("Scoperto tramite rete distribuita (DHT)")
+                )
+                try TestRunner.assertEqual(
+                    PeerSourcePresentation.description(for: " lsd "),
+                    L("Scoperto sulla rete locale (LSD)")
+                )
+                try TestRunner.assertEqual(PeerSourcePresentation.description(for: ""), "")
+                try TestRunner.assertEqual(PeerSourcePresentation.description(for: "unknown"), "")
+
+                let aboveLeading = PeerBadgeTooltipLayout.placement(
+                    badgeRect: CGRect(x: 110, y: 200, width: 32, height: 16),
+                    containerSize: CGSize(width: 350, height: 700)
+                )
+                try TestRunner.assertEqual(
+                    aboveLeading,
+                    PeerBadgeTooltipPlacement(
+                        showBelow: false,
+                        alignTrailing: false,
+                        horizontalInset: 110,
+                        verticalAnchorY: 195
+                    )
+                )
+
+                let belowNearHeader = PeerBadgeTooltipLayout.placement(
+                    badgeRect: CGRect(x: 18, y: 60, width: 40, height: 16),
+                    containerSize: CGSize(width: 350, height: 700)
+                )
+                try TestRunner.assertEqual(
+                    belowNearHeader,
+                    PeerBadgeTooltipPlacement(
+                        showBelow: true,
+                        alignTrailing: false,
+                        horizontalInset: 18,
+                        verticalAnchorY: 81
+                    )
+                )
+
+                let trailingRight = PeerBadgeTooltipLayout.placement(
+                    badgeRect: CGRect(x: 260, y: 220, width: 44, height: 16),
+                    containerSize: CGSize(width: 350, height: 700)
+                )
+                try TestRunner.assertEqual(
+                    trailingRight,
+                    PeerBadgeTooltipPlacement(
+                        showBelow: false,
+                        alignTrailing: true,
+                        horizontalInset: 46,
+                        verticalAnchorY: 215
+                    )
+                )
+
+                try TestRunner.assertNil(
+                    PeerBadgeTooltipLayout.placement(
+                        badgeRect: CGRect(x: 20, y: 20, width: 30, height: 16),
+                        containerSize: CGSize(width: 350, height: 700)
+                    ),
+                    "Badge sopra l'header non deve mostrare tooltip"
+                )
+                try TestRunner.assertNil(
+                    PeerBadgeTooltipLayout.placement(
+                        badgeRect: CGRect(x: 20, y: 710, width: 30, height: 16),
+                        containerSize: CGSize(width: 350, height: 700)
+                    ),
+                    "Badge sotto il contenitore non deve mostrare tooltip"
+                )
             }
 
             TestRunner.run("Presentation: validazione del nuovo tracker") {
@@ -483,6 +560,88 @@
                 )
                 try TestRunner.assertNil(OpenPanelFactory.directoryURL(for: ""))
                 try TestRunner.assertNil(OpenPanelFactory.directoryURL(for: nil))
+            }
+
+            TestRunner.run("Presentation: Menu Bar Extra e validazione Watch Folder / velocità ridotta") {
+                try TestRunner.assertEqual(
+                    MenuBarPresentation.iconSymbolName(downloadRate: 0, uploadRate: 0, altSpeedEnabled: false),
+                    "arrow.up.arrow.down.circle"
+                )
+                try TestRunner.assertEqual(
+                    MenuBarPresentation.iconSymbolName(downloadRate: 1024, uploadRate: 0, altSpeedEnabled: false),
+                    "arrow.down.circle.fill"
+                )
+                try TestRunner.assertEqual(
+                    MenuBarPresentation.iconSymbolName(downloadRate: 0, uploadRate: 1024, altSpeedEnabled: false),
+                    "arrow.up.circle.fill"
+                )
+                try TestRunner.assertEqual(
+                    MenuBarPresentation.iconSymbolName(downloadRate: 1024, uploadRate: 512, altSpeedEnabled: false),
+                    "arrow.up.arrow.down.circle.fill"
+                )
+                try TestRunner.assertEqual(
+                    MenuBarPresentation.iconSymbolName(downloadRate: 1024, uploadRate: 512, altSpeedEnabled: true),
+                    "tortoise.fill"
+                )
+
+                try TestRunner.assertNil(MenuBarPresentation.liveSpeedLabel(downloadRate: 0, uploadRate: 0))
+                try TestRunner.assertTrue(
+                    MenuBarPresentation.liveSpeedLabel(downloadRate: 2048, uploadRate: 0)?.hasPrefix("↓ ") == true
+                )
+                try TestRunner.assertTrue(
+                    MenuBarPresentation.liveSpeedLabel(downloadRate: 0, uploadRate: 2048)?.hasPrefix("↑ ") == true
+                )
+                try TestRunner.assertTrue(
+                    MenuBarPresentation.liveSpeedLabel(downloadRate: 2048, uploadRate: 1024)?.contains(" · ↑ ") == true
+                )
+
+                try TestRunner.assertEqual(
+                    MenuBarPresentation.transferSummary(downloadRate: 0, uploadRate: 0),
+                    L("Nessun trasferimento attivo")
+                )
+                try TestRunner.assertEqual(
+                    MenuBarPresentation.librarySummary(activeCount: 0, totalCount: 0),
+                    L("Nessun torrent")
+                )
+                try TestRunner.assertEqual(
+                    MenuBarPresentation.librarySummary(activeCount: 1, totalCount: 3),
+                    LF("%ld attivo · %ld totali", 1, 3)
+                )
+                try TestRunner.assertEqual(
+                    MenuBarPresentation.librarySummary(activeCount: 2, totalCount: 5),
+                    LF("%ld attivi · %ld totali", 2, 5)
+                )
+
+                try TestRunner.assertTrue(
+                    SettingsFieldValidation.hasSectionIssue(
+                        .folders,
+                        downloadLimitKB: 0,
+                        uploadLimitKB: 0,
+                        listenPort: 6881,
+                        maxActiveTorrents: 0,
+                        seedRatioLimit: 0,
+                        proxyEnabled: false,
+                        proxyHost: "127.0.0.1",
+                        proxyPort: 1080,
+                        watchFolderEnabled: true,
+                        watchFolderPath: ""
+                    )
+                )
+                try TestRunner.assertTrue(
+                    SettingsFieldValidation.hasSectionIssue(
+                        .performance,
+                        downloadLimitKB: 0,
+                        uploadLimitKB: 0,
+                        listenPort: 6881,
+                        maxActiveTorrents: 0,
+                        seedRatioLimit: 0,
+                        proxyEnabled: false,
+                        proxyHost: "127.0.0.1",
+                        proxyPort: 1080,
+                        altDownloadLimitKB: -1,
+                        altUploadLimitKB: 0
+                    )
+                )
             }
         }
     }

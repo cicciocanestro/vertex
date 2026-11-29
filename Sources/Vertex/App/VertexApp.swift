@@ -62,7 +62,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         #if DEBUG
+            if ProcessInfo.processInfo.environment["VERTEX_SNAPSHOT"] == nil {
+                MenuBarController.shared.start()
+            }
             scheduleSnapshotIfNeeded()
+        #else
+            MenuBarController.shared.start()
         #endif
     }
 
@@ -94,6 +99,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if !flag {
+            MenuBarController.openMainWindowHandler?()
             for window in sender.windows where window.canBecomeMain {
                 window.makeKeyAndOrderFront(nil)
             }
@@ -125,6 +131,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     ?? NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil }),
                     let view = window.contentView
                 {
+                    window.makeFirstResponder(nil)
                     window.display()
                     view.layoutSubtreeIfNeeded()
                     let scale = window.backingScaleFactor

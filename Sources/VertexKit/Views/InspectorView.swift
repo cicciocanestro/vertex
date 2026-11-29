@@ -42,6 +42,18 @@ enum DetailTab: String, CaseIterable, Identifiable {
     }
 }
 
+struct PeerTooltipState: Equatable {
+    enum Kind: Equatable {
+        case location
+        case flags
+        case source
+    }
+
+    let peerID: String
+    let kind: Kind
+    var globalFrame: CGRect
+}
+
 struct InspectorView: View {
     @ObservedObject var engine: TorrentEngine
     let torrent: Torrent
@@ -57,6 +69,7 @@ struct InspectorView: View {
     @StateObject private var trackerSessionID = UIState(0)
     @StateObject private var isUpdatingTrackers = UIState(false)
     @StateObject private var trackerUnlockTask = UIState<Task<Void, Never>?>(nil)
+    @StateObject private var hoveredPeerTooltip = UIState<PeerTooltipState?>(nil)
 
     /// Detail matching `self.torrent`, or `nil` while the async load is in flight.
     private var currentDetail: TorrentDetail? {
@@ -70,12 +83,14 @@ struct InspectorView: View {
         engine: TorrentEngine,
         torrent: Torrent,
         initialTab: DetailTab = .files,
+        initialPeerTooltip: PeerTooltipState? = nil,
         onClose: @escaping () -> Void,
         onDeleteWithFiles: @escaping (Torrent) -> Void
     ) {
         _engine = ObservedObject(wrappedValue: engine)
         self.torrent = torrent
         _tab = StateObject(wrappedValue: UIState(initialTab))
+        _hoveredPeerTooltip = StateObject(wrappedValue: UIState(initialPeerTooltip))
         self.onClose = onClose
         self.onDeleteWithFiles = onDeleteWithFiles
     }
@@ -121,8 +136,15 @@ struct InspectorView: View {
         }
         .frame(maxHeight: .infinity)
         .background(palette.panel)
+        .overlay {
+            peerTooltipOverlay(palette)
+        }
         .onChange(of: torrent.id) { _, _ in
             resetTrackerEditState()
+            hoveredPeerTooltip.value = nil
+        }
+        .onChange(of: tab.value) { _, _ in
+            hoveredPeerTooltip.value = nil
         }
         .onChange(of: engine.detail) { _, _ in
             reconcilePendingTrackerMutation()
@@ -130,6 +152,7 @@ struct InspectorView: View {
         .onDisappear {
             trackerUnlockTask.value?.cancel()
             trackerUnlockTask.value = nil
+            hoveredPeerTooltip.value = nil
         }
     }
 
@@ -864,19 +887,34 @@ struct InspectorView: View {
     }
 
     private func peerRow(_ peer: TorrentPeer, _ palette: Palette) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        let hovered = hoveredPeerTooltip.value
+        let isFlagsHovered = hovered?.peerID == peer.id && hovered?.kind == .flags
+        let isSourceHovered = hovered?.peerID == peer.id && hovered?.kind == .source
+
+        return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 if let code = GeoIP.countryCode(forEndpoint: peer.endpoint) {
-                    Text(verbatim: GeoIP.flag(for: code) ?? "")
-                        .font(Typography.smallText)
-                        .help(GeoIP.countryName(for: code))
-                        .accessibilityLabel(Text(GeoIP.countryName(for: code)))
+                    let countryName = GeoIP.countryName(for: code)
+                    PeerTooltipTargetView(
+                        peerID: peer.id,
+                        kind: .location,
+                        accessibilityLabel: countryName,
+                        activeTooltip: hoveredPeerTooltip
+                    ) {
+                        Text(verbatim: GeoIP.flag(for: code) ?? "")
+                            .font(Typography.smallText)
+                    }
                 } else if GeoIP.isLocalEndpoint(peer.endpoint) {
-                    Image(systemName: "house.fill")
-                        .font(Typography.captionSmallText)
-                        .foregroundStyle(palette.tertiary)
-                        .help(L("Rete locale"))
-                        .accessibilityLabel(Text(L("Rete locale")))
+                    PeerTooltipTargetView(
+                        peerID: peer.id,
+                        kind: .location,
+                        accessibilityLabel: L("Rete locale"),
+                        activeTooltip: hoveredPeerTooltip
+                    ) {
+                        Image(systemName: "house.fill")
+                            .font(Typography.captionSmallText)
+                            .foregroundStyle(palette.tertiary)
+                    }
                 }
 
                 Text(peer.client.isEmpty ? L("Handshake…") : peer.client)
@@ -886,22 +924,47 @@ struct InspectorView: View {
                     .truncationMode(.tail)
 
                 if !peer.flags.isEmpty {
-                    Text(verbatim: peer.flags)
-                        .font(Typography.captionTinyMonoText)
-                        .foregroundStyle(palette.mintText)
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 1)
-                        .background(Capsule().fill(Theme.mint.opacity(0.11)))
-                        .help(peerFlagsHelp(peer.flags))
+                    let flagsHelp = PeerFlagPresentation.description(for: peer.flags)
+                    PeerTooltipTargetView(
+                        peerID: peer.id,
+                        kind: .flags,
+                        accessibilityLabel: flagsHelp.isEmpty ? peer.flags : flagsHelp,
+                        activeTooltip: hoveredPeerTooltip
+                    ) {
+                        Text(verbatim: peer.flags)
+                            .font(Typography.captionTinyMonoText)
+                            .foregroundStyle(palette.mintText)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1)
+                            .background(Capsule().fill(Theme.mint.opacity(isFlagsHovered ? 0.20 : 0.11)))
+                            .overlay(
+                                Capsule()
+                                    .stroke(Theme.mint.opacity(isFlagsHovered ? 0.45 : 0), lineWidth: 0.8)
+                                    .allowsHitTesting(false)
+                            )
+                    }
                 }
 
                 if !peer.source.isEmpty {
-                    Text(verbatim: peer.source)
-                        .font(Typography.captionMicroSemiboldText)
-                        .foregroundStyle(palette.tertiary)
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 1)
-                        .background(Capsule().fill(Color.primary.opacity(0.06)))
+                    let sourceHelp = PeerSourcePresentation.description(for: peer.source)
+                    PeerTooltipTargetView(
+                        peerID: peer.id,
+                        kind: .source,
+                        accessibilityLabel: sourceHelp.isEmpty ? peer.source : sourceHelp,
+                        activeTooltip: hoveredPeerTooltip
+                    ) {
+                        Text(verbatim: peer.source)
+                            .font(Typography.captionMicroSemiboldText)
+                            .foregroundStyle(isSourceHovered ? palette.secondary : palette.tertiary)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1)
+                            .background(Capsule().fill(Color.primary.opacity(isSourceHovered ? 0.12 : 0.06)))
+                            .overlay(
+                                Capsule()
+                                    .stroke(palette.strokeStrong.opacity(isSourceHovered ? 0.6 : 0), lineWidth: 0.8)
+                                    .allowsHitTesting(false)
+                            )
+                    }
                 }
 
                 Spacer(minLength: 4)
@@ -933,8 +996,76 @@ struct InspectorView: View {
         .padding(.vertical, 7)
     }
 
-    private func peerFlagsHelp(_ flags: String) -> String {
-        PeerFlagPresentation.description(for: flags)
+    private func resolvedPeerTooltipText(for tip: PeerTooltipState) -> String? {
+        guard let peer = currentDetail?.peers.first(where: { $0.id == tip.peerID }) else {
+            return nil
+        }
+        switch tip.kind {
+        case .location:
+            if let code = GeoIP.countryCode(forEndpoint: peer.endpoint) {
+                let name = GeoIP.countryName(for: code)
+                return name.isEmpty ? nil : name
+            }
+            return GeoIP.isLocalEndpoint(peer.endpoint) ? L("Rete locale") : nil
+        case .flags:
+            let description = PeerFlagPresentation.description(for: peer.flags)
+            return description.isEmpty ? nil : description
+        case .source:
+            let description = PeerSourcePresentation.description(for: peer.source)
+            return description.isEmpty ? nil : description
+        }
+    }
+
+    @ViewBuilder
+    private func peerTooltipOverlay(_ palette: Palette) -> some View {
+        if let tip = hoveredPeerTooltip.value,
+            let text = resolvedPeerTooltipText(for: tip)
+        {
+            GeometryReader { geo in
+                let containerGlobal = geo.frame(in: .global)
+                let localRect = CGRect(
+                    x: tip.globalFrame.minX - containerGlobal.minX,
+                    y: tip.globalFrame.minY - containerGlobal.minY,
+                    width: tip.globalFrame.width,
+                    height: tip.globalFrame.height
+                )
+                if let placement = PeerBadgeTooltipLayout.placement(
+                    badgeRect: localRect,
+                    containerSize: geo.size
+                ) {
+                    let leadingPad = placement.alignTrailing ? 12 : placement.horizontalInset
+                    let trailingPad = placement.alignTrailing ? placement.horizontalInset : 12
+                    if placement.showBelow {
+                        VStack(spacing: 0) {
+                            HStack(spacing: 0) {
+                                if placement.alignTrailing { Spacer(minLength: 0) }
+                                PeerTooltipBubble(text: text, palette: palette)
+                                if !placement.alignTrailing { Spacer(minLength: 0) }
+                            }
+                            .padding(.leading, leadingPad)
+                            .padding(.trailing, trailingPad)
+                            .padding(.top, placement.verticalAnchorY)
+                            Spacer(minLength: 0)
+                        }
+                        .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+                    } else {
+                        VStack(spacing: 0) {
+                            Spacer(minLength: 0)
+                            HStack(spacing: 0) {
+                                if placement.alignTrailing { Spacer(minLength: 0) }
+                                PeerTooltipBubble(text: text, palette: palette)
+                                if !placement.alignTrailing { Spacer(minLength: 0) }
+                            }
+                            .padding(.leading, leadingPad)
+                            .padding(.trailing, trailingPad)
+                        }
+                        .frame(width: geo.size.width, height: placement.verticalAnchorY, alignment: .bottomLeading)
+                    }
+                }
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
     }
 
     private func waiting(_ palette: Palette, text: String) -> some View {
@@ -1006,5 +1137,84 @@ struct InspectorView: View {
     private var shortHash: String {
         guard torrent.id.count > 16 else { return torrent.id }
         return "\(torrent.id.prefix(8))…\(torrent.id.suffix(8))"
+    }
+}
+
+private struct PeerTooltipTargetView<Content: View>: View {
+    let peerID: String
+    let kind: PeerTooltipState.Kind
+    let accessibilityLabel: String
+    @ObservedObject var activeTooltip: UIState<PeerTooltipState?>
+    @ViewBuilder let content: () -> Content
+
+    @StateObject private var lastGlobalFrame = UIState(CGRect.zero)
+
+    var body: some View {
+        content()
+            .contentShape(Rectangle())
+            .onGeometryChange(for: CGRect.self) { proxy in
+                proxy.frame(in: .global)
+            } action: { newFrame in
+                lastGlobalFrame.value = newFrame
+                if let current = activeTooltip.value,
+                    current.peerID == peerID,
+                    current.kind == kind,
+                    current.globalFrame != newFrame
+                {
+                    activeTooltip.value = PeerTooltipState(
+                        peerID: peerID,
+                        kind: kind,
+                        globalFrame: newFrame
+                    )
+                }
+            }
+            .onHover { inside in
+                if inside {
+                    activeTooltip.value = PeerTooltipState(
+                        peerID: peerID,
+                        kind: kind,
+                        globalFrame: lastGlobalFrame.value
+                    )
+                } else if activeTooltip.value?.peerID == peerID,
+                    activeTooltip.value?.kind == kind
+                {
+                    activeTooltip.value = nil
+                }
+            }
+            .onDisappear {
+                if activeTooltip.value?.peerID == peerID,
+                    activeTooltip.value?.kind == kind
+                {
+                    activeTooltip.value = nil
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(accessibilityLabel))
+    }
+}
+
+private struct PeerTooltipBubble: View {
+    let text: String
+    let palette: Palette
+
+    var body: some View {
+        Text(text)
+            .font(Typography.captionMediumText)
+            .foregroundStyle(palette.text)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(palette.isDark ? Color(hex: 0x181C26).opacity(0.96) : Color.white.opacity(0.97))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .stroke(palette.strokeStrong, lineWidth: 1)
+                    .allowsHitTesting(false)
+            )
+            .shadow(color: palette.shadow, radius: 10, x: 0, y: 4)
+            .allowsHitTesting(false)
     }
 }

@@ -399,6 +399,9 @@
             let savedProxyEnabled = defaults.object(forKey: PrefKey.proxyEnabled)
             let savedProxyAllowDHT = defaults.object(forKey: PrefKey.proxyAllowDHT)
             let savedBindAddress = defaults.object(forKey: PrefKey.bindAddress)
+            let savedWatchEnabled = defaults.object(forKey: PrefKey.watchFolderEnabled)
+            let savedWatchPath = defaults.object(forKey: PrefKey.watchFolderPath)
+            let savedAltEnabled = defaults.object(forKey: PrefKey.altSpeedEnabled)
             defer {
                 if let savedProxyEnabled {
                     defaults.set(savedProxyEnabled, forKey: PrefKey.proxyEnabled)
@@ -415,7 +418,36 @@
                 } else {
                     defaults.removeObject(forKey: PrefKey.bindAddress)
                 }
+                if let savedWatchEnabled {
+                    defaults.set(savedWatchEnabled, forKey: PrefKey.watchFolderEnabled)
+                } else {
+                    defaults.removeObject(forKey: PrefKey.watchFolderEnabled)
+                }
+                if let savedWatchPath {
+                    defaults.set(savedWatchPath, forKey: PrefKey.watchFolderPath)
+                } else {
+                    defaults.removeObject(forKey: PrefKey.watchFolderPath)
+                }
+                if let savedAltEnabled {
+                    defaults.set(savedAltEnabled, forKey: PrefKey.altSpeedEnabled)
+                } else {
+                    defaults.removeObject(forKey: PrefKey.altSpeedEnabled)
+                }
             }
+            defaults.set(true, forKey: PrefKey.watchFolderEnabled)
+            defaults.set("/tmp/watch-torrents", forKey: PrefKey.watchFolderPath)
+            results["SettingsSheet.foldersWatchEnabled"] = render(
+                SettingsSheet(
+                    engine: engine,
+                    initialSection: .folders,
+                    onClose: {},
+                    onOpenDiagnostics: {}
+                ),
+                width: 700,
+                height: 700
+            )
+            defaults.set(false, forKey: PrefKey.watchFolderEnabled)
+            defaults.set("", forKey: PrefKey.watchFolderPath)
             defaults.set(true, forKey: PrefKey.proxyEnabled)
             defaults.set(false, forKey: PrefKey.proxyAllowDHT)
             results["SettingsSheet.proxyExpanded"] = render(
@@ -561,7 +593,36 @@
                         height: 700
                     )
                 }
+                results["InspectorView.peersTooltip"] = render(
+                    InspectorView(
+                        engine: engine,
+                        torrent: torrent,
+                        initialTab: .peers,
+                        initialPeerTooltip: PeerTooltipState(
+                            peerID: "203.0.113.10:51413",
+                            kind: .flags,
+                            globalFrame: CGRect(x: 160, y: 380, width: 42, height: 16)
+                        ),
+                        onClose: {},
+                        onDeleteWithFiles: { _ in }
+                    ),
+                    width: 360,
+                    height: 700
+                )
             }
+
+            defaults.set(true, forKey: PrefKey.altSpeedEnabled)
+            results["StatusBarAltSpeed"] = render(
+                StatusBarView(engine: engine),
+                width: 900,
+                height: 44
+            )
+            results["MenuBarStatusLabel"] = render(
+                MenuBarStatusLabel(engine: engine),
+                width: 180,
+                height: 24
+            )
+            defaults.set(false, forKey: PrefKey.altSpeedEnabled)
 
             let originalState = engine.pollState
             engine.pollState = TorrentEngine.PollState()

@@ -34,8 +34,9 @@ stati aggiornati.
   non più O(N) query.
 - Il primo poll dopo un resume resta O(N) (cache fredda): è il prezzo per non
   interrogare mai un handle due volte.
-- La cache è per-sessione; viene eliminata con la sessione e non richiede
-  invalidazioni manuali.
+- La cache è per-sessione; viene eliminata con la sessione e viene invalidata
+  selettivamente (`invalidated_status_ids`) solo sui comandi sincroni di modifica
+  (`vt_control`, priorità file, rimozione), così lo snapshot successivo riflette subito lo stato aggiornato senza race;
 - Misura nel test `Snapshot: 300 torrent e cache degli aggiornamenti`:
   p50 ≈ 1,0 ms, p95 ≈ 1,2 ms in locale (build debug). Il budget di 50 ms
   protegge dal ritorno al percorso O(N); sotto ASan/TSan il budget non si

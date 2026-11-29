@@ -94,11 +94,15 @@ shasum -a 256 -c Vertex-*.dmg.sha256
 - Add from magnet links, `.torrent` files, drag and drop, clipboard, Finder or browser.
 - Search, filters, sorting and an inspector with statistics, files (Do not download/Normal/High priorities), live peers and trackers.
 - **Peer country flags, offline**: each connected peer shows its country flag (IPv4 or IPv6)
-  or a local-network badge. The tables ship inside the app (DB-IP Lite, CC BY 4.0), so there
+  or a local-network badge, with instant hover tooltips explaining country/local network,
+  connection state flags (`D`, `U`, `S`, `I`, `P`, `E`, …) and discovery source (`Tracker`,
+  `PEX`, `DHT`, `LSD`). The tables ship inside the app (DB-IP Lite, CC BY 4.0), so there
   is no lookup request and no peer address ever leaves the machine.
 - Multi-selection (`⌘`-click, `⇧`-click, `⌘A`) with batch pause/resume and removal, plus optional macOS completion notifications (when signed with a Developer ID).
 - Pause/resume, sequential download, resume data and visible error details.
-- Global speed limits, active torrent queue, listening port, DHT, PEX, LSD and UPnP/NAT-PMP controls.
+- **Watch folder**: monitor a folder for incoming `.torrent` files, start them automatically and move imported files safely to the macOS Trash.
+- **Menu bar item & Reduced speed mode**: native AppKit status-bar indicator with live speeds, pause/resume all, one-click temporary speed limits (*Turtle* mode, also in the bottom status bar) and window reopen after closing.
+- Global speed limits, active torrent queue, listening port, DHT, PEX, LSD, UPnP/NAT-PMP and hot-swappable uTP controls.
 - **Refreshed UI**: settings sidebar, resizable inspector, per-row state pills (including queued and completed states), wide-window
   columns, actionable toasts and keyboard navigation (`↑`/`↓`).
 - **Interface binding**: pin the engine to one local address, so traffic only leaves through
@@ -147,6 +151,7 @@ the pinned engine dependencies from `Scripts/deps.env`; later builds reuse
 - Paste a magnet link or choose/drop a `.torrent` file; drag and drop also works on the main
   window.
 - Magnet links opened from a browser or Finder are handled by Vertex.
+- Optional **Watch folder** (**Settings → Folders**): drop `.torrent` files in a watched folder to import them automatically and move processed files to the Trash.
 - The destination is validated: a file path uses its containing folder; an unwritable
   folder produces an error and the torrent is not added.
 - Options in the add window (folder, start paused, sequential) apply only to that torrent.
@@ -178,8 +183,10 @@ the pinned engine dependencies from `Scripts/deps.env`; later builds reuse
 
 ### Settings
 
-- Download folder, global speed limits, listening port, DHT, PEX, LSD, UPnP/NAT-PMP.
-- **List density**: Comfortable or Compact rows, persisted across launches.
+- **Folders & Watch folder**: download folder and automatic `.torrent` folder monitoring (regular files up to 10 MiB only, ignoring symlinks and hidden files, moving imported files to Trash).
+- **Performance & Reduced speed mode**: global download/upload limits, active torrent queue, listening port, and temporary alternate limits (**Reduced speed mode**, toggleable from the menu bar or the bottom status bar turtle button).
+- **Network**: DHT, PEX, LSD, UPnP/NAT-PMP, hot-swappable **uTP protocol** toggle (with `prefer_tcp` mixed-mode prioritization for VPN/WireGuard tunnels), and interface binding.
+- **List density & Menu bar**: Comfortable or Compact rows (persisted across launches) and toggleable macOS menu bar status item (`Show in menu bar`).
 - **SOCKS5 proxy**: toggle and configure an anonymous proxy (host, port, and optional RFC 1929
   user/password). Credentials are sent when the **Username** field is filled in: the bridge
   switches libtorrent to the `socks5_pw` type; without a username it stays `socks5`.
@@ -339,9 +346,10 @@ release requires dependencies for both architectures.
 - `Sources/VertexKit` — core application library:
   - `Engine/Preferences.swift` — preference keys, defaults, validation, session configuration and proxy-password Keychain migration;
   - `Engine/SessionController.swift` — actor that owns the libtorrent pointer: creation, polling, details and commands never leave it;
-  - `Engine/TorrentEngine.swift`, `TorrentEngine+Polling.swift`, `TorrentEngine+Actions.swift`, `TorrentEngine+Settings.swift` — UI state, adaptive polling and user actions routed through the actor;
+  - `Engine/TorrentEngine.swift`, `TorrentEngine+Polling.swift`, `TorrentEngine+Actions.swift`, `TorrentEngine+Settings.swift` — UI state, adaptive polling, bulk controls, reduced-speed mode and user actions routed through the actor;
+  - `Engine/WatchFolderMonitor.swift` — `DispatchSourceFileSystemObject` directory watcher with symlink checks, debounce and Trash isolation;
   - `Engine/PortReachabilityTester.swift` — external TCP test;
-  - `Views/` — list (state pills, wide columns, keyboard navigation), resizable inspector, settings sidebar, add sheet, diagnostics, status bar;
+  - `Views/` — list (state pills, wide columns, keyboard navigation), resizable inspector (with poll-proof peer hover tooltips), AppKit `MenuBarController`, settings sidebar, add sheet, diagnostics, status bar;
   - `Utilities/` — input validation, drop handling, localization, network info, Keychain, proxy-password storage, offline GeoIP lookup (IPv4 and IPv6);
   - `Diagnostics/Log.swift` — structured `os.Logger` categories, dynamic values private by default;
   - `Design/` — palette, shared components, modal chrome;
@@ -376,7 +384,7 @@ release requires dependencies for both architectures.
 LCOV). CI uploads both, treats every compiler warning as an error, enforces a coverage
 floor, runs the suite under ThreadSanitizer and AddressSanitizer, and fuzzes the JSON
 escaping and UTF-8 validation used by the snapshot on every non-tag build. The suite
-(132 tests) covers formatters, snapshot JSON decoding, models, preferences,
+(136 tests) covers formatters, snapshot JSON decoding, models, preferences, watch-folder Trash isolation, menu-bar controller state, reduced-speed limits,
 the offline GeoIP tables (IPv4 and IPv6), the C++ bridge lifecycle, malformed magnet input, the engine (add,
 detail, priorities, pause/resume, PEX restart, shutdown), keyboard navigation, drag-and-drop,
 the adaptive polling policy, network reachability with a fake HTTP loader and command

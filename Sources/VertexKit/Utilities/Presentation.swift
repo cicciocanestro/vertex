@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// Pure presentation rules shared by the views. They live here so the logic can
@@ -28,6 +29,115 @@ package enum PeerFlagPresentation {
 
     package static func description(for flags: String) -> String {
         labels(for: flags).joined(separator: " · ")
+    }
+}
+
+package enum PeerSourcePresentation {
+    /// Localized explanation for a peer's discovery source (`Tracker`, `PEX`, `DHT`, `LSD`).
+    package static func description(for source: String) -> String {
+        switch source.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "tracker": return L("Scoperto tramite tracker")
+        case "pex": return L("Scoperto tramite scambio peer (PEX)")
+        case "dht": return L("Scoperto tramite rete distribuita (DHT)")
+        case "lsd": return L("Scoperto sulla rete locale (LSD)")
+        default: return ""
+        }
+    }
+}
+
+package struct PeerBadgeTooltipPlacement: Equatable {
+    package let showBelow: Bool
+    package let alignTrailing: Bool
+    package let horizontalInset: CGFloat
+    package let verticalAnchorY: CGFloat
+}
+
+package enum PeerBadgeTooltipLayout {
+    package static func placement(
+        badgeRect: CGRect,
+        containerSize: CGSize,
+        headerHeight: CGFloat = 44
+    ) -> PeerBadgeTooltipPlacement? {
+        guard badgeRect.width > 0,
+            badgeRect.height > 0,
+            containerSize.width > 40,
+            containerSize.height > headerHeight,
+            badgeRect.maxY > headerHeight,
+            badgeRect.minY < containerSize.height
+        else {
+            return nil
+        }
+        let showBelow = badgeRect.minY < (headerHeight + 42)
+        let alignTrailing = badgeRect.midX > (containerSize.width * 0.55)
+        let maxInset = max(12, containerSize.width - 220)
+        let rawInset =
+            alignTrailing
+            ? (containerSize.width - badgeRect.maxX)
+            : badgeRect.minX
+        let horizontalInset = min(max(12, rawInset), maxInset)
+        let verticalAnchorY =
+            showBelow
+            ? (badgeRect.maxY + 5)
+            : max(headerHeight + 4, badgeRect.minY - 5)
+        return PeerBadgeTooltipPlacement(
+            showBelow: showBelow,
+            alignTrailing: alignTrailing,
+            horizontalInset: horizontalInset,
+            verticalAnchorY: verticalAnchorY
+        )
+    }
+}
+
+package enum MenuBarPresentation {
+    package static func iconSymbolName(
+        downloadRate: Int64,
+        uploadRate: Int64,
+        altSpeedEnabled: Bool
+    ) -> String {
+        if altSpeedEnabled {
+            return "tortoise.fill"
+        }
+        let hasDown = downloadRate > 0
+        let hasUp = uploadRate > 0
+        if hasDown && hasUp {
+            return "arrow.up.arrow.down.circle.fill"
+        }
+        if hasDown {
+            return "arrow.down.circle.fill"
+        }
+        if hasUp {
+            return "arrow.up.circle.fill"
+        }
+        return "arrow.up.arrow.down.circle"
+    }
+
+    package static func liveSpeedLabel(downloadRate: Int64, uploadRate: Int64) -> String? {
+        let hasDown = downloadRate > 0
+        let hasUp = uploadRate > 0
+        guard hasDown || hasUp else { return nil }
+        if hasDown && hasUp {
+            return "↓ \(Fmt.rate(downloadRate)) · ↑ \(Fmt.rate(uploadRate))"
+        }
+        if hasDown {
+            return "↓ \(Fmt.rate(downloadRate))"
+        }
+        return "↑ \(Fmt.rate(uploadRate))"
+    }
+
+    package static func transferSummary(downloadRate: Int64, uploadRate: Int64) -> String {
+        guard downloadRate > 0 || uploadRate > 0 else {
+            return L("Nessun trasferimento attivo")
+        }
+        return "↓ \(Fmt.rate(downloadRate))  ·  ↑ \(Fmt.rate(uploadRate))"
+    }
+
+    package static func librarySummary(activeCount: Int, totalCount: Int) -> String {
+        guard totalCount > 0 else {
+            return L("Nessun torrent")
+        }
+        return activeCount == 1
+            ? LF("%ld attivo · %ld totali", activeCount, totalCount)
+            : LF("%ld attivi · %ld totali", activeCount, totalCount)
     }
 }
 

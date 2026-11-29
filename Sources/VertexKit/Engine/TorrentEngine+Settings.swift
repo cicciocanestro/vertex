@@ -37,6 +37,8 @@ extension TorrentEngine {
     func applySettings() {
         guard !isShuttingDown, !isRestartingSession, hasSession else { return }
 
+        syncWatchFolder()
+
         let fallback = lastAppliedConfiguration
         var proxyFailCloseReason: String?
         let configuration: SessionConfiguration
@@ -72,25 +74,41 @@ extension TorrentEngine {
                 port = fallback?.port ?? Int32(PrefDefault.listenPort)
             }
 
+            let altSpeedEnabled = defaults.bool(forKey: PrefKey.altSpeedEnabled)
             let rawDownloadKB = defaults.integer(forKey: PrefKey.downloadLimitKB)
             let rawUploadKB = defaults.integer(forKey: PrefKey.uploadLimitKB)
+            let rawAltDownloadKB = defaults.integer(forKey: PrefKey.altDownloadLimitKB)
+            let rawAltUploadKB = defaults.integer(forKey: PrefKey.altUploadLimitKB)
             let validDownloadKB = Preferences.isValidLimitKB(rawDownloadKB)
             let validUploadKB = Preferences.isValidLimitKB(rawUploadKB)
-            if !validDownloadKB || !validUploadKB {
+            let validAltDownloadKB = Preferences.isValidLimitKB(rawAltDownloadKB)
+            let validAltUploadKB = Preferences.isValidLimitKB(rawAltUploadKB)
+            if !validDownloadKB || !validUploadKB || !validAltDownloadKB || !validAltUploadKB {
                 showToast(
                     L("Limite non valido"),
                     kind: .error,
                     detail: L("Inserisci 0 o un valore positivo entro il massimo consentito.")
                 )
             }
-            let downloadLimit =
-                validDownloadKB
-                ? Preferences.limitBytes(fromKB: rawDownloadKB)
-                : (fallback?.downloadLimit ?? Preferences.limitBytes(fromKB: PrefDefault.downloadLimitKB))
-            let uploadLimit =
-                validUploadKB
-                ? Preferences.limitBytes(fromKB: rawUploadKB)
-                : (fallback?.uploadLimit ?? Preferences.limitBytes(fromKB: PrefDefault.uploadLimitKB))
+            let downloadLimit: Int32
+            let uploadLimit: Int32
+            if altSpeedEnabled {
+                downloadLimit = Preferences.limitBytes(
+                    fromKB: validAltDownloadKB ? rawAltDownloadKB : PrefDefault.altDownloadLimitKB
+                )
+                uploadLimit = Preferences.limitBytes(
+                    fromKB: validAltUploadKB ? rawAltUploadKB : PrefDefault.altUploadLimitKB
+                )
+            } else {
+                downloadLimit =
+                    validDownloadKB
+                    ? Preferences.limitBytes(fromKB: rawDownloadKB)
+                    : (fallback?.downloadLimit ?? Preferences.limitBytes(fromKB: PrefDefault.downloadLimitKB))
+                uploadLimit =
+                    validUploadKB
+                    ? Preferences.limitBytes(fromKB: rawUploadKB)
+                    : (fallback?.uploadLimit ?? Preferences.limitBytes(fromKB: PrefDefault.uploadLimitKB))
+            }
 
             let rawMaxActive = defaults.integer(forKey: PrefKey.maxActiveTorrents)
             let maxActive: Int32
@@ -459,6 +477,35 @@ extension TorrentEngine {
         if !queued {
             isApplyingSettings = false
         }
+    }
+
+    package func syncWatchFolder() {
+        guard !isShuttingDown, !isRestartingSession, hasSession else {
+            watchFolderMonitor?.stop()
+            return
+        }
+        let defaults = Preferences.userDefaults
+        let enabled = defaults.bool(forKey: PrefKey.watchFolderEnabled)
+        let path = Preferences.normalizedWatchFolderPath(defaults.string(forKey: PrefKey.watchFolderPath))
+        guard enabled, !path.isEmpty else {
+            watchFolderMonitor?.configure(enabled: false, path: "")
+            return
+        }
+        if watchFolderMonitor == nil {
+            #if DEBUG
+                let settle = watchFolderSettleIntervalForTesting
+            #else
+                let settle: TimeInterval = 0.35
+            #endif
+            watchFolderMonitor = WatchFolderMonitor(settleInterval: settle) { [weak self] url, completion in
+                guard let self else {
+                    completion(.deferUntilReady)
+                    return
+                }
+                self.importWatchedTorrentFile(url, completion: completion)
+            }
+        }
+        watchFolderMonitor?.configure(enabled: true, path: path)
     }
 
     func dismissToast() {

@@ -288,6 +288,7 @@ extension SettingsSheet {
             section(.folders, palette) {
                 destinationRow(palette)
             }
+            watchFolderSection(palette)
         case .performance:
             section(.performance, palette) {
                 numericRow(
@@ -334,6 +335,7 @@ extension SettingsSheet {
                     palette: palette
                 )
             }
+            altSpeedSection(palette)
         case .network:
             section(.network, palette) {
                 bindingRow(palette)
@@ -530,6 +532,14 @@ extension SettingsSheet {
                     palette: palette
                 )
                 .disabled(!SystemNotifications.isBundleSignedWithIdentity)
+                Hairline(palette: palette).padding(.leading, 28)
+                toggleRow(
+                    icon: "menubar.rectangle",
+                    title: "Mostra nella barra dei menu",
+                    subtitle: "Controlla velocità, pausa e modalità ridotta dalla barra dei menu",
+                    isOn: $menuBarExtraEnabled,
+                    palette: palette
+                )
             }
         case .appearance:
             section(.appearance, palette) {
@@ -578,7 +588,11 @@ extension SettingsSheet {
                     seedRatioLimit: seedRatioLimit,
                     proxyEnabled: proxyEnabled,
                     proxyHost: proxyHost,
-                    proxyPort: proxyPort
+                    proxyPort: proxyPort,
+                    altDownloadLimitKB: altDownloadLimitKB,
+                    altUploadLimitKB: altUploadLimitKB,
+                    watchFolderEnabled: watchFolderEnabled,
+                    watchFolderPath: watchFolderPath
                 )
                 Button {
                     withAnimation(reduceMotion ? nil : .snappy(duration: 0.18)) {
@@ -652,6 +666,95 @@ extension SettingsSheet {
             .buttonStyle(SmallButtonStyle())
         }
         .padding(.vertical, 9)
+    }
+
+    @ViewBuilder
+    func watchFolderSection(_ palette: Palette) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(L("Monitoraggio cartella"))
+                .font(Typography.sectionTitleText)
+                .foregroundStyle(palette.text)
+
+            VStack(spacing: 0) {
+                toggleRow(
+                    icon: "tray.and.arrow.down",
+                    title: "Importa file .torrent",
+                    subtitle: "Controlla automaticamente una cartella all'arrivo di nuovi file",
+                    isOn: $watchFolderEnabled,
+                    palette: palette
+                )
+                if watchFolderEnabled || !watchFolderPath.isEmpty {
+                    Hairline(palette: palette).padding(.leading, 28)
+                    watchFolderRow(palette)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 1)
+            .vertexCard(palette, radius: 12)
+
+            if watchFolderEnabled && Preferences.normalizedWatchFolderPath(watchFolderPath).isEmpty {
+                HStack(spacing: 6) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(Typography.captionTinyText)
+                    Text(L("Seleziona la cartella da monitorare per attivare l'importazione automatica."))
+                        .font(Typography.captionTinyNarrowText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .foregroundStyle(palette.coralText)
+                .padding(.horizontal, 4)
+            } else {
+                Text(
+                    L("I file .torrent trovati nella cartella vengono avviati automaticamente e spostati nel Cestino.")
+                )
+                .font(Typography.captionTinyNarrowText)
+                .foregroundStyle(palette.tertiary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 4)
+            }
+        }
+    }
+
+    func altSpeedSection(_ palette: Palette) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(L("Velocità ridotta"))
+                .font(Typography.sectionTitleText)
+                .foregroundStyle(palette.text)
+
+            VStack(spacing: 0) {
+                toggleRow(
+                    icon: "tortoise.fill",
+                    title: "Modalità velocità ridotta",
+                    subtitle: "Applica limiti temporanei attivabili dalla barra dei menu o di stato",
+                    isOn: $altSpeedEnabled,
+                    palette: palette
+                )
+                Hairline(palette: palette).padding(.leading, 28)
+                numericRow(
+                    icon: "arrow.down",
+                    title: "Limite download ridotto",
+                    subtitle: "0 significa illimitato",
+                    value: $altDownloadLimitKB,
+                    suffix: "KB/s",
+                    isInvalid: !Preferences.isValidLimitKB(altDownloadLimitKB),
+                    invalidDetail: L("Inserisci 0 o un valore positivo entro il massimo consentito."),
+                    palette: palette
+                )
+                Hairline(palette: palette).padding(.leading, 28)
+                numericRow(
+                    icon: "arrow.up",
+                    title: "Limite upload ridotto",
+                    subtitle: "0 significa illimitato",
+                    value: $altUploadLimitKB,
+                    suffix: "KB/s",
+                    isInvalid: !Preferences.isValidLimitKB(altUploadLimitKB),
+                    invalidDetail: L("Inserisci 0 o un valore positivo entro il massimo consentito."),
+                    palette: palette
+                )
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 1)
+            .vertexCard(palette, radius: 12)
+        }
     }
 
 }

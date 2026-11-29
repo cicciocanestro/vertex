@@ -186,6 +186,90 @@ extension TorrentEngine {
         return nil
     }
 
+    func importWatchedTorrentFile(
+        _ url: URL,
+        completion: @escaping @MainActor (WatchImportDisposition) -> Void
+    ) {
+        guard !isShuttingDown, !isRestartingSession, hasSession else {
+            completion(.deferUntilReady)
+            return
+        }
+        guard TorrentInput.isTorrentFile(url) else {
+            completion(.keepSourceAndIgnoreUntilModified)
+            return
+        }
+        let paused = Preferences.startPaused
+        let sequential = Preferences.sequentialDefault
+        let filePath = url.path
+        let detail = url.deletingPathExtension().lastPathComponent
+        let generation = sessionGeneration
+        let fallbackDestination = defaultDestinationFallback
+
+        Task { [weak self] in
+            let prepared = await Task.detached(priority: .userInitiated) {
+                Self.preparedDestination(nil, fallbackDownloadPath: fallbackDestination)
+            }.value
+            guard let self else {
+                completion(.deferUntilReady)
+                return
+            }
+            guard !self.isShuttingDown, !self.isRestartingSession, self.sessionGeneration == generation else {
+                completion(.deferUntilReady)
+                return
+            }
+            guard let path = prepared.path else {
+                let message = prepared.error ?? L("Cartella di destinazione non valida.")
+                self.showToast(message, kind: .error)
+                completion(.keepSourceAndIgnoreUntilModified)
+                return
+            }
+
+            let outcome = await self.sessionController.perform { session in
+                filePath.withCString { filePointer in
+                    path.withCString { pathPointer in
+                        vt_add_torrent_file(
+                            session,
+                            filePointer,
+                            pathPointer,
+                            paused ? 1 : 0,
+                            sequential ? 1 : 0
+                        )
+                    }
+                }
+            }
+
+            guard !self.isShuttingDown, !self.isRestartingSession, self.sessionGeneration == generation else {
+                completion(.deferUntilReady)
+                return
+            }
+            if outcome.code == 0 {
+                self.showToast(
+                    L("Torrent aggiunto"),
+                    kind: .success,
+                    detail: detail,
+                    actionTitle: L("Apri cartella"),
+                    action: .openFolder(path: path)
+                )
+                self.poll()
+                completion(.trashSource)
+                return
+            }
+
+            let rawLower = outcome.error.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if rawLower.contains("torrent already exists") || rawLower.contains("duplicate") {
+                self.showToast(L("Questo torrent è già presente."), kind: .info, detail: detail)
+                completion(.trashSource)
+                return
+            }
+
+            let message = self.localizedError(
+                rawLower.isEmpty ? L("Errore sconosciuto.") : outcome.error
+            )
+            self.showToast(message, kind: .error, detail: detail)
+            completion(.keepSourceAndIgnoreUntilModified)
+        }
+    }
+
     func togglePause(_ torrent: Torrent) {
         guard !torrent.isQueued else {
             // A queued torrent is paused by the queue manager: "pause" here means
@@ -329,6 +413,43 @@ extension TorrentEngine {
         if !queued {
             showToast(L("Motore non disponibile."), kind: .error)
         }
+    }
+
+    package var hasActiveOrQueuedTorrents: Bool {
+        torrents.contains { !$0.paused || $0.isQueued }
+    }
+
+    package var hasPausedTorrents: Bool {
+        torrents.contains { $0.paused && !$0.isQueued }
+    }
+
+    package func pauseAll() {
+        let targets = torrents.filter { !$0.paused || $0.isQueued }
+        guard !targets.isEmpty else { return }
+        pause(targets)
+    }
+
+    package func resumeAll() {
+        let targets = torrents.filter { $0.paused && !$0.isQueued }
+        guard !targets.isEmpty else { return }
+        resume(targets)
+    }
+
+    package func setAltSpeedEnabled(_ enabled: Bool, showFeedback: Bool = false) {
+        let defaults = Preferences.userDefaults
+        defaults.set(enabled, forKey: PrefKey.altSpeedEnabled)
+        applySettingsNow()
+        if showFeedback {
+            showToast(
+                L(enabled ? "Velocità ridotta attivata" : "Velocità ridotta disattivata"),
+                kind: .info
+            )
+        }
+    }
+
+    package func toggleAltSpeed(showFeedback: Bool = false) {
+        let current = Preferences.userDefaults.bool(forKey: PrefKey.altSpeedEnabled)
+        setAltSpeedEnabled(!current, showFeedback: showFeedback)
     }
 
     func togglePause(_ list: [Torrent]) {

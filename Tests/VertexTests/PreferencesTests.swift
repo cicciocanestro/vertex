@@ -117,6 +117,12 @@ enum PreferencesTests {
                 PrefKey.proxyPassword,
                 PrefKey.proxyPasswordInFile,
                 PrefKey.proxyAllowDHT,
+                PrefKey.watchFolderEnabled,
+                PrefKey.watchFolderPath,
+                PrefKey.menuBarExtraEnabled,
+                PrefKey.altSpeedEnabled,
+                PrefKey.altDownloadLimitKB,
+                PrefKey.altUploadLimitKB,
             ]
             try TestRunner.assertEqual(Set(defaults.keys), expectedKeys)
             try TestRunner.assertEqual(defaults[PrefKey.downloadPath] as? String, Preferences.suggestedDownloadPath)
@@ -140,6 +146,12 @@ enum PreferencesTests {
             try TestRunner.assertEqual(defaults[PrefKey.proxyUser] as? String, "")
             try TestRunner.assertEqual(defaults[PrefKey.proxyPassword] as? String, "")
             try TestRunner.assertEqual(defaults[PrefKey.proxyAllowDHT] as? Bool, false)
+            try TestRunner.assertEqual(defaults[PrefKey.watchFolderEnabled] as? Bool, false)
+            try TestRunner.assertEqual(defaults[PrefKey.watchFolderPath] as? String, "")
+            try TestRunner.assertEqual(defaults[PrefKey.menuBarExtraEnabled] as? Bool, true)
+            try TestRunner.assertEqual(defaults[PrefKey.altSpeedEnabled] as? Bool, false)
+            try TestRunner.assertEqual(defaults[PrefKey.altDownloadLimitKB] as? Int, 1000)
+            try TestRunner.assertEqual(defaults[PrefKey.altUploadLimitKB] as? Int, 150)
         }
 
         TestRunner.run("ResolvedDownloadPath: sanitizzazione e percorsi fallback") {
@@ -405,6 +417,69 @@ enum PreferencesTests {
                 // clobber the active user override in memory.
                 Preferences.warmProxyPasswordCache()
                 try TestRunner.assertEqual(Preferences.proxyPassword, "typed-override")
+            }
+
+            TestRunner.run("WatchFolder e modalità velocità ridotta: validazione e limiti") {
+                try TestRunner.assertEqual(Preferences.normalizedWatchFolderPath(nil), "")
+                try TestRunner.assertEqual(Preferences.normalizedWatchFolderPath("   "), "")
+                let tildeWatch = Preferences.normalizedWatchFolderPath("~/Downloads/Torrents")
+                try TestRunner.assertFalse(tildeWatch.hasPrefix("~"))
+                try TestRunner.assertEqual(
+                    Preferences.normalizedWatchFolderPath("/tmp/watch/sample.torrent"),
+                    "/tmp/watch"
+                )
+
+                let defaults = Preferences.userDefaults
+                let keys = [
+                    PrefKey.watchFolderEnabled, PrefKey.watchFolderPath,
+                    PrefKey.altSpeedEnabled, PrefKey.altDownloadLimitKB,
+                    PrefKey.altUploadLimitKB, PrefKey.downloadLimitKB,
+                    PrefKey.uploadLimitKB,
+                ]
+                let backup: [String: Any?] = Dictionary(
+                    uniqueKeysWithValues: keys.map { ($0, defaults.object(forKey: $0)) })
+                defer {
+                    for (key, value) in backup {
+                        if let value {
+                            defaults.set(value, forKey: key)
+                        } else {
+                            defaults.removeObject(forKey: key)
+                        }
+                    }
+                }
+
+                defaults.set(true, forKey: PrefKey.watchFolderEnabled)
+                defaults.set("   ", forKey: PrefKey.watchFolderPath)
+                defaults.set(-10, forKey: PrefKey.altDownloadLimitKB)
+                defaults.set(Int32.max, forKey: PrefKey.altUploadLimitKB)
+
+                TorrentEngine.validateAllPreferences()
+
+                try TestRunner.assertEqual(defaults.string(forKey: PrefKey.watchFolderPath), "")
+                try TestRunner.assertFalse(
+                    defaults.bool(forKey: PrefKey.watchFolderEnabled),
+                    "Watch folder senza percorso valido va disattivata in avvio"
+                )
+                try TestRunner.assertEqual(defaults.integer(forKey: PrefKey.altDownloadLimitKB), 0)
+                try TestRunner.assertEqual(
+                    defaults.integer(forKey: PrefKey.altUploadLimitKB),
+                    Preferences.maximumLimitKB
+                )
+
+                defaults.set(2000, forKey: PrefKey.downloadLimitKB)
+                defaults.set(300, forKey: PrefKey.uploadLimitKB)
+                defaults.set(500, forKey: PrefKey.altDownloadLimitKB)
+                defaults.set(80, forKey: PrefKey.altUploadLimitKB)
+
+                defaults.set(false, forKey: PrefKey.altSpeedEnabled)
+                let normalConfig = TorrentEngine.currentConfiguration(resolvedDownloadPathOverride: "/tmp")
+                try TestRunner.assertEqual(normalConfig.downloadLimit, Int32(2000 * 1024))
+                try TestRunner.assertEqual(normalConfig.uploadLimit, Int32(300 * 1024))
+
+                defaults.set(true, forKey: PrefKey.altSpeedEnabled)
+                let altConfig = TorrentEngine.currentConfiguration(resolvedDownloadPathOverride: "/tmp")
+                try TestRunner.assertEqual(altConfig.downloadLimit, Int32(500 * 1024))
+                try TestRunner.assertEqual(altConfig.uploadLimit, Int32(80 * 1024))
             }
         #endif
     }

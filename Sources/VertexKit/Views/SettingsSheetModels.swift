@@ -81,6 +81,11 @@ struct SettingsSheetChangeHandlers: ViewModifier {
 
     @AppStorage(PrefKey.downloadLimitKB) var downloadLimitKB = PrefDefault.downloadLimitKB
     @AppStorage(PrefKey.uploadLimitKB) var uploadLimitKB = PrefDefault.uploadLimitKB
+    @AppStorage(PrefKey.altSpeedEnabled) var altSpeedEnabled = PrefDefault.altSpeedEnabled
+    @AppStorage(PrefKey.altDownloadLimitKB) var altDownloadLimitKB = PrefDefault.altDownloadLimitKB
+    @AppStorage(PrefKey.altUploadLimitKB) var altUploadLimitKB = PrefDefault.altUploadLimitKB
+    @AppStorage(PrefKey.watchFolderEnabled) var watchFolderEnabled = PrefDefault.watchFolderEnabled
+    @AppStorage(PrefKey.watchFolderPath) var watchFolderPath = PrefDefault.watchFolderPath
     @AppStorage(PrefKey.listenPort) var listenPort = PrefDefault.listenPort
     @AppStorage(PrefKey.maxActiveTorrents) var maxActiveTorrents = PrefDefault.maxActiveTorrents
     @AppStorage(PrefKey.bindAddress) var bindAddress = PrefDefault.bindAddress
@@ -104,6 +109,11 @@ struct SettingsSheetChangeHandlers: ViewModifier {
             content
             .onChange(of: downloadLimitKB) { engine.applySettingsSoon() }
             .onChange(of: uploadLimitKB) { engine.applySettingsSoon() }
+            .onChange(of: altSpeedEnabled) { engine.applySettingsNow() }
+            .onChange(of: altDownloadLimitKB) { engine.applySettingsSoon() }
+            .onChange(of: altUploadLimitKB) { engine.applySettingsSoon() }
+            .onChange(of: watchFolderEnabled) { engine.applySettingsNow() }
+            .onChange(of: watchFolderPath) { engine.applySettingsNow() }
             .onChange(of: listenPort) { engine.applySettingsSoon() }
             .onChange(of: maxActiveTorrents) { engine.applySettingsSoon() }
             .onChange(of: bindAddress) { engine.applySettingsNow() }
@@ -184,12 +194,21 @@ package enum SettingsFieldValidation {
         seedRatioLimit: Double,
         proxyEnabled: Bool,
         proxyHost: String,
-        proxyPort: Int
+        proxyPort: Int,
+        altDownloadLimitKB: Int = 0,
+        altUploadLimitKB: Int = 0,
+        watchFolderEnabled: Bool = false,
+        watchFolderPath: String = ""
     ) -> Bool {
         switch section {
+        case .folders:
+            return watchFolderEnabled
+                && Preferences.normalizedWatchFolderPath(watchFolderPath).isEmpty
         case .performance:
             return !Preferences.isValidLimitKB(downloadLimitKB)
                 || !Preferences.isValidLimitKB(uploadLimitKB)
+                || !Preferences.isValidLimitKB(altDownloadLimitKB)
+                || !Preferences.isValidLimitKB(altUploadLimitKB)
                 || !Preferences.isValidPort(listenPort)
                 || !Preferences.isValidActiveLimit(maxActiveTorrents)
         case .proxy:
@@ -197,7 +216,7 @@ package enum SettingsFieldValidation {
                 || !isProxyPortValid(proxyPort, proxyEnabled: proxyEnabled)
         case .behavior:
             return !Preferences.isValidSeedRatio(seedRatioLimit)
-        case .folders, .network, .appearance, .info:
+        case .network, .appearance, .info:
             return false
         }
     }

@@ -68,6 +68,7 @@ package struct RootView: View {
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.openWindow) private var openWindow
 
     // Filter, sort and inspector width survive a relaunch. They live in
     // UserDefaults and not in UIState, so the list opens the way the user left
@@ -149,6 +150,12 @@ package struct RootView: View {
                 .defaultAppStorage(Preferences.userDefaults)
             }
             .modifier(RootEventHandlers(actions: rootActions))
+            .onAppear {
+                let openMainWindow = openWindow
+                MenuBarController.openMainWindowHandler = {
+                    openMainWindow(id: "main")
+                }
+            }
             .onDrop(of: [.fileURL, .text], isTargeted: $dropTargeted.value) { providers in
                 handleRootDrop(providers)
             }

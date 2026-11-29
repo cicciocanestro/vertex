@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.18.0] — 2026-11-29
+
+### English
+- **Watch folder**: automatic `.torrent` import via `DispatchSourceFileSystemObject` (`WatchFolderMonitor`) with `lstat` symlink hardening and Trash move on import or duplicate.
+- **Menu Bar controller & Reduced speed mode (*Turtle*)**: native AppKit `NSStatusItem` and `NSMenu` frozen while open via `NSMenuDelegate` to prevent hover flicker during polling, with live speed, *Pause All* / *Resume All*, and one-click *Reduced Speed Mode* (`1000 KB/s` down / `150 KB/s` up defaults, also accessible from `StatusBarView` and Settings).
+- **Inspector peer badge tooltips**: poll-proof hover tooltips (`PeerTooltipBubble`) explaining peer flags and sources.
+- **Verification**: 136 tests, 388 localized keys (`en` / `it`).
+
+### Italiano
+- **Cartella monitorata (Watch folder)**: importazione automatica dei file `.torrent` tramite `DispatchSourceFileSystemObject` (`WatchFolderMonitor`), hardening anti-symlink con `lstat` e spostamento nel Cestino dopo importazione o duplicato.
+- **Controller nella barra dei menu e Modalità velocità ridotta (*Tartaruga*)**: `NSStatusItem` e `NSMenu` AppKit nativi congelati all'apertura tramite `NSMenuDelegate` per evitare sfarfallii dell'hover durante il polling, con velocità in tempo reale, *Pausa tutti* / *Riprendi tutti* e switch rapido *Modalità velocità ridotta* (predefiniti `1000 KB/s` down / `150 KB/s` up, disponibile anche in `StatusBarView` e Impostazioni).
+- **Tooltip badge dei peer nell'Inspector**: tooltip al passaggio del mouse immuni al polling (`PeerTooltipBubble`) per descrivere flag e sorgenti dei peer.
+- **Verifica**: 136 test, 388 chiavi localizzate (`it` / `en`).
+
 ## [1.17.17] — 2026-11-29
 
 ### English

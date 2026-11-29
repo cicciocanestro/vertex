@@ -95,11 +95,15 @@ shasum -a 256 -c Vertex-*.dmg.sha256
 - Aggiunta da magnet, file `.torrent`, trascinamento, appunti, Finder o browser.
 - Ricerca, filtri, ordinamento e pannello dettagli con statistiche, file (priorità Non scaricare/Normale/Alta), peer connessi e tracker.
 - **Bandiere dei paesi offline**: ogni peer connesso mostra la bandiera del paese (IPv4 o
-  IPv6) o un badge di rete locale. Le tabelle sono incluse nell'app (DB-IP Lite, CC BY 4.0):
+  IPv6) o un badge di rete locale, con tooltip istantanei al passaggio del puntatore per paese/LAN,
+  flag di stato (`D`, `U`, `S`, `I`, `P`, `E`, …) e origine di scoperta (`Tracker`, `PEX`, `DHT`,
+  `LSD`). Le tabelle sono incluse nell'app (DB-IP Lite, CC BY 4.0):
   nessuna richiesta di lookup e nessun indirizzo dei peer lascia la macchina.
 - Selezione multipla (`⌘`-clic, `⇧`-clic, `⌘A`) con pausa/ripresa e rimozione in blocco, più notifiche native macOS opzionali a download completato (su bundle firmato con Developer ID).
 - Pausa/ripresa, download sequenziale, resume data ed errori visibili.
-- Limiti globali di velocità, coda dei torrent attivi, porta, DHT, PEX, LSD e UPnP/NAT-PMP.
+- **Cartella monitorata (Watch Folder)**: osserva una cartella per nuovi file `.torrent`, li avvia automaticamente e sposta nel Cestino i sorgenti elaborati.
+- **Menu bar e Modalità velocità ridotta**: icona nativa AppKit nella barra dei menu con velocità live, Pausa/Riprendi tutti, limiti temporanei con un clic (modalità *Tartaruga*, attivabile anche dalla barra inferiore) e riapertura della finestra anche dopo averla chiusa.
+- Limiti globali di velocità, coda dei torrent attivi, porta, DHT, PEX, LSD, UPnP/NAT-PMP e interruttore a caldo uTP.
 - **Interfaccia rinnovata**: sidebar delle impostazioni, inspector ridimensionabile, pill di
   stato per riga (inclusi stati in coda e completato), colonne estese sulle finestre larghe, toast con azione e navigazione da
   tastiera (`↑`/`↓`).
@@ -149,6 +153,7 @@ compila le dipendenze fissate in `Scripts/deps.env`; le build successive riusano
 - Incolla un magnet o scegli/trascina un file `.torrent`; il trascinamento funziona anche
   sulla finestra principale.
 - I magnet aperti dal browser o dal Finder vengono gestiti da Vertex.
+- **Cartella monitorata** opzionale (**Impostazioni → Cartelle**): salva un `.torrent` nella cartella configurata per importarlo automaticamente e spostare il file nel Cestino.
 - La destinazione viene validata: un percorso file usa la cartella che lo contiene; una
   cartella non scrivibile produce un errore e il torrent non viene aggiunto.
 - Le opzioni della finestra di aggiunta (cartella, avvio in pausa, sequenziale) valgono solo
@@ -182,9 +187,10 @@ compila le dipendenze fissate in `Scripts/deps.env`; le build successive riusano
 
 ### Impostazioni
 
-- Cartella di download, limiti globali di velocità, porta di ascolto, DHT, PEX, LSD,
-  UPnP/NAT-PMP.
-- **Densità elenco**: righe Comode o Compatte, persistite tra un avvio e l'altro.
+- **Cartelle e Watch folder**: cartella di download e monitoraggio automatico dei file `.torrent` (solo file regolari fino a 10 MiB, escludendo symlink e file nascosti, con spostamento nel Cestino dopo l'importazione).
+- **Prestazioni e Velocità ridotta**: limiti globali di download/upload, coda dei torrent attivi, porta di ascolto e limiti temporanei alternativi (**Modalità velocità ridotta**, attivabile dalla barra dei menu o dal pulsante tartaruga nella barra inferiore).
+- **Rete**: DHT, PEX, LSD, UPnP/NAT-PMP, interruttore a caldo **Protocollo uTP** (con priorità `prefer_tcp` per tunnel VPN/WireGuard) e associazione all'interfaccia.
+- **Densità elenco e Barra dei menu**: righe Comode o Compatte persistite tra un avvio e l'altro e icona opzionale nella barra dei menu di macOS (**Mostra nella barra dei menu**).
 - **Proxy SOCKS5**: attiva e configura un proxy anonimo (host, porta e credenziali opzionali
   RFC 1929). Le credenziali vengono inviate quando il campo **Utente** è compilato: in quel
   caso il bridge usa il tipo `socks5_pw` di libtorrent; senza utente il proxy resta `socks5`.
@@ -344,9 +350,10 @@ solo arm64; una release universale richiede dipendenze per entrambe le architett
 - `Sources/VertexKit` — libreria principale:
   - `Engine/Preferences.swift` — chiavi, default, validazione preferenze, configurazione sessione e migrazione della password proxy verso il Portachiavi;
   - `Engine/SessionController.swift` — actor che possiede il puntatore libtorrent: creazione, poll, dettagli e comandi non escono mai da lì;
-  - `Engine/TorrentEngine.swift`, `TorrentEngine+Polling.swift`, `TorrentEngine+Actions.swift`, `TorrentEngine+Settings.swift` — stato UI, polling adattivo e azioni utente instradate dall'actor;
+  - `Engine/TorrentEngine.swift`, `TorrentEngine+Polling.swift`, `TorrentEngine+Actions.swift`, `TorrentEngine+Settings.swift` — stato UI, polling adattivo, comandi globali, velocità ridotta e azioni utente instradate dall'actor;
+  - `Engine/WatchFolderMonitor.swift` — monitoraggio directory basato su `DispatchSourceFileSystemObject` con verifiche symlink, debounce e isolamento Cestino;
   - `Engine/PortReachabilityTester.swift` — test TCP esterno;
-  - `Views/` — lista (pill di stato, colonne estese, navigazione da tastiera), inspector ridimensionabile, impostazioni a sidebar, sheet di aggiunta, diagnostica, status bar;
+  - `Views/` — lista (pill di stato, colonne estese, navigazione da tastiera), inspector ridimensionabile (con tooltip peer immuni al polling), `MenuBarController` AppKit, impostazioni a sidebar, sheet di aggiunta, diagnostica, status bar;
   - `Utilities/` — validazione input, drag&drop, localizzazione, rete, Portachiavi, storage della password proxy, lookup GeoIP offline (IPv4 e IPv6);
   - `Diagnostics/Log.swift` — categorie `os.Logger` strutturate, valori dinamici privati per default;
   - `Design/` — palette, componenti condivisi, chrome delle modali;
@@ -381,7 +388,7 @@ solo arm64; una release universale richiede dipendenze per entrambe le architett
 LCOV). La CI carica entrambi, tratta ogni warning del compilatore come errore, impone una
 soglia di copertura, esegue la suite sotto ThreadSanitizer e AddressSanitizer e fa fuzzing
 di escaping JSON e validazione UTF-8 dello snapshot su ogni build non di release. La suite
-(132 test) copre formattatori, decodifica snapshot JSON,
+(136 test) copre formattatori, decodifica snapshot JSON, modelli, preferenze, isolamento nel Cestino della Watch Folder, controller menu bar, limiti di velocità ridotta,
 modelli, preferenze, tabelle GeoIP offline (IPv4 e IPv6), ciclo vitale del bridge C++, magnet malformati,
 engine (aggiunta, dettaglio, priorità, pausa/ripresa, riavvio PEX, shutdown), navigazione da
 tastiera, drag&drop, politica di polling adattivo, raggiungibilità rete con loader HTTP finto

@@ -1394,7 +1394,7 @@ enum CTorrentBridgeTests {
                 "127.0.0.1".withCString { proxyHost in
                     vt_session_create_configured_v3(
                         dlPath, resPath, dhtProxyPort, 0, 0, 1, 0, 0, 0, 1, nil,
-                        1, proxyHost, 9050, nil, nil, 0, 0, "1.17.17", &errPtr
+                        1, proxyHost, 9050, nil, nil, 0, 0, "1.18.0", &errPtr
                     )
                 }
             }
@@ -1445,7 +1445,7 @@ enum CTorrentBridgeTests {
                 "127.0.0.1".withCString { proxyHost in
                     vt_session_create_configured_v3(
                         dlPath, resPath, dhtStartPort, 0, 0, 1, 0, 0, 0, 1, nil,
-                        1, proxyHost, 9050, nil, nil, 1, 0, "1.17.17", &errPtr
+                        1, proxyHost, 9050, nil, nil, 1, 0, "1.18.0", &errPtr
                     )
                 }
             }

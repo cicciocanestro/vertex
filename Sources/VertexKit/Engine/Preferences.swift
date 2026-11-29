@@ -25,6 +25,12 @@ package enum PrefKey {
     package static let proxyUser = "proxyUser"
     package static let proxyPassword = "proxyPassword"
     package static let proxyAllowDHT = "proxyAllowDHT"
+    package static let watchFolderEnabled = "watchFolderEnabled"
+    package static let watchFolderPath = "watchFolderPath"
+    package static let menuBarExtraEnabled = "menuBarExtraEnabled"
+    package static let altSpeedEnabled = "altSpeedEnabled"
+    package static let altDownloadLimitKB = "altDownloadLimitKB"
+    package static let altUploadLimitKB = "altUploadLimitKB"
     /// Store the SOCKS5 password in a 0600 file instead of the Keychain, to
     /// avoid access prompts after rebuilds. Default: Keychain.
     package static let proxyPasswordInFile = "proxyPasswordInFile"
@@ -177,6 +183,23 @@ package enum Preferences {
     /// calls into the bridge, which stats the path.
     package static var rawDownloadPath: String {
         userDefaults.string(forKey: PrefKey.downloadPath) ?? PrefDefault.downloadPath
+    }
+
+    /// Normalizes the watch-folder path without falling back to the downloads
+    /// directory when empty: an empty string means no watch folder is chosen.
+    package static func normalizedWatchFolderPath(_ raw: String?) -> String {
+        let trimmed = (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "" }
+        let expanded = (trimmed as NSString).expandingTildeInPath
+        var url = URL(fileURLWithPath: expanded).standardizedFileURL
+        if url.pathExtension.lowercased() == "torrent" {
+            url = url.deletingLastPathComponent().standardizedFileURL
+        }
+        return url.path
+    }
+
+    package static var rawWatchFolderPath: String {
+        userDefaults.string(forKey: PrefKey.watchFolderPath) ?? PrefDefault.watchFolderPath
     }
 
     package static var startPaused: Bool {
@@ -409,6 +432,12 @@ package enum PrefDefault {
     package static let proxyPassword = ""
     package static let proxyPasswordInFile = false
     package static let proxyAllowDHT = false
+    package static let watchFolderEnabled = false
+    package static let watchFolderPath = ""
+    package static let menuBarExtraEnabled = true
+    package static let altSpeedEnabled = false
+    package static let altDownloadLimitKB = 1000
+    package static let altUploadLimitKB = 150
 
     package static var dictionary: [String: Any] {
         [
@@ -436,6 +465,12 @@ package enum PrefDefault {
             PrefKey.proxyPassword: proxyPassword,
             PrefKey.proxyPasswordInFile: proxyPasswordInFile,
             PrefKey.proxyAllowDHT: proxyAllowDHT,
+            PrefKey.watchFolderEnabled: watchFolderEnabled,
+            PrefKey.watchFolderPath: watchFolderPath,
+            PrefKey.menuBarExtraEnabled: menuBarExtraEnabled,
+            PrefKey.altSpeedEnabled: altSpeedEnabled,
+            PrefKey.altDownloadLimitKB: altDownloadLimitKB,
+            PrefKey.altUploadLimitKB: altUploadLimitKB,
         ]
     }
 }
@@ -533,6 +568,18 @@ extension TorrentEngine {
             defaults.set(Int(uploadLimit) / 1024, forKey: PrefKey.uploadLimitKB)
         }
 
+        // alternate (reduced speed) limits
+        let rawAltDownloadLimit = defaults.integer(forKey: PrefKey.altDownloadLimitKB)
+        let rawAltUploadLimit = defaults.integer(forKey: PrefKey.altUploadLimitKB)
+        let altDownloadLimit = Preferences.limitBytes(fromKB: rawAltDownloadLimit)
+        let altUploadLimit = Preferences.limitBytes(fromKB: rawAltUploadLimit)
+        if !Preferences.isValidLimitKB(rawAltDownloadLimit) {
+            defaults.set(Int(altDownloadLimit) / 1024, forKey: PrefKey.altDownloadLimitKB)
+        }
+        if !Preferences.isValidLimitKB(rawAltUploadLimit) {
+            defaults.set(Int(altUploadLimit) / 1024, forKey: PrefKey.altUploadLimitKB)
+        }
+
         // active-torrent limit
         let rawMaxActive = defaults.integer(forKey: PrefKey.maxActiveTorrents)
         if !Preferences.isValidActiveLimit(rawMaxActive) {
@@ -599,6 +646,16 @@ extension TorrentEngine {
         if rawPath != resolved {
             defaults.set(resolved, forKey: PrefKey.downloadPath)
         }
+
+        // watch folder path
+        let rawWatch = defaults.string(forKey: PrefKey.watchFolderPath)
+        let normalizedWatch = Preferences.normalizedWatchFolderPath(rawWatch)
+        if rawWatch != normalizedWatch {
+            defaults.set(normalizedWatch, forKey: PrefKey.watchFolderPath)
+        }
+        if normalizedWatch.isEmpty && defaults.bool(forKey: PrefKey.watchFolderEnabled) {
+            defaults.set(false, forKey: PrefKey.watchFolderEnabled)
+        }
     }
 
     /// Snapshot of the preferences used to create a libtorrent session.
@@ -625,6 +682,14 @@ extension TorrentEngine {
         // cleared: fail-closed requires rejecting an empty proxy host explicitly.
         let proxyHost = proxyEnabled ? rawHost : (rawHost.isEmpty ? PrefDefault.proxyHost : rawHost)
 
+        let altSpeedEnabled = defaults.bool(forKey: PrefKey.altSpeedEnabled)
+        let effectiveDownloadKB = defaults.integer(
+            forKey: altSpeedEnabled ? PrefKey.altDownloadLimitKB : PrefKey.downloadLimitKB
+        )
+        let effectiveUploadKB = defaults.integer(
+            forKey: altSpeedEnabled ? PrefKey.altUploadLimitKB : PrefKey.uploadLimitKB
+        )
+
         return SessionConfiguration(
             downloadPath: resolvedDownloadPathOverride ?? Preferences.downloadPath,
             resumePath: Preferences.resumeDirectory.path,
@@ -633,8 +698,8 @@ extension TorrentEngine {
                 min(
                     max(defaults.integer(forKey: PrefKey.maxActiveTorrents), 0),
                     Preferences.maximumActiveTorrents)),
-            downloadLimit: Preferences.limitBytes(fromKB: defaults.integer(forKey: PrefKey.downloadLimitKB)),
-            uploadLimit: Preferences.limitBytes(fromKB: defaults.integer(forKey: PrefKey.uploadLimitKB)),
+            downloadLimit: Preferences.limitBytes(fromKB: effectiveDownloadKB),
+            uploadLimit: Preferences.limitBytes(fromKB: effectiveUploadKB),
             seedRatioLimit: Preferences.clampedSeedRatio(defaults.double(forKey: PrefKey.seedRatioLimit)),
             dht: defaults.bool(forKey: PrefKey.dhtEnabled),
             pex: defaults.bool(forKey: PrefKey.pexEnabled),

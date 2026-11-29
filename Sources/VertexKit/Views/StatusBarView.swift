@@ -8,6 +8,9 @@ struct StatusBarView: View {
     @AppStorage(PrefKey.proxyAllowDHT) private var proxyAllowDHT = PrefDefault.proxyAllowDHT
     @AppStorage(PrefKey.downloadLimitKB) private var downloadLimitKB = PrefDefault.downloadLimitKB
     @AppStorage(PrefKey.uploadLimitKB) private var uploadLimitKB = PrefDefault.uploadLimitKB
+    @AppStorage(PrefKey.altSpeedEnabled) private var altSpeedEnabled = PrefDefault.altSpeedEnabled
+    @AppStorage(PrefKey.altDownloadLimitKB) private var altDownloadLimitKB = PrefDefault.altDownloadLimitKB
+    @AppStorage(PrefKey.altUploadLimitKB) private var altUploadLimitKB = PrefDefault.altUploadLimitKB
 
     @Environment(\.colorScheme) private var scheme
 
@@ -56,26 +59,43 @@ struct StatusBarView: View {
 
             Spacer(minLength: 10)
 
+            let shownDownLimitKB = altSpeedEnabled ? altDownloadLimitKB : downloadLimitKB
+            let shownUpLimitKB = altSpeedEnabled ? altUploadLimitKB : uploadLimitKB
+
             if !compactLayout.value {
-                if downloadLimitKB > 0 || uploadLimitKB > 0 {
+                Button {
+                    engine.setAltSpeedEnabled(!altSpeedEnabled)
+                } label: {
                     HStack(spacing: 4) {
-                        Image(systemName: "gauge.with.dots.needle.33percent")
-                            .font(Typography.microMediumText)
-                        // Show the value the user typed in Settings. Converting it to
-                        // bytes and formatting it with 1000-based units turned 150
-                        // KB/s into "154 KB/s".
-                        if downloadLimitKB > 0 {
-                            Text(verbatim: "↓ \(downloadLimitKB) KB/s")
+                        Image(
+                            systemName: altSpeedEnabled
+                                ? "tortoise.fill"
+                                : ((shownDownLimitKB > 0 || shownUpLimitKB > 0)
+                                    ? "gauge.with.dots.needle.33percent"
+                                    : "tortoise")
+                        )
+                        .font(Typography.microMediumText)
+                        if shownDownLimitKB > 0 {
+                            Text(verbatim: "↓ \(shownDownLimitKB) KB/s")
                         }
-                        if uploadLimitKB > 0 {
-                            Text(verbatim: "↑ \(uploadLimitKB) KB/s")
+                        if shownUpLimitKB > 0 {
+                            Text(verbatim: "↑ \(shownUpLimitKB) KB/s")
                         }
                     }
                     .font(Typography.captionMediumRoundedText)
                     .monospacedDigit()
-                    .foregroundStyle(palette.tertiary)
+                    .foregroundStyle(altSpeedEnabled ? palette.amberText : palette.tertiary)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 2)
+                    .contentShape(Rectangle())
                     .lineLimit(1)
                 }
+                .buttonStyle(.plain)
+                .help(
+                    altSpeedEnabled
+                        ? L("Disattiva modalità velocità ridotta")
+                        : L("Attiva modalità velocità ridotta")
+                )
 
                 Text(
                     engine.stats.active == 1
@@ -92,6 +112,19 @@ struct StatusBarView: View {
                     .font(Typography.smallMediumText)
                     .foregroundStyle(palette.secondary)
                     .lineLimit(1)
+            } else if altSpeedEnabled {
+                Button {
+                    engine.setAltSpeedEnabled(false)
+                } label: {
+                    Image(systemName: "tortoise.fill")
+                        .font(Typography.microMediumText)
+                        .foregroundStyle(palette.amberText)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 2)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(L("Disattiva modalità velocità ridotta"))
             }
 
             Hairline(palette: palette, axis: .vertical).frame(height: 14)

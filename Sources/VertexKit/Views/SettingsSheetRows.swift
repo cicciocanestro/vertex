@@ -480,4 +480,54 @@ extension SettingsSheet {
             engine.applySettingsNow()
         }
     }
+
+    func watchFolderRow(_ palette: Palette) -> some View {
+        let normalized = Preferences.normalizedWatchFolderPath(watchFolderPath)
+        let missingSelection = watchFolderEnabled && normalized.isEmpty
+        return HStack(spacing: 10) {
+            Image(systemName: "folder.badge.gearshape")
+                .font(Typography.bodyLargeMediumText)
+                .foregroundStyle(missingSelection ? palette.coralText : palette.mintText)
+                .frame(width: 18)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(L("Cartella monitorata"))
+                    .font(Typography.bodyLargeMediumText)
+                    .foregroundStyle(palette.text)
+                Text(normalized.isEmpty ? L("Nessuna cartella selezionata") : normalized)
+                    .font(Typography.captionSmallText)
+                    .foregroundStyle(missingSelection ? palette.coralText : palette.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(normalized)
+            }
+            .layoutPriority(1)
+
+            Spacer(minLength: 8)
+
+            Button(L("Scegli…")) {
+                chooseWatchFolder()
+            }
+            .buttonStyle(SmallButtonStyle())
+        }
+        .padding(.vertical, 9)
+    }
+
+    func chooseWatchFolder() {
+        let start = watchFolderPath.isEmpty ? downloadPath : watchFolderPath
+        let panel = OpenPanelFactory.directory(startingAt: start)
+        if panel.runModal() == .OK, let url = panel.url {
+            let chosen = Preferences.normalizedWatchFolderPath(url.path)
+            let resumeDir = Preferences.resumeDirectory.standardizedFileURL.path
+            if chosen == resumeDir {
+                engine.showToast(L("Non puoi monitorare la cartella interna di resume."), kind: .error)
+                return
+            }
+            watchFolderPath = chosen
+            if !chosen.isEmpty && !watchFolderEnabled {
+                watchFolderEnabled = true
+            }
+            engine.applySettingsNow()
+        }
+    }
 }

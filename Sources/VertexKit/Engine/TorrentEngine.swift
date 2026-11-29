@@ -83,6 +83,10 @@ package final class TorrentEngine: ObservableObject {
     var isProxyProbeInFlight = false
     var isWarmingProxyPassword = false
     var lastProxyPasswordWarmAttempt: Date?
+    var watchFolderMonitor: WatchFolderMonitor?
+    #if DEBUG
+        var watchFolderSettleIntervalForTesting: TimeInterval = 0.35
+    #endif
     /// Errors shown in the last few seconds. libtorrent reports an add failure
     /// twice (synchronously and through add_torrent_alert); the alert path uses
     /// this to avoid showing the same message again.
@@ -176,6 +180,7 @@ package final class TorrentEngine: ObservableObject {
         cachedRawDownloadPath = Preferences.userDefaults.string(forKey: PrefKey.downloadPath)
         cachedResolvedDownloadPath = outcome.configuration.downloadPath
         startPolling()
+        syncWatchFolder()
         drainPendingOpenURLs()
     }
 
@@ -262,6 +267,8 @@ package final class TorrentEngine: ObservableObject {
         detailTask = nil
         settingsApplyTask?.cancel()
         settingsApplyTask = nil
+        watchFolderMonitor?.stop()
+        watchFolderMonitor = nil
 
         showToast(L("Riavvio del motore BitTorrent…"), kind: .info)
 
@@ -340,6 +347,7 @@ package final class TorrentEngine: ObservableObject {
             startPolling()
             poll()
             applySettings()
+            syncWatchFolder()
             drainPendingOpenURLs()
             if restoredPreviousPex {
                 showToast(
@@ -412,6 +420,8 @@ package final class TorrentEngine: ObservableObject {
         toastTask?.cancel()
         settingsApplyTask?.cancel()
         settingsApplyTask = nil
+        watchFolderMonitor?.stop()
+        watchFolderMonitor = nil
 
         if isRestartingSession || isStarting {
             return

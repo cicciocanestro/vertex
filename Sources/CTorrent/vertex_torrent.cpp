@@ -1260,11 +1260,11 @@ vt_session* vt_session_create_configured_v3(const char* download_dir,
             }
         }
 
-        std::string const version_str = (app_version && *app_version) ? app_version : "1.17.17";
+        std::string const version_str = (app_version && *app_version) ? app_version : "1.18.0";
         lt::settings_pack settings;
         settings.set_str(lt::settings_pack::user_agent,
                          "Vertex/" + version_str + " libtorrent/" LIBTORRENT_VERSION);
-        settings.set_str(lt::settings_pack::peer_fingerprint, "-VT1E00-");
+        settings.set_str(lt::settings_pack::peer_fingerprint, "-VT1I00-");
         settings.set_int(lt::settings_pack::alert_mask,
                          int(static_cast<std::uint32_t>(lt::alert_category::error |
                                                         lt::alert_category::storage |

@@ -537,7 +537,7 @@
                 let extended = onMain {
                     ViewRenderingSupport.renderExtendedViews(engine: engine, torrents: engine.torrents)
                 }
-                try TestRunner.assertEqual(extended.count, 28)
+                try TestRunner.assertEqual(extended.count, 32)
                 for (name, area) in extended {
                     try TestRunner.assertTrue(
                         area > 0,
@@ -993,6 +993,200 @@
                             && engine.lastAppliedConfiguration?.utp == false
                             && engine.lastAppliedConfiguration?.proxyAllowDHT == true
                     }
+                }
+            }
+
+            TestRunner.run("Engine: Watch Folder importa .torrent, sposta nel Cestino e ignora symlink") {
+                let workspace = try IntegrationWorkspace()
+                let defaults = Preferences.userDefaults
+                let keys = [
+                    PrefKey.watchFolderEnabled, PrefKey.watchFolderPath,
+                    PrefKey.downloadPath,
+                ]
+                let backup: [String: Any?] = Dictionary(
+                    uniqueKeysWithValues: keys.map { ($0, defaults.object(forKey: $0)) })
+                let trashRoot = Preferences.appSupportDirectory.appendingPathComponent(".Trash", isDirectory: true)
+                defer {
+                    try? FileManager.default.removeItem(at: trashRoot)
+                    for (key, value) in backup {
+                        if let value {
+                            defaults.set(value, forKey: key)
+                        } else {
+                            defaults.removeObject(forKey: key)
+                        }
+                    }
+                    workspace.cleanup()
+                }
+
+                let download = try workspace.directory("watch-dl")
+                let resume = try workspace.directory("watch-resume")
+                let watchDir = try workspace.directory("watch-inbox")
+                let port = try TestsSupport.freeTCPPort()
+
+                defaults.set(false, forKey: PrefKey.watchFolderEnabled)
+                defaults.set(watchDir.path, forKey: PrefKey.watchFolderPath)
+                defaults.set(download.path, forKey: PrefKey.downloadPath)
+
+                // Drop dotfile, corrupt `.torrent`, and symlink before enabling.
+                let dotTorrent = watchDir.appendingPathComponent(".hidden.torrent")
+                try Data("partial".utf8).write(to: dotTorrent)
+
+                let corruptTorrent = watchDir.appendingPathComponent("corrupt.torrent")
+                try Data("not-bencoded-torrent".utf8).write(to: corruptTorrent)
+
+                let symlinkTarget = watchDir.appendingPathComponent("link.torrent")
+                try FileManager.default.createSymbolicLink(
+                    at: symlinkTarget,
+                    withDestinationURL: IntegrationFixture.v1.torrentURL
+                )
+
+                let validCopy = watchDir.appendingPathComponent("valid-v1.torrent")
+                try FileManager.default.copyItem(at: IntegrationFixture.v1.torrentURL, to: validCopy)
+
+                let engine = onMain {
+                    let instance = TorrentEngine(
+                        configuration: SessionConfiguration(
+                            downloadPath: download.path,
+                            resumePath: resume.path,
+                            port: Int32(port)
+                        )
+                    )
+                    instance.watchFolderSettleIntervalForTesting = 0.05
+                    return instance
+                }
+                defer { shutdown(engine) }
+                try TestRunner.assertTrue(onMain { engine.isReady })
+
+                defaults.set(true, forKey: PrefKey.watchFolderEnabled)
+                onMain { engine.syncWatchFolder() }
+
+                try waitFor(engine, timeout: 10) {
+                    onMain { engine.torrents.count == 1 }
+                        && !FileManager.default.fileExists(atPath: validCopy.path)
+                }
+
+                try TestRunner.assertTrue(
+                    FileManager.default.fileExists(atPath: dotTorrent.path),
+                    "I file nascosti non vanno toccati"
+                )
+                try TestRunner.assertTrue(
+                    FileManager.default.fileExists(atPath: corruptTorrent.path),
+                    "Un .torrent corrotto deve rimanere nella cartella"
+                )
+                var linkStat = stat()
+                try TestRunner.assertTrue(
+                    Darwin.lstat(symlinkTarget.path, &linkStat) == 0
+                        && (linkStat.st_mode & S_IFMT) == S_IFLNK,
+                    "I symlink non vanno mai importati né spostati nel Cestino"
+                )
+                let trashedEntries = (try? FileManager.default.contentsOfDirectory(atPath: trashRoot.path)) ?? []
+                try TestRunner.assertTrue(
+                    trashedEntries.contains { $0.hasPrefix("valid-v1") },
+                    "Il .torrent importato deve risultare spostato nel Cestino isolato"
+                )
+            }
+
+            TestRunner.run("Engine: modalità velocità ridotta e pausa/riprendi tutti") {
+                let suiteName = "app.vertex.torrent.tests.altspeed.\(UUID().uuidString)"
+                let prevSuite = getenv("VERTEX_DEFAULTS_SUITE").map { String(cString: $0) }
+                setenv("VERTEX_DEFAULTS_SUITE", suiteName, 1)
+                let workspace = try IntegrationWorkspace()
+                defer {
+                    if let prevSuite {
+                        setenv("VERTEX_DEFAULTS_SUITE", prevSuite, 1)
+                    } else {
+                        unsetenv("VERTEX_DEFAULTS_SUITE")
+                    }
+                    UserDefaults.standard.removePersistentDomain(forName: suiteName)
+                    workspace.cleanup()
+                }
+
+                let defaults = Preferences.userDefaults
+                Preferences.registerDefaults()
+
+                let download = try workspace.directory("alt-dl")
+                let resume = try workspace.directory("alt-resume")
+                let port = try TestsSupport.freeTCPPort()
+
+                defaults.set(download.path, forKey: PrefKey.downloadPath)
+                defaults.set(port, forKey: PrefKey.listenPort)
+                defaults.set(0, forKey: PrefKey.downloadLimitKB)
+                defaults.set(0, forKey: PrefKey.uploadLimitKB)
+                defaults.set(400, forKey: PrefKey.altDownloadLimitKB)
+                defaults.set(60, forKey: PrefKey.altUploadLimitKB)
+                defaults.set(false, forKey: PrefKey.altSpeedEnabled)
+
+                let engine = onMain {
+                    TorrentEngine(
+                        configuration: SessionConfiguration(
+                            downloadPath: download.path,
+                            resumePath: resume.path,
+                            port: Int32(port),
+                            pex: true
+                        )
+                    )
+                }
+                defer { shutdown(engine) }
+                try TestRunner.assertTrue(onMain { engine.isReady })
+
+                onMain {
+                    _ = engine.addTorrentFile(
+                        IntegrationFixture.v1.torrentURL,
+                        destination: download.path,
+                        startPaused: false,
+                        sequential: false
+                    )
+                }
+                try waitFor(engine) { onMain { engine.torrents.count == 1 } }
+                try TestRunner.assertTrue(onMain { engine.hasActiveOrQueuedTorrents })
+                try TestRunner.assertFalse(onMain { engine.hasPausedTorrents })
+
+                onMain { engine.pauseAll() }
+                try waitFor(engine) {
+                    onMain { engine.torrents.first?.paused == true && engine.hasPausedTorrents }
+                }
+
+                onMain { engine.resumeAll() }
+                try waitFor(engine) {
+                    onMain { engine.torrents.first?.paused == false && engine.hasActiveOrQueuedTorrents }
+                }
+
+                onMain {
+                    engine.configurationOverride = nil
+                    engine.setAltSpeedEnabled(true)
+                }
+                try waitFor(engine) {
+                    onMain {
+                        !engine.isApplyingSettings
+                            && engine.lastAppliedConfiguration?.downloadLimit == Int32(400 * 1024)
+                            && engine.lastAppliedConfiguration?.uploadLimit == Int32(60 * 1024)
+                    }
+                }
+
+                onMain { engine.setAltSpeedEnabled(false) }
+                try waitFor(engine) {
+                    onMain {
+                        !engine.isApplyingSettings
+                            && engine.lastAppliedConfiguration?.downloadLimit == 0
+                            && engine.lastAppliedConfiguration?.uploadLimit == 0
+                    }
+                }
+
+                let menuController = onMain {
+                    MenuBarController(engine: engine, attachToSystemStatusBar: false)
+                }
+                try onMain {
+                    menuController.refreshMenuItems()
+                    try TestRunner.assertTrue(menuController.pauseAllItem.isEnabled)
+                    try TestRunner.assertFalse(menuController.resumeAllItem.isEnabled)
+                    try TestRunner.assertEqual(menuController.altSpeedItem.state, .off)
+
+                    engine.setAltSpeedEnabled(true)
+                    menuController.menuWillOpen(menuController.menu)
+                    try TestRunner.assertTrue(menuController.isMenuOpen)
+                    try TestRunner.assertEqual(menuController.altSpeedItem.state, .on)
+                    menuController.menuDidClose(menuController.menu)
+                    try TestRunner.assertFalse(menuController.isMenuOpen)
                 }
             }
         }
