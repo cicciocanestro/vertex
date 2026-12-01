@@ -258,9 +258,9 @@ Vertex passes `listen_interfaces = "<bound_ipv4>:<port>"` and
 #### Reproducible disconnect test (automated, no VPN required)
 
 `Tests/VertexTests/TorrentIntegrationTests.swift` (`networkSwitchDuringDownload`) runs a
-deterministic loopback swarm, switches `bind_address` to an unassigned RFC 5737 TEST-NET-3
+deterministic loopback swarm, captures a baseline after connecting, switches `bind_address` to an unassigned RFC 5737 TEST-NET-3
 address (`203.0.113.9`) to simulate a dropped tunnel interface, verifies
-`listening == false`, `listenError != ""`, and `downloaded == 0` bytes, then restores the
+`listening == false`, `listenError != ""`, and zero additional downloaded bytes (`currentDownloaded == baselineDownloaded`), then restores the
 valid bind address and verifies download completion:
 
 ```bash
@@ -361,7 +361,7 @@ release requires dependencies for both architectures.
 - `Scripts/` — pinned dependency build, bundle verification, DMG, localization check,
   toolchain check, GeoIP table generation and test runner.
 - `Resources/` — `Info.plist`, localizations, third-party licenses and the bundled GeoIP tables.
-- `docs/` — architecture decision records, the threat model, the [queue design](docs/queue-and-limits.md) and the repository audit.
+- `docs/` — architecture decision records, the threat model, the [queue design](docs/queue-and-limits.md) and the historical repository audit (`2026-11-21`).
 - `.github/workflows/ci.yml` — build/test on push and PR; release on tags.
 
 ### Development and tests

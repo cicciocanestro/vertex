@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.18.1] — 2026-12-01
+
+### English
+- Fixed Inspector peer flag and source hover tooltips inside the polled `ScrollView` by replacing SwiftUI `.onHover` with AppKit `NSTrackingArea` tracking (`PeerTooltipTrackingOverlay`), non-publishing frame storage (`PeerTooltipFrameBox`), and `.zIndex(10)` overlay layering.
+- Fixed `ProxyPasswordStore.migratePassword` so migrating proxy password storage while cache is still cold preserves an in-memory `userProxyPasswordOverride`.
+- Fixed queue pause ordering in `TorrentEngine` (`pause(_:)` / `pauseAll()`) to enqueue `"dequeue"` before `"pause"`, with `ControlAction::dequeue` explicitly invoking `handle.pause()`.
+- Hardened `WatchFolderMonitor` directory opening with `O_EVTONLY | O_DIRECTORY | O_NOFOLLOW` and `deinit` cleanup, and added `MenuBarController.consumePendingCommand()` handshake when reopening a closed main window.
+- Added bridge regression coverage for empty proxy host rejection in `vt_session_create_configured_v3` and aligned `README.md`, `README.it.md`, `docs/threat-model.md`, and code comments across the repository (`136` tests, `388` localized keys).
+
+### Italiano
+- Risolti i tooltip al passaggio del mouse per flag e sorgenti dei peer nell'Inspector (`ScrollView` soggetta a polling) sostituendo `.onHover` SwiftUI con tracking AppKit `NSTrackingArea` (`PeerTooltipTrackingOverlay`), frame box non-publishing (`PeerTooltipFrameBox`) e `.zIndex(10)`.
+- Corretto `ProxyPasswordStore.migratePassword` affinché la migrazione del backend password preservi un eventuale `userProxyPasswordOverride` in memoria anche a cache fredda.
+- Corretto l'ordinamento di pausa coda in `TorrentEngine` (`pause(_:)` / `pauseAll()`) inviando `"dequeue"` prima di `"pause"`, con `ControlAction::dequeue` che invoca esplicitamente `handle.pause()`.
+- Rafforzato `WatchFolderMonitor` con apertura atomica `O_EVTONLY | O_DIRECTORY | O_NOFOLLOW` e cleanup in `deinit`, e aggiunto handshake `MenuBarController.consumePendingCommand()` alla riapertura della finestra principale chiusa.
+- Aggiunto test di regressione C/Swift per il rifiuto di host proxy vuoto in `vt_session_create_configured_v3` e allineati `README.md`, `README.it.md`, `docs/threat-model.md` e commenti nel codice (`136` test, `388` chiavi localizzate).
+
 ## [1.18.0] — 2026-11-29
 
 ### English

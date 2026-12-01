@@ -12,6 +12,13 @@ import SwiftUI
 package final class MenuBarController: NSObject, NSMenuDelegate {
     package static let shared = MenuBarController()
     package static var openMainWindowHandler: (@MainActor () -> Void)?
+    private static var pendingWindowCommand: AppCommand?
+
+    package static func consumePendingCommand() {
+        guard let command = pendingWindowCommand else { return }
+        pendingWindowCommand = nil
+        AppCommandDispatcher.post(command)
+    }
 
     private let engine: TorrentEngine
     private let attachToSystemStatusBar: Bool
@@ -260,14 +267,24 @@ package final class MenuBarController: NSObject, NSMenuDelegate {
     }
 
     private func activateMainWindow(then command: AppCommand? = nil) {
+        let hasVisibleMainWindow = NSApp.windows.contains { $0.canBecomeMain && $0.isVisible }
+        if !hasVisibleMainWindow, let command {
+            Self.pendingWindowCommand = command
+        }
         Self.openMainWindowHandler?()
         NSApp.activate(ignoringOtherApps: true)
         for window in NSApp.windows where window.canBecomeMain {
             window.makeKeyAndOrderFront(nil)
         }
-        if let command {
+        if let command, hasVisibleMainWindow {
             DispatchQueue.main.async {
+                Self.pendingWindowCommand = nil
                 AppCommandDispatcher.post(command)
+            }
+        } else if command != nil {
+            // Also post asynchronously in case SwiftUI reuses the mounted RootView.
+            DispatchQueue.main.async {
+                Self.consumePendingCommand()
             }
         }
     }

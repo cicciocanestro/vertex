@@ -17,7 +17,7 @@ set -euo pipefail
 #   - a bundled @executable_path/@loader_path dependency is missing;
 #   - there are non-system LC_RPATH entries;
 #   - the architectures are inconsistent;
-#   - the ad-hoc signature is invalid.
+#   - the bundle or any Mach-O fails strict signature verification.
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=Scripts/app.env

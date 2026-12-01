@@ -1128,6 +1128,25 @@ enum CTorrentBridgeTests {
         try TestRunner.assertNil(badPortSession, "proxy_port fuori range deve fallire in creazione")
         try TestRunner.assertEqual(badPortMessage, "Porta proxy fuori intervallo (1–65535).")
 
+        var emptyHostError: UnsafeMutablePointer<CChar>?
+        let emptyHostSession = download.path.withCString { dlPath in
+            resume.path.withCString { resPath in
+                "".withCString { emptyHost in
+                    vt_session_create_configured_v3(
+                        dlPath, resPath, port, 0, 0, 0, 0, 0, 0, 1, nil,
+                        1, emptyHost, 1080, nil, nil, 0, 1, "1.18.1", &emptyHostError
+                    )
+                }
+            }
+        }
+        let emptyHostMessage = emptyHostError.map { ptr -> String in
+            defer { vt_free_string(ptr) }
+            return String(cString: ptr)
+        }
+        if let emptyHostSession { vt_session_destroy(emptyHostSession) }
+        try TestRunner.assertNil(emptyHostSession, "proxy attivo con host vuoto deve fallire in creazione")
+        try TestRunner.assertEqual(emptyHostMessage, "Host proxy non valido")
+
         // Create session via vt_session_create_configured_ex with max_active = 1 and check 0700 on resume_dir.
         let created = download.path.withCString { dlPath in
             resume.path.withCString { resPath in
@@ -1394,7 +1413,7 @@ enum CTorrentBridgeTests {
                 "127.0.0.1".withCString { proxyHost in
                     vt_session_create_configured_v3(
                         dlPath, resPath, dhtProxyPort, 0, 0, 1, 0, 0, 0, 1, nil,
-                        1, proxyHost, 9050, nil, nil, 0, 0, "1.18.0", &errPtr
+                        1, proxyHost, 9050, nil, nil, 0, 0, "1.18.1", &errPtr
                     )
                 }
             }
@@ -1445,7 +1464,7 @@ enum CTorrentBridgeTests {
                 "127.0.0.1".withCString { proxyHost in
                     vt_session_create_configured_v3(
                         dlPath, resPath, dhtStartPort, 0, 0, 1, 0, 0, 0, 1, nil,
-                        1, proxyHost, 9050, nil, nil, 1, 0, "1.18.0", &errPtr
+                        1, proxyHost, 9050, nil, nil, 1, 0, "1.18.1", &errPtr
                     )
                 }
             }

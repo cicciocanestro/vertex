@@ -155,6 +155,9 @@ package struct RootView: View {
                 MenuBarController.openMainWindowHandler = {
                     openMainWindow(id: "main")
                 }
+                DispatchQueue.main.async {
+                    MenuBarController.consumePendingCommand()
+                }
             }
             .onDrop(of: [.fileURL, .text], isTargeted: $dropTargeted.value) { providers in
                 handleRootDrop(providers)

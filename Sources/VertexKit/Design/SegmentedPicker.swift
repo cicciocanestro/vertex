@@ -2,10 +2,10 @@ import SwiftUI
 
 /// Reusable segmented picker.
 ///
-/// Three call sites — the inspector's tab bar, the settings appearance
-/// selector and the add-torrent mode picker — rendered the same widget by
+/// Multiple call sites — the inspector's tab bar, the settings appearance and
+/// density selectors, and the add-torrent mode picker — used to render the same widget by
 /// hand, so the padding, corner radius and font drifted apart and every
-/// future edit had to be applied in three places. The builder receives each
+/// future edit had to be applied repeatedly. The builder receives each
 /// option and whether it is selected, so the caller keeps control of the
 /// label (icon + text, text only, or text with a badge).
 struct SegmentedPicker<T>: View where T: Equatable, T: CaseIterable, T: Identifiable {

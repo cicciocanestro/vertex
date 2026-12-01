@@ -369,7 +369,11 @@ extension TorrentEngine {
             }
             return
         }
-        let commands = list.map { ($0.id, $0.isQueued ? "dequeue" : "pause") }
+        // Dequeue queued torrents before pausing active ones so libtorrent's
+        // auto-manager cannot promote a queued torrent while slots free up.
+        let queuedCommands = list.filter(\.isQueued).map { ($0.id, "dequeue") }
+        let activeCommands = list.filter { !$0.isQueued }.map { ($0.id, "pause") }
+        let commands = queuedCommands + activeCommands
         let queued = enqueueSessionOperation(
             errorTitle: L("Alcuni torrent non sono stati messi in pausa")
         ) { session in

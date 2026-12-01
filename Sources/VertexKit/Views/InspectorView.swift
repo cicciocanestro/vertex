@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Counts shown as badges on the inspector tabs. The detail may not be loaded
@@ -138,6 +139,7 @@ struct InspectorView: View {
         .background(palette.panel)
         .overlay {
             peerTooltipOverlay(palette)
+                .zIndex(10)
         }
         .onChange(of: torrent.id) { _, _ in
             resetTrackerEditState()
@@ -1140,6 +1142,79 @@ struct InspectorView: View {
     }
 }
 
+@MainActor
+private final class PeerTooltipFrameBox: ObservableObject {
+    var rect = CGRect.zero
+}
+
+private final class PeerTooltipTrackingNSView: NSView {
+    var onHoverChange: ((Bool, CGRect) -> Void)?
+    private var trackingArea: NSTrackingArea?
+    private var isHovered = false
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let trackingArea {
+            removeTrackingArea(trackingArea)
+        }
+        let area = NSTrackingArea(
+            rect: .zero,
+            options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        trackingArea = area
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil, isHovered {
+            isHovered = false
+            onHoverChange?(false, .zero)
+        }
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        isHovered = true
+        onHoverChange?(true, swiftUIGlobalFrame())
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        guard isHovered else { return }
+        isHovered = false
+        onHoverChange?(false, .zero)
+    }
+
+    private func swiftUIGlobalFrame() -> CGRect {
+        guard let window else { return .zero }
+        let winRect = convert(bounds, to: nil)
+        let contentHeight = window.contentView?.bounds.height ?? window.frame.height
+        return CGRect(
+            x: winRect.minX,
+            y: contentHeight - winRect.maxY,
+            width: winRect.width,
+            height: winRect.height
+        )
+    }
+}
+
+private struct PeerTooltipTrackingOverlay: NSViewRepresentable {
+    let onHoverChange: (Bool, CGRect) -> Void
+
+    func makeNSView(context: Context) -> PeerTooltipTrackingNSView {
+        let view = PeerTooltipTrackingNSView()
+        view.onHoverChange = onHoverChange
+        return view
+    }
+
+    func updateNSView(_ nsView: PeerTooltipTrackingNSView, context: Context) {
+        nsView.onHoverChange = onHoverChange
+    }
+}
+
 private struct PeerTooltipTargetView<Content: View>: View {
     let peerID: String
     let kind: PeerTooltipState.Kind
@@ -1147,7 +1222,7 @@ private struct PeerTooltipTargetView<Content: View>: View {
     @ObservedObject var activeTooltip: UIState<PeerTooltipState?>
     @ViewBuilder let content: () -> Content
 
-    @StateObject private var lastGlobalFrame = UIState(CGRect.zero)
+    @StateObject private var frameBox = PeerTooltipFrameBox()
 
     var body: some View {
         content()
@@ -1155,7 +1230,7 @@ private struct PeerTooltipTargetView<Content: View>: View {
             .onGeometryChange(for: CGRect.self) { proxy in
                 proxy.frame(in: .global)
             } action: { newFrame in
-                lastGlobalFrame.value = newFrame
+                frameBox.rect = newFrame
                 if let current = activeTooltip.value,
                     current.peerID == peerID,
                     current.kind == kind,
@@ -1168,17 +1243,23 @@ private struct PeerTooltipTargetView<Content: View>: View {
                     )
                 }
             }
-            .onHover { inside in
-                if inside {
-                    activeTooltip.value = PeerTooltipState(
-                        peerID: peerID,
-                        kind: kind,
-                        globalFrame: lastGlobalFrame.value
-                    )
-                } else if activeTooltip.value?.peerID == peerID,
-                    activeTooltip.value?.kind == kind
-                {
-                    activeTooltip.value = nil
+            .overlay {
+                PeerTooltipTrackingOverlay { inside, appKitGlobalFrame in
+                    if inside {
+                        let resolvedFrame =
+                            appKitGlobalFrame.width > 0 && appKitGlobalFrame.height > 0
+                            ? appKitGlobalFrame
+                            : frameBox.rect
+                        activeTooltip.value = PeerTooltipState(
+                            peerID: peerID,
+                            kind: kind,
+                            globalFrame: resolvedFrame
+                        )
+                    } else if activeTooltip.value?.peerID == peerID,
+                        activeTooltip.value?.kind == kind
+                    {
+                        activeTooltip.value = nil
+                    }
                 }
             }
             .onDisappear {

@@ -262,9 +262,9 @@ e `outgoing_interfaces = "<ipv4_associato>"`:
 #### Test di disconnessione riproducibile (automatico, senza VPN)
 
 `Tests/VertexTests/TorrentIntegrationTests.swift` (`networkSwitchDuringDownload`) avvia uno
-swarm locale deterministico, sposta `bind_address` su un indirizzo RFC 5737 TEST-NET-3 non
+swarm locale deterministico, registra una baseline dopo la connessione, sposta `bind_address` su un indirizzo RFC 5737 TEST-NET-3 non
 assegnato (`203.0.113.9`) per simulare la caduta del tunnel, verifica `listening == false`,
-`listenError != ""` e `downloaded == 0` byte, poi ripristina l'indirizzo valido e verifica
+`listenError != ""` e zero byte aggiuntivi scaricati (`currentDownloaded == baselineDownloaded`), poi ripristina l'indirizzo valido e verifica
 il completamento del download:
 
 ```bash
@@ -365,7 +365,7 @@ solo arm64; una release universale richiede dipendenze per entrambe le architett
 - `Scripts/` — build dipendenze fissate, verifica bundle, DMG, controllo localizzazioni,
   controllo toolchain, generazione della tabella GeoIP e test runner.
 - `Resources/` — `Info.plist`, localizzazioni, licenze di terze parti e tabelle GeoIP incluse.
-- `docs/` — decision record architetturali, modello di minaccia, [design della coda](docs/queue-and-limits.md) e audit del repository.
+- `docs/` — decision record architetturali, modello di minaccia, [design della coda](docs/queue-and-limits.md) e audit storico del repository (`2026-11-21`).
 - `.github/workflows/ci.yml` — build/test su push e PR; release sui tag.
 
 ### Sviluppo e test
@@ -389,7 +389,7 @@ LCOV). La CI carica entrambi, tratta ogni warning del compilatore come errore, i
 soglia di copertura, esegue la suite sotto ThreadSanitizer e AddressSanitizer e fa fuzzing
 di escaping JSON e validazione UTF-8 dello snapshot su ogni build non di release. La suite
 (136 test) copre formattatori, decodifica snapshot JSON, modelli, preferenze, isolamento nel Cestino della Watch Folder, controller menu bar, limiti di velocità ridotta,
-modelli, preferenze, tabelle GeoIP offline (IPv4 e IPv6), ciclo vitale del bridge C++, magnet malformati,
+tabelle GeoIP offline (IPv4 e IPv6), ciclo vitale del bridge C++, magnet malformati,
 engine (aggiunta, dettaglio, priorità, pausa/ripresa, riavvio PEX, shutdown), navigazione da
 tastiera, drag&drop, politica di polling adattivo, raggiungibilità rete con loader HTTP finto
 e routing dei comandi. Un benchmark con 300 torrent protegge la cache dello snapshot

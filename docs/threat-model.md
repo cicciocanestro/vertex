@@ -55,5 +55,6 @@ Questo documento elenca cosa protegge, da chi e cosa resta fuori perimetro.
 - La release pubblica un `.sha256` accanto al DMG; la Cask usa quel checksum.
 - Il test `Bridge: chiamate concorrenti sulla stessa sessione` garantisce che
   due thread non producano uno snapshot corrotto.
-- Il test `Proxy fail-closed` garantisce che un proxy richiesto e senza host
-  faccia fallire la creazione invece di partire in chiaro.
+- I test `SOCKS5 Proxy live: routing fail-closed con proxy non raggiungibile` e
+  `Bridge: vt_fail_close_proxy, vt_session_create_configured_ex e validazioni confine C`
+  garantiscono il comportamento fail-closed e il rifiuto di proxy senza host valido in creazione e a runtime.

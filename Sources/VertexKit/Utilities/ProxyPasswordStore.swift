@@ -90,7 +90,7 @@ package enum ProxyPasswordStore {
     package static func migratePassword(_ value: String, toFile: Bool) -> Bool {
         ioQueue.sync {
             let effectiveValue: String
-            if Preferences.isProxyPasswordCacheLoaded {
+            if Preferences.isProxyPasswordCacheLoaded || Preferences.hasUserProxyPasswordOverride {
                 effectiveValue = value
             } else {
                 let source: Storage = toFile ? .keychain : .file

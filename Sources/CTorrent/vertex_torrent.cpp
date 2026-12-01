@@ -1260,11 +1260,11 @@ vt_session* vt_session_create_configured_v3(const char* download_dir,
             }
         }
 
-        std::string const version_str = (app_version && *app_version) ? app_version : "1.18.0";
+        std::string const version_str = (app_version && *app_version) ? app_version : "1.18.1";
         lt::settings_pack settings;
         settings.set_str(lt::settings_pack::user_agent,
                          "Vertex/" + version_str + " libtorrent/" LIBTORRENT_VERSION);
-        settings.set_str(lt::settings_pack::peer_fingerprint, "-VT1I00-");
+        settings.set_str(lt::settings_pack::peer_fingerprint, "-VT1I01-");
         settings.set_int(lt::settings_pack::alert_mask,
                          int(static_cast<std::uint32_t>(lt::alert_category::error |
                                                         lt::alert_category::storage |
@@ -2760,6 +2760,7 @@ int vt_control(vt_session* session, const char* torrent_id_value, const char* ac
             // Leave the queue without starting: the torrent stays paused but
             // stops competing for an active slot.
             handle.unset_flags(lt::torrent_flags::auto_managed);
+            handle.pause();
             invalidate_status_cache(session, handle, torrent_id_value);
             handle.save_resume_data(lt::torrent_handle::save_info_dict);
             break;

@@ -278,6 +278,25 @@ enum ProxyPasswordStorageTests {
                     FileManager.default.fileExists(atPath: targetFile.path),
                     "Nessun file deve essere scritto quando la sorgente fallisce"
                 )
+
+                // If the user already typed a new in-memory override while the cache
+                // is still cold, migrating Keychain -> file must preserve that override
+                // instead of overwriting or aborting on the unreadable source backend.
+                Preferences.resetProxyPasswordCacheForTesting()
+                Preferences.updateCachedProxyPassword("typed-before-flush")
+                defaults.set(true, forKey: PrefKey.proxyPasswordInFile)
+                let migratedWithOverride = Preferences.migrateProxyPasswordStorage(
+                    toFile: true,
+                    value: "typed-before-flush"
+                )
+                try TestRunner.assertTrue(
+                    migratedWithOverride,
+                    "La migrazione con override utente in cache deve salvare la password digitata"
+                )
+                try TestRunner.assertEqual(
+                    try String(contentsOf: targetFile, encoding: .utf8),
+                    "typed-before-flush"
+                )
             }
         #endif
     }

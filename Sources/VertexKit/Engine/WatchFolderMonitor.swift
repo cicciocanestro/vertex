@@ -117,7 +117,7 @@ final class WatchFolderMonitor {
                 return
             }
 
-            let fd = Darwin.open(path, O_EVTONLY)
+            let fd = Darwin.open(path, O_EVTONLY | O_DIRECTORY | O_NOFOLLOW)
             guard fd >= 0 else {
                 scheduleRetryLocked(expectedGeneration: expectedGen)
                 return
@@ -303,6 +303,10 @@ final class WatchFolderMonitor {
     }
 
     func stop() {
+        worker.stop()
+    }
+
+    deinit {
         worker.stop()
     }
 

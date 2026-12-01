@@ -34,8 +34,8 @@ package enum PrefKey {
     /// Store the SOCKS5 password in a 0600 file instead of the Keychain, to
     /// avoid access prompts after rebuilds. Default: Keychain.
     package static let proxyPasswordInFile = "proxyPasswordInFile"
-    /// Interface state (filter, sort, inspector width). Persisted separately
-    /// from the engine preferences and not registered as defaults: a missing
+    /// Interface state (filter, sort, inspector width) not registered as defaults
+    /// (`uiDensity` is registered in `PrefDefault.dictionary` below). A missing
     /// value falls back to the view's own default.
     package static let uiDensity = "uiDensity"
     package static let uiFilter = "uiFilter"
@@ -419,7 +419,7 @@ package enum PrefDefault {
     /// its share ratio reaches this threshold.
     package static let seedRatioLimit = 0.0
     /// Optional native macOS notification when a download finishes (active when
-    /// the app bundle is signed with a non-adhoc identity).
+    /// the app bundle is signed with a trusted signing certificate).
     package static let notificationsEnabled = false
     /// Follow the system appearance unless the user chose otherwise: opening a
     /// light-mode Mac into a dark window is a surprising default.
