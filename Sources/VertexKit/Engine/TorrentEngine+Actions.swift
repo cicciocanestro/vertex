@@ -701,7 +701,9 @@ extension TorrentEngine {
                 let downloadBytes = Preferences.limitBytes(fromKB: entry.limit.downloadKB)
                 let uploadBytes = Preferences.limitBytes(fromKB: entry.limit.uploadKB)
                 entry.id.withCString { idPointer in
-                    vt_set_torrent_limits(session, idPointer, downloadBytes, uploadBytes)
+                    // Keep the limits applied even when one torrent is gone: the
+                    // batch must not abort with a partially written set.
+                    _ = vt_set_torrent_limits(session, idPointer, downloadBytes, uploadBytes)
                 }
             }
             return 0
