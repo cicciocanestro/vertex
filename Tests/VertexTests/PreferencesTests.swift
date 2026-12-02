@@ -482,5 +482,59 @@ enum PreferencesTests {
                 try TestRunner.assertEqual(altConfig.uploadLimit, Int32(80 * 1024))
             }
         #endif
+
+        TestRunner.run("Limiti per torrent: persistenza, rimozione, prune e JSON corrotto") {
+            let defaults = Preferences.userDefaults
+            let backup = defaults.object(forKey: PrefKey.torrentLimits)
+            defer {
+                if let backup {
+                    defaults.set(backup, forKey: PrefKey.torrentLimits)
+                } else {
+                    defaults.removeObject(forKey: PrefKey.torrentLimits)
+                }
+            }
+
+            UserDefaults.standard.removeObject(forKey: PrefKey.torrentLimits)
+            defaults.removeObject(forKey: PrefKey.torrentLimits)
+            try TestRunner.assertTrue(Preferences.torrentLimits().isEmpty)
+
+            // Round-trip: store, read back, remove with nil.
+            Preferences.setTorrentLimit(
+                Preferences.TorrentLimit(downloadKB: 512, uploadKB: 64),
+                keyedBy: "torrent-a"
+            )
+            let stored = Preferences.torrentLimits()
+            try TestRunner.assertEqual(stored["torrent-a"]?.downloadKB, 512)
+            try TestRunner.assertEqual(stored["torrent-a"]?.uploadKB, 64)
+
+            Preferences.setTorrentLimit(nil, keyedBy: "torrent-a")
+            try TestRunner.assertTrue(Preferences.torrentLimits().isEmpty)
+
+            // An "unlimited" limit is the same as no limit: it must not be stored.
+            Preferences.setTorrentLimit(
+                Preferences.TorrentLimit(downloadKB: 0, uploadKB: 0),
+                keyedBy: "torrent-b"
+            )
+            try TestRunner.assertTrue(Preferences.torrentLimits().isEmpty)
+
+            // Prune keeps only live ids.
+            Preferences.setTorrentLimit(Preferences.TorrentLimit(downloadKB: 10), keyedBy: "live")
+            Preferences.setTorrentLimit(Preferences.TorrentLimit(downloadKB: 20), keyedBy: "dead")
+            Preferences.pruneTorrentLimits(keeping: ["live"])
+            let pruned = Preferences.torrentLimits()
+            try TestRunner.assertEqual(pruned.count, 1)
+            try TestRunner.assertNotNil(pruned["live"])
+            try TestRunner.assertNil(pruned["dead"])
+
+            // Corrupted JSON must not crash: the dictionary simply reads as empty.
+            defaults.set(Data("not json at all".utf8), forKey: PrefKey.torrentLimits)
+            try TestRunner.assertTrue(Preferences.torrentLimits().isEmpty)
+
+            // Out-of-range values are clamped on construction.
+            let clamped = Preferences.TorrentLimit(downloadKB: -5, uploadKB: Int.max)
+            try TestRunner.assertEqual(clamped.downloadKB, 0)
+            try TestRunner.assertEqual(clamped.uploadKB, Preferences.maximumLimitKB)
+            try TestRunner.assertTrue(Preferences.TorrentLimit().isUnlimited)
+        }
     }
 }

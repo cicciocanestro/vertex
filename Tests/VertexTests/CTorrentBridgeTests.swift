@@ -650,6 +650,63 @@ enum CTorrentBridgeTests {
         TestRunner.run("Bridge: vt_session_create_configured_v2, vt_set_utp_enabled e rate_limit_ip_overhead") {
             try utpTransportConfiguration()
         }
+
+        TestRunner.run("Bridge: vt_set_torrent_limits e limiti per torrent nello snapshot") {
+            try torrentLimits()
+        }
+
+        TestRunner.run("Bridge: contatori di sessione nello snapshot") {
+            try sessionCountersShape()
+        }
+
+        TestRunner.run("Bridge: DHT announce e re-bootstrap rispettano lo stato del nodo") {
+            try dhtActions()
+        }
+    }
+
+    /// The DHT actions must never produce traffic when the node is off, and
+    /// must succeed while it runs. `withRawSession` creates the session with
+    /// DHT disabled, so both branches are reachable deterministically.
+    private static func dhtActions() throws {
+        try withRawSession(port: Int32(try TestsSupport.freeTCPPort())) { session, _, _, _ in
+            // DHT off: both calls report "nothing to do" (1) instead of failing.
+            try TestRunner.assertEqual(vt_dht_announce_active(session), 1)
+            try TestRunner.assertEqual(vt_dht_rebootstrap(session), 1)
+
+            // Turn the DHT on and drain the settings, then the actions are live.
+            try TestRunner.assertEqual(
+                vt_apply_settings_ex(
+                    session,
+                    Int32(try TestsSupport.freeTCPPort()),
+                    0,
+                    0,
+                    1,
+                    0,
+                    0,
+                    nil
+                ),
+                0
+            )
+            try TestRunner.assertTrue(
+                vt_dht_enabled(session) == 1,
+                "Il DHT deve risultare attivo dopo vt_apply_settings_ex"
+            )
+
+            let announced = vt_dht_announce_active(session)
+            try TestRunner.assertTrue(
+                announced == 0 || announced == 1,
+                "vt_dht_announce_active deve restituire 0 o 1, non un errore"
+            )
+            try TestRunner.assertEqual(vt_dht_rebootstrap(session), 0)
+
+            // The snapshot keeps exposing the DHT counters after the restart.
+            try TestsSupport.waitFor("campione DHT dopo il re-bootstrap") {
+                let snapshot = try? decodeSnapshot(session)
+                return snapshot?.counters.hasSample == true
+            }
+            let snapshot = try decodeSnapshot(session)
+            try TestRunner.assertTrue(snapshot.counters.hasSample)
+        }
     }
 
     /// Decodes the session snapshot through the same model the UI uses, so the
@@ -993,6 +1050,82 @@ enum CTorrentBridgeTests {
         return try JSONDecoder().decode(VertexSnapshot.self, from: Data(json.utf8))
     }
 
+    /// Per-torrent rate limits: the setter rejects unknown ids, normalizes
+    /// negatives and the snapshot reports what libtorrent accepted.
+    private static func torrentLimits() throws {
+        try withRawSession(port: Int32(try TestsSupport.freeTCPPort())) { session, workspace, download, _ in
+            let torrentPath = IntegrationFixture.v1.torrentURL.path
+            let added = torrentPath.withCString { pathPtr in
+                download.path.withCString { dlPtr in
+                    vt_add_torrent_file(session, pathPtr, dlPtr, 1, 0)
+                }
+            }
+            try TestRunner.assertEqual(added, 0)
+            let id = try TestRunner.assertNotNil(try decodeSnapshot(session).torrents.first?.id)
+
+            // Unknown torrent: -1 and a populated last_error, never a silent success.
+            try TestRunner.assertEqual(
+                "missing-torrent".withCString { vt_set_torrent_limits(session, $0, 1024, 1024) },
+                -1
+            )
+            if let error = vt_last_error(session) {
+                vt_free_string(error)
+            }
+            _ = workspace
+
+            let applied = id.withCString {
+                vt_set_torrent_limits(session, $0, 256 * 1024, 128 * 1024)
+            }
+            try TestRunner.assertEqual(applied, 0)
+
+            let limited = try TestRunner.assertNotNil(
+                try decodeSnapshot(session).torrents.first { $0.id == id }
+            )
+            try TestRunner.assertEqual(limited.downloadLimitBytes, 256 * 1024)
+            try TestRunner.assertEqual(limited.uploadLimitBytes, 128 * 1024)
+            try TestRunner.assertTrue(limited.hasTorrentLimit)
+
+            // Negative values mean "unlimited" on both axes: the status reports
+            // 0 (explicitly cleared), which must not read as a cap.
+            try TestRunner.assertEqual(
+                id.withCString { vt_set_torrent_limits(session, $0, -1, -5) },
+                0
+            )
+            let cleared = try TestRunner.assertNotNil(
+                try decodeSnapshot(session).torrents.first { $0.id == id }
+            )
+            try TestRunner.assertEqual(cleared.downloadLimitBytes, 0)
+            try TestRunner.assertEqual(cleared.uploadLimitBytes, 0)
+            try TestRunner.assertFalse(cleared.hasTorrentLimit)
+        }
+    }
+
+    /// The statistics object is either absent (no sample yet) or a well formed
+    /// dictionary of counters; a missing metric must decode as nil, not fail.
+    private static func sessionCountersShape() throws {
+        try withRawSession(port: Int32(try TestsSupport.freeTCPPort())) { session, _, _, _ in
+            // Give libtorrent time to emit at least one session_stats_alert.
+            try TestsSupport.waitFor("primo campione session_stats") {
+                let snapshot = try? decodeSnapshot(session)
+                return snapshot?.counters.hasSample == true
+            }
+            let snapshot = try decodeSnapshot(session)
+            try TestRunner.assertTrue(
+                snapshot.counters.hasSample,
+                "Lo snapshot deve esporre i contatori di sessione dopo il primo campione"
+            )
+            for value in [
+                snapshot.counters.peersConnected,
+                snapshot.counters.payloadDown,
+                snapshot.counters.diskQueue,
+            ] {
+                if let value {
+                    try TestRunner.assertTrue(value >= 0, "I contatori devono essere non negativi")
+                }
+            }
+        }
+    }
+
     /// Creates a raw C session in a temporary workspace and destroys it at the
     /// end, so each test only contains its own assertions.
     private static func withRawSession(
@@ -1134,7 +1267,7 @@ enum CTorrentBridgeTests {
                 "".withCString { emptyHost in
                     vt_session_create_configured_v3(
                         dlPath, resPath, port, 0, 0, 0, 0, 0, 0, 1, nil,
-                        1, emptyHost, 1080, nil, nil, 0, 1, "1.18.1", &emptyHostError
+                        1, emptyHost, 1080, nil, nil, 0, 1, "1.19.0", &emptyHostError
                     )
                 }
             }
@@ -1413,7 +1546,7 @@ enum CTorrentBridgeTests {
                 "127.0.0.1".withCString { proxyHost in
                     vt_session_create_configured_v3(
                         dlPath, resPath, dhtProxyPort, 0, 0, 1, 0, 0, 0, 1, nil,
-                        1, proxyHost, 9050, nil, nil, 0, 0, "1.18.1", &errPtr
+                        1, proxyHost, 9050, nil, nil, 0, 0, "1.19.0", &errPtr
                     )
                 }
             }
@@ -1464,7 +1597,7 @@ enum CTorrentBridgeTests {
                 "127.0.0.1".withCString { proxyHost in
                     vt_session_create_configured_v3(
                         dlPath, resPath, dhtStartPort, 0, 0, 1, 0, 0, 0, 1, nil,
-                        1, proxyHost, 9050, nil, nil, 1, 0, "1.18.1", &errPtr
+                        1, proxyHost, 9050, nil, nil, 1, 0, "1.19.0", &errPtr
                     )
                 }
             }

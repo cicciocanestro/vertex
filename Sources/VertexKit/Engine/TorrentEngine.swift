@@ -68,6 +68,10 @@ package final class TorrentEngine: ObservableObject {
     /// Bumped on every restart/shutdown: async results from the previous
     /// session must not be applied to the new one.
     var sessionGeneration = 0
+    /// Torrent ids whose persisted rate limit has already been pushed to the
+    /// current session. libtorrent does not keep per-torrent limits in the
+    /// resume data, so they must be reapplied after every (re)start.
+    var appliedTorrentLimitIDs: Set<String> = []
     var configurationOverride: SessionConfiguration?
     var lastAppliedConfiguration: SessionConfiguration?
     var lastAppliedProxyFailCloseReason: String?
@@ -177,6 +181,9 @@ package final class TorrentEngine: ObservableObject {
         startupError = nil
         lastAppliedConfiguration = outcome.configuration
         lastAppliedProxyFailCloseReason = nil
+        // A fresh session knows nothing about per-torrent limits (they are not
+        // in the resume data): let the next poll reapply the persisted ones.
+        appliedTorrentLimitIDs.removeAll()
         cachedRawDownloadPath = Preferences.userDefaults.string(forKey: PrefKey.downloadPath)
         cachedResolvedDownloadPath = outcome.configuration.downloadPath
         startPolling()
@@ -248,6 +255,7 @@ package final class TorrentEngine: ObservableObject {
         guard !isRestartingSession, !isShuttingDown else { return }
         isRestartingSession = true
         sessionGeneration += 1
+        appliedTorrentLimitIDs.removeAll()
         proxyProbeGeneration += 1
         isProxyProbeInFlight = false
         proxyHealthError = nil
@@ -405,6 +413,7 @@ package final class TorrentEngine: ObservableObject {
 
         isShuttingDown = true
         sessionGeneration += 1
+        appliedTorrentLimitIDs.removeAll()
         proxyProbeGeneration += 1
         isProxyProbeInFlight = false
         proxyHealthError = nil

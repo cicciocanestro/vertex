@@ -187,6 +187,18 @@ int vt_set_trackers(vt_session* session, const char* torrent_id, const char* url
 int vt_set_file_priority(vt_session* session, const char* torrent_id, int file_index, int priority);
 int vt_set_all_file_priorities(vt_session* session, const char* torrent_id, int priority);
 
+/* Caps download and upload bandwidth for a single torrent. Both values are
+   bytes per second; 0 (or a negative value) clears that limit, meaning
+   unlimited. A per-torrent limit can only lower the global limit, never raise
+   it. Returns 0 on success, -1 with `last_error` set otherwise.
+
+   libtorrent does not serialize these limits in the resume data, so the caller
+   owns their persistence and must reapply them after loading a session. */
+int vt_set_torrent_limits(vt_session* session,
+                          const char* torrent_id,
+                          int download_limit_bytes,
+                          int upload_limit_bytes);
+
 /* Moves the downloaded files of an already-added torrent to `save_path`.
    `save_path` is normalized with the session rules and must be a writable
    directory; otherwise returns -1 with `last_error` set. The actual move runs
@@ -230,6 +242,18 @@ int vt_apply_proxy_settings(vt_session* session,
    UPnP/NAT-PMP remain disabled, and fail-closed proxy states still force DHT off.
    Returns 0 on success. */
 int vt_set_proxy_allow_dht(vt_session* session, int allow_dht);
+
+/* Re-announces every active (unpaused) torrent to the DHT. It is the "bootstrap
+   now" action: it does nothing when the DHT is disabled or blocked by a
+   fail-closed proxy/bind state. Returns 0 on success, 1 when there was nothing
+   to do (DHT off or no active torrent), -1 otherwise. */
+int vt_dht_announce_active(vt_session* session);
+
+/* Restarts the DHT node with the default bootstrap nodes, so a node that lost
+   all of its routing table peers reconnects without a full session restart. It
+   is a no-op (returns 1) when the DHT is intentionally disabled. Returns 0 on
+   success, -1 on failure. */
+int vt_dht_rebootstrap(vt_session* session);
 
 /* Returns 1 when libtorrent's enable_dht is currently active in the session
    settings, 0 when disabled, or -1 if session is NULL or invalid. */

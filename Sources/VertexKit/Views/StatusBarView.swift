@@ -13,6 +13,7 @@ struct StatusBarView: View {
     @AppStorage(PrefKey.altUploadLimitKB) private var altUploadLimitKB = PrefDefault.altUploadLimitKB
 
     @Environment(\.colorScheme) private var scheme
+    @StateObject private var showDHTPopover = UIState(false)
 
     /// Below this width the status bar drops the least essential groups
     /// (limits and torrent counters) instead of compressing the speed labels
@@ -32,13 +33,28 @@ struct StatusBarView: View {
                     .lineLimit(1)
             }
             .fixedSize(horizontal: true, vertical: false)
+            // The label already carried a tooltip only: making it a button turns
+            // the same information into the place where the DHT is managed.
+            .contentShape(Rectangle())
+            .onTapGesture { showDHTPopover.value.toggle() }
+            .popover(isPresented: $showDHTPopover.value, arrowEdge: .bottom) {
+                DHTPopover(
+                    engine: engine,
+                    palette: palette,
+                    onOpenDiagnostics: {
+                        showDHTPopover.value = false
+                        onOpenDiagnostics()
+                    }
+                )
+            }
             .help(
                 engine.stats.isProxyActive && dhtEnabled
                     ? (proxyAllowDHT && !engine.stats.proxy.isFailClosed
                         ? L("DHT consentito su proxy SOCKS5 (possibile leak DNS di bootstrap).")
                         : L("Disattivato dal proxy SOCKS5 per prevenire leak."))
-                    : ""
+                    : L("Gestisci DHT")
             )
+            .accessibilityAddTraits(.isButton)
 
             Hairline(palette: palette, axis: .vertical).frame(height: 14)
 
@@ -112,19 +128,29 @@ struct StatusBarView: View {
                     .font(Typography.smallMediumText)
                     .foregroundStyle(palette.secondary)
                     .lineLimit(1)
-            } else if altSpeedEnabled {
+            } else {
+                // Compact layout: the limits group is hidden to keep the speeds
+                // readable, but the toggle must stay reachable. Showing it only
+                // while the mode was already on made it impossible to turn on.
                 Button {
-                    engine.setAltSpeedEnabled(false)
+                    engine.setAltSpeedEnabled(!altSpeedEnabled)
                 } label: {
-                    Image(systemName: "tortoise.fill")
+                    Image(systemName: altSpeedEnabled ? "tortoise.fill" : "tortoise")
                         .font(Typography.microMediumText)
-                        .foregroundStyle(palette.amberText)
+                        .foregroundStyle(altSpeedEnabled ? palette.amberText : palette.tertiary)
                         .padding(.horizontal, 4)
                         .padding(.vertical, 2)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help(L("Disattiva modalità velocità ridotta"))
+                .fixedSize(horizontal: true, vertical: false)
+                .help(
+                    altSpeedEnabled
+                        ? L("Disattiva modalità velocità ridotta")
+                        : L("Attiva modalità velocità ridotta")
+                )
+                .accessibilityLabel(Text(L("Modalità velocità ridotta")))
+                .accessibilityAddTraits(altSpeedEnabled ? .isSelected : [])
             }
 
             Hairline(palette: palette, axis: .vertical).frame(height: 14)

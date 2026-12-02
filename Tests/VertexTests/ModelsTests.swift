@@ -562,6 +562,45 @@ enum ModelsTests {
             try TestRunner.assertEqual(legacy.phase, .paused)
         }
 
+        TestRunner.run("Modelli: limiti per torrent e contatori di sessione tollerano campi assenti") {
+            // A snapshot produced before this feature has neither field: it must
+            // decode to the "unlimited" sentinel instead of failing the poll.
+            let legacyJSON = """
+                {"id":"a","name":"A","state_code":3,"progress":1.0,"size":10,"downloaded":10,
+                 "uploaded":2,"download_rate":0,"upload_rate":0,"peers":1,"seeds":2,"eta":0,
+                 "finished":true,"seeding":false,"paused":false,
+                 "sequential":false,"has_metadata":true,"save_path":"/tmp","ratio":0.2,"added":0,
+                 "error":""}
+                """
+            let legacy = try JSONDecoder().decode(Torrent.self, from: Data(legacyJSON.utf8))
+            try TestRunner.assertEqual(legacy.downloadLimitBytes, -1)
+            try TestRunner.assertEqual(legacy.uploadLimitBytes, -1)
+            try TestRunner.assertFalse(legacy.hasTorrentLimit)
+
+            let limitedJSON = legacyJSON.replacingOccurrences(
+                of: "\"error\":\"\"",
+                with: "\"error\":\"\",\"download_limit\":262144,\"upload_limit\":0"
+            )
+            let limited = try JSONDecoder().decode(Torrent.self, from: Data(limitedJSON.utf8))
+            try TestRunner.assertEqual(limited.downloadLimitBytes, 262_144)
+            // 0 is the "explicitly cleared" value from libtorrent: it is not a cap.
+            try TestRunner.assertEqual(limited.uploadLimitBytes, 0)
+            try TestRunner.assertTrue(limited.hasTorrentLimit)
+
+            // Session counters: absent keys decode as nil, not as zero.
+            let counters = try JSONDecoder().decode(
+                SessionCounters.self,
+                from: Data(#"{"peers_connected":3,"payload_down":null}"#.utf8)
+            )
+            try TestRunner.assertEqual(counters.peersConnected, 3)
+            try TestRunner.assertNil(counters.payloadDown)
+            try TestRunner.assertNil(counters.diskQueue)
+            try TestRunner.assertTrue(counters.hasSample)
+
+            let emptyCounters = try JSONDecoder().decode(SessionCounters.self, from: Data("{}".utf8))
+            try TestRunner.assertFalse(emptyCounters.hasSample)
+        }
+
         TestRunner.run("Navigazione da tastiera: limiti della lista") {
             try TestRunner.assertNil(TorrentListNavigation.nextIndex(current: nil, count: 0, delta: 1))
             try TestRunner.assertEqual(TorrentListNavigation.nextIndex(current: nil, count: 3, delta: 1), 0)

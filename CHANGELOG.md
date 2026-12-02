@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.19.0] — 2026-12-02
+
+### English
+- **Per-torrent speed limits**: `vt_set_torrent_limits` caps download and upload for one torrent or a whole selection, reachable from the row context menu and the inspector. The app persists the limits (libtorrent does not serialize them in the resume data), reapplies them after every session start, and drops them when a torrent is removed; a speedometer badge marks capped rows.
+- **Statistics tab**: a fourth inspector tab shows per-torrent transfer figures plus session counters sampled from `session_stats_alert` (connected/TCP/uTP peers, payload, IP overhead, DHT nodes, disk queue and cache, uTP losses and timeouts, queued tracker announces), exposed through a new `stats` object in the snapshot.
+- **DHT panel in the status bar**: clicking the DHT label opens a popover with live DHT counters (nodes, node cache, torrents, announced peers, messages and bytes in/out, invalid announces), a DHT on/off toggle, "announce now" and a re-bootstrap that restarts the node against the default bootstrap nodes (implemented by toggling `enable_dht`, since libtorrent 2.x has no `start_dht`).
+- 141 tests (was 136) and 438 localized keys.
+
+### Italiano
+- **Limiti di velocità per torrent**: `vt_set_torrent_limits` limita download e upload di un singolo torrent o dell'intera selezione, raggiungibile dal menu contestuale della riga e dall'inspector. L'app persiste i limiti (libtorrent non li serializza nel resume data), li riapplica a ogni avvio della sessione e li elimina alla rimozione del torrent; un badge tachimetro segnala le righe limitate.
+- **Scheda Statistiche**: una quarta scheda dell'inspector mostra i dati di trasferimento del torrent e i contatori di sessione campionati da `session_stats_alert` (peer connessi/TCP/uTP, payload, overhead IP, nodi DHT, coda e cache disco, perdite e timeout uTP, annunci ai tracker in coda), esposti tramite un nuovo oggetto `stats` nello snapshot.
+- **Pannello DHT nella barra di stato**: il clic sull'etichetta DHT apre un popover con i contatori DHT live (nodi, cache nodi, torrent, peer annunciati, messaggi e byte in/out, annunci non validi), un interruttore DHT, "annuncia ora" e un re-bootstrap che riavvia il nodo sui nodi di bootstrap predefiniti (implementato commutando `enable_dht`, perché libtorrent 2.x non ha `start_dht`).
+- 141 test (erano 136) e 438 chiavi localizzate.
+
 ## [1.18.1] — 2026-12-01
 
 ### English

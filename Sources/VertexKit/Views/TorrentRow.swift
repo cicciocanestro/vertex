@@ -87,6 +87,7 @@ struct TorrentListView: View {
     let onSelectClick: (Torrent, Bool, Bool) -> Void
     let onSelectAll: () -> Void
     let onDeleteSelection: ([Torrent]) -> Void
+    let onEditLimits: ([Torrent]) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(PrefKey.uiDensity) private var densityRaw = PrefDefault.uiDensity
@@ -120,6 +121,9 @@ struct TorrentListView: View {
                                 } else {
                                     onDeleteSelection([torrent])
                                 }
+                            },
+                            onEditLimits: {
+                                onEditLimits(isSelected && selectedIDs.count > 1 ? engine.selectedTorrents : [torrent])
                             }
                         )
                         .id(torrent.id)
@@ -188,6 +192,9 @@ struct TorrentRow: View {
     var density: ListDensity = .comfortable
     let onSelect: (_ command: Bool, _ shift: Bool) -> Void
     let onDeleteWithFiles: () -> Void
+    /// Opens the per-torrent speed limit sheet for the clicked row, or for the
+    /// whole multi-selection when the row belongs to it.
+    var onEditLimits: () -> Void = {}
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -320,6 +327,15 @@ struct TorrentRow: View {
                         .accessibilityLabel(
                             Text(LF("rapporto %@", Fmt.ratio(torrent.ratio)))
                         )
+                }
+                // A capped torrent is limited by the user, not by the swarm:
+                // without this marker a slow row looks like a network problem.
+                if torrent.hasTorrentLimit {
+                    Image(systemName: "speedometer")
+                        .font(Typography.iconInline)
+                        .foregroundStyle(palette.tertiary)
+                        .help(L("Limite di velocità per questo torrent"))
+                        .accessibilityLabel(Text(L("Limite di velocità per questo torrent")))
                 }
             }
             .frame(minWidth: 88, alignment: .trailing)
@@ -472,6 +488,10 @@ struct TorrentRow: View {
 
                 Button(L("Sposta file…")) {
                     engine.chooseAndMoveStorage(for: torrent)
+                }
+
+                Button(L(torrent.hasTorrentLimit ? "Modifica limiti di velocità…" : "Imposta limiti di velocità…")) {
+                    onEditLimits()
                 }
 
                 Button(L(torrent.sequential ? "Disattiva download sequenziale" : "Download sequenziale")) {

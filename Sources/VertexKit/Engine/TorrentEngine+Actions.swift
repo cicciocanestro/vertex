@@ -313,6 +313,10 @@ extension TorrentEngine {
             let torrentName = single.name
             control(deleteFiles ? "remove_files" : "remove", id: torrentID) { [weak self] in
                 guard let self else { return }
+                // Drop the persisted cap with the torrent: the id will be reused
+                // by nothing, but a stale entry would leak into the next import.
+                Preferences.setTorrentLimit(nil, keyedBy: torrentID)
+                self.appliedTorrentLimitIDs.remove(torrentID)
                 if self.selectedIDs.contains(torrentID) {
                     var remaining = self.selectedIDs
                     remaining.remove(torrentID)
@@ -344,6 +348,10 @@ extension TorrentEngine {
             return failures == 0 ? 0 : -1
         } onSuccess: { [weak self] in
             guard let self else { return }
+            for id in ids {
+                Preferences.setTorrentLimit(nil, keyedBy: id)
+                self.appliedTorrentLimitIDs.remove(id)
+            }
             let remaining = self.selectedIDs.subtracting(ids)
             self.setSelection(TorrentListSelection.State(selectedIDs: remaining, anchorID: remaining.first))
             self.showToast(
@@ -502,6 +510,54 @@ extension TorrentEngine {
         return torrents.filter { selectedIDs.contains($0.id) }
     }
 
+    /// Re-announces the active torrents to the DHT from the status-bar popover.
+    /// A `1` result means there was nothing to do (DHT off or no active
+    /// torrent): the popover explains why instead of showing a success toast.
+    package func dhtAnnounceNow() {
+        let queued = enqueueSessionOperation(
+            errorTitle: L("Annuncio DHT non inviato")
+        ) { session in
+            // Bridge contract: 0 done, 1 nothing to do. Both are a success for
+            // the queued operation; only -1 is a real failure.
+            vt_dht_announce_active(session) < 0 ? -1 : 0
+        } onSuccess: { [weak self] in
+            self?.showToast(L("Annuncio DHT inviato"), kind: .info)
+            self?.poll()
+        }
+        if !queued {
+            showToast(L("Motore non disponibile."), kind: .error)
+        }
+    }
+
+    /// Restarts the DHT node with the default bootstrap nodes.
+    package func dhtRebootstrap() {
+        let queued = enqueueSessionOperation(
+            errorTitle: L("Ricollegamento DHT non riuscito")
+        ) { session in
+            vt_dht_rebootstrap(session) == 0 ? 0 : 1
+        } onSuccess: { [weak self] in
+            self?.showToast(
+                L("DHT riavviato: riconnessione ai nodi di bootstrap"),
+                kind: .info
+            )
+            self?.poll()
+        }
+        if !queued {
+            showToast(L("Motore non disponibile."), kind: .error)
+        }
+    }
+
+    /// Toggles DHT from the popover, writing the same preference the settings
+    /// sheet uses so the two stay in sync.
+    package func setDHTEnabled(_ enabled: Bool) {
+        Preferences.userDefaults.set(enabled, forKey: PrefKey.dhtEnabled)
+        applySettingsNow()
+        showToast(
+            L(enabled ? "DHT attivato" : "DHT disattivato"),
+            kind: .info
+        )
+    }
+
     func select(_ id: String?) {
         if let id {
             setSelection(TorrentListSelection.State(selectedIDs: [id], anchorID: id))
@@ -582,6 +638,81 @@ extension TorrentEngine {
         } onSuccess: { [weak self] in
             self?.forceDetailRefresh = true
             self?.poll()
+        }
+    }
+
+    /// Applies or clears the per-torrent speed cap and persists it. The app owns
+    /// persistence because libtorrent does not serialize per-torrent limits in
+    /// the resume data; `reapplyPersistedTorrentLimits` restores them on start.
+    /// A failed application rolls the preference back, so the UI never claims a
+    /// limit the engine refused.
+    func setTorrentLimits(_ limit: Preferences.TorrentLimit?, torrentID: String) {
+        let previous = Preferences.torrentLimits()[torrentID]
+        let normalized = limit.flatMap { $0.isUnlimited ? nil : $0 }
+        let downloadBytes = Preferences.limitBytes(fromKB: normalized?.downloadKB ?? 0)
+        let uploadBytes = Preferences.limitBytes(fromKB: normalized?.uploadKB ?? 0)
+        Preferences.setTorrentLimit(normalized, keyedBy: torrentID)
+
+        let queued = enqueueSessionOperation(
+            errorTitle: L("Impossibile applicare i limiti di velocità")
+        ) { session in
+            torrentID.withCString { idPointer in
+                vt_set_torrent_limits(session, idPointer, downloadBytes, uploadBytes)
+            }
+        } onSuccess: { [weak self] in
+            guard let self else { return }
+            if normalized == nil {
+                self.appliedTorrentLimitIDs.remove(torrentID)
+            } else {
+                self.appliedTorrentLimitIDs.insert(torrentID)
+            }
+            self.forceDetailRefresh = true
+            self.poll()
+        } onFailure: { [weak self] message in
+            Preferences.setTorrentLimit(previous, keyedBy: torrentID)
+            self?.showToast(
+                L("Impossibile applicare i limiti di velocità"),
+                kind: .error,
+                detail: message
+            )
+        }
+        if !queued {
+            Preferences.setTorrentLimit(previous, keyedBy: torrentID)
+            showToast(L("Motore non disponibile."), kind: .error)
+        }
+    }
+
+    /// Re-sends the persisted per-torrent limits that the current session has not
+    /// seen yet. Idempotent: an id is attempted once per session, so a failed
+    /// application cannot turn into a retry on every poll.
+    func reapplyPersistedTorrentLimits(availableIDs: Set<String>) {
+        guard !isShuttingDown, hasSession else { return }
+        let limits = Preferences.torrentLimits()
+        let pending = limits.keys.filter {
+            availableIDs.contains($0) && !appliedTorrentLimitIDs.contains($0)
+        }
+        guard !pending.isEmpty else { return }
+        for id in pending {
+            appliedTorrentLimitIDs.insert(id)
+        }
+        let batch = pending.compactMap { id in limits[id].map { (id: id, limit: $0) } }
+        let queued = enqueueSessionOperation { session in
+            for entry in batch {
+                let downloadBytes = Preferences.limitBytes(fromKB: entry.limit.downloadKB)
+                let uploadBytes = Preferences.limitBytes(fromKB: entry.limit.uploadKB)
+                entry.id.withCString { idPointer in
+                    vt_set_torrent_limits(session, idPointer, downloadBytes, uploadBytes)
+                }
+            }
+            return 0
+        } onSuccess: { [weak self] in
+            self?.poll()
+        }
+        if !queued {
+            // Nothing was applied: drop the marks so the next poll retries.
+            for id in pending {
+                appliedTorrentLimitIDs.remove(id)
+            }
         }
     }
 

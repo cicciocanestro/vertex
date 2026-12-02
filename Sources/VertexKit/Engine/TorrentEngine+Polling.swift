@@ -469,6 +469,12 @@ extension TorrentEngine {
         // back to zero after a transfer finishes instead of freezing on its
         // last wave.
         let stateChanged = next != pollState
+        if stateChanged {
+            // New torrents (startup, import, PEX restart) may have a persisted
+            // per-torrent cap that the session does not know yet: libtorrent
+            // does not keep it in the resume data.
+            reapplyPersistedTorrentLimits(availableIDs: Set(next.torrentsByID.keys))
+        }
         let historyActive =
             snapshot.downloadRate > 0
             || snapshot.uploadRate > 0

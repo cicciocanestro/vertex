@@ -441,3 +441,59 @@
 "Limite upload ridotto" = "Reduced upload limit";
 "Mostra nella barra dei menu" = "Show in menu bar";
 "Controlla velocità, pausa e modalità ridotta dalla barra dei menu" = "Monitor speed, pause torrents, and toggle reduced speed from the menu bar";
+
+/* Per-torrent limits */
+"Limiti di velocità" = "Speed limits";
+"Limiti di velocità…" = "Speed limits…";
+"Imposta limiti di velocità…" = "Set speed limits…";
+"Modifica limiti di velocità…" = "Edit speed limits…";
+"Limite di velocità per questo torrent" = "Speed limit for this torrent";
+"Rimuovi limiti" = "Remove limits";
+"Applica" = "Apply";
+"Illimitato" = "Unlimited";
+"Impossibile applicare i limiti di velocità" = "Unable to apply the speed limits";
+"%ld torrent selezionati" = "%ld torrents selected";
+"Inserisci un valore tra 0 e %ld." = "Enter a value between 0 and %ld.";
+
+/* Statistics tab */
+"Statistiche" = "Statistics";
+"Sessione" = "Session";
+"Peer connessi" = "Connected peers";
+"Peer TCP" = "TCP peers";
+"Peer uTP" = "uTP peers";
+"Payload ricevuto" = "Payload received";
+"Payload inviato" = "Payload sent";
+"Overhead IP ↓" = "IP overhead ↓";
+"Overhead IP ↑" = "IP overhead ↑";
+"Coda disco" = "Disk queue";
+"Blocchi in cache" = "Cached blocks";
+"Perdite uTP" = "uTP losses";
+"Timeout uTP" = "uTP timeouts";
+"Annunci in coda" = "Queued announces";
+"In attesa del primo campione delle statistiche di sessione…" = "Waiting for the first session statistics sample…";
+
+/* DHT popover */
+"Gestisci DHT" = "Manage DHT";
+"Nodi" = "Nodes";
+"Cache nodi" = "Node cache";
+"Peer annunciati" = "Announced peers";
+"Messaggi ↓" = "Messages ↓";
+"Messaggi ↑" = "Messages ↑";
+"Byte ↓" = "Bytes ↓";
+"Byte ↑" = "Bytes ↑";
+"Annunci non validi" = "Invalid announces";
+"Connessione ai nodi…" = "Connecting to nodes…";
+"%ld nodo connesso" = "%ld node connected";
+"%ld nodi connessi" = "%ld nodes connected";
+"Bloccato dal proxy SOCKS5" = "Blocked by the SOCKS5 proxy";
+"Annuncia al DHT ora" = "Announce to DHT now";
+"Re-annuncia i torrent attivi ai nodi DHT" = "Re-announce active torrents to the DHT nodes";
+"Ricollega ai nodi di bootstrap" = "Reconnect to bootstrap nodes";
+"Riavvia il nodo DHT con i nodi di bootstrap predefiniti" = "Restart the DHT node with the default bootstrap nodes";
+"Annuncio DHT inviato" = "DHT announce sent";
+"Annuncio DHT non inviato" = "DHT announce not sent";
+"Ricollegamento DHT non riuscito" = "DHT reconnect failed";
+"DHT riavviato: riconnessione ai nodi di bootstrap" = "DHT restarted: reconnecting to the bootstrap nodes";
+"DHT attivato" = "DHT enabled";
+"Il proxy SOCKS5 blocca il DHT per evitare leak DNS." = "The SOCKS5 proxy blocks DHT to prevent DNS leaks.";
+"Attiva «Consenti DHT con proxy SOCKS5» se il proxy supporta UDP ASSOCIATE." = "Enable «Allow DHT with SOCKS5 proxy» if the proxy supports UDP ASSOCIATE.";

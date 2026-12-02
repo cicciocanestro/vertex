@@ -537,7 +537,8 @@
                 let extended = onMain {
                     ViewRenderingSupport.renderExtendedViews(engine: engine, torrents: engine.torrents)
                 }
-                try TestRunner.assertEqual(extended.count, 32)
+                // One variant per inspector tab (File, Peer, Tracker, Statistiche).
+                try TestRunner.assertEqual(extended.count, 33)
                 for (name, area) in extended {
                     try TestRunner.assertTrue(
                         area > 0,

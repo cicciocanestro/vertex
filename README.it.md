@@ -101,6 +101,8 @@ shasum -a 256 -c Vertex-*.dmg.sha256
   nessuna richiesta di lookup e nessun indirizzo dei peer lascia la macchina.
 - Selezione multipla (`⌘`-clic, `⇧`-clic, `⌘A`) con pausa/ripresa e rimozione in blocco, più notifiche native macOS opzionali a download completato (su bundle firmato con Developer ID).
 - Pausa/ripresa, download sequenziale, resume data ed errori visibili.
+- **Limiti di velocità per torrent**: limita download e upload di un singolo torrent (o dell'intera selezione) dal menu della riga o dall'inspector; il valore viene salvato e riapplicato dopo un riavvio, e un badge tachimetro segnala le righe limitate.
+- **Scheda Statistiche**: dati di trasferimento del torrent più i contatori di sessione campionati da libtorrent (peer connessi/TCP/uTP, payload, overhead IP, nodi DHT, coda e cache disco, perdite e timeout uTP, annunci ai tracker in coda).
 - **Cartella monitorata (Watch Folder)**: osserva una cartella per nuovi file `.torrent`, li avvia automaticamente e sposta nel Cestino i sorgenti elaborati.
 - **Menu bar e Modalità velocità ridotta**: icona nativa AppKit nella barra dei menu con velocità live, Pausa/Riprendi tutti, limiti temporanei con un clic (modalità *Tartaruga*, attivabile anche dalla barra inferiore) e riapertura della finestra anche dopo averla chiusa.
 - Limiti globali di velocità, coda dei torrent attivi, porta, DHT, PEX, LSD, UPnP/NAT-PMP e interruttore a caldo uTP.
@@ -119,6 +121,7 @@ shasum -a 256 -c Vertex-*.dmg.sha256
   associata cadono, chiude le connessioni già aperte e ri-annuncia subito i torrent attivi
   sui cambi validi di rete o proxy.
 - **Diagnostica rete**: una checklist di stato più porta effettiva, IP locale, stato proxy, stato dei mapping e raggiungibilità TCP.
+- **Pannello DHT nella barra di stato**: clic sull'etichetta DHT per contatori live (nodi, cache, torrent, peer, messaggi, byte), interruttore DHT, "annuncia ora" e un re-bootstrap che riavvia il nodo sui nodi di bootstrap predefiniti.
 - **Onboarding al primo avvio**: la libreria vuota mostra tre passi (aggiungi, cartella, proxy) e una scorciatoia alle impostazioni.
 - Interfaccia in italiano o inglese in base alla lingua di sistema.
 - **Nessuna telemetria**. Le uniche connessioni sono quelle BitTorrent e, solo quando avvii
@@ -365,7 +368,7 @@ solo arm64; una release universale richiede dipendenze per entrambe le architett
 - `Scripts/` — build dipendenze fissate, verifica bundle, DMG, controllo localizzazioni,
   controllo toolchain, generazione della tabella GeoIP e test runner.
 - `Resources/` — `Info.plist`, localizzazioni, licenze di terze parti e tabelle GeoIP incluse.
-- `docs/` — decision record architetturali, modello di minaccia, [design della coda](docs/queue-and-limits.md) e audit storico del repository (`2026-11-21`).
+- `docs/` — decision record architetturali, modello di minaccia e [design della coda](docs/queue-and-limits.md).
 - `.github/workflows/ci.yml` — build/test su push e PR; release sui tag.
 
 ### Sviluppo e test
@@ -388,7 +391,7 @@ solo arm64; una release universale richiede dipendenze per entrambe le architett
 LCOV). La CI carica entrambi, tratta ogni warning del compilatore come errore, impone una
 soglia di copertura, esegue la suite sotto ThreadSanitizer e AddressSanitizer e fa fuzzing
 di escaping JSON e validazione UTF-8 dello snapshot su ogni build non di release. La suite
-(136 test) copre formattatori, decodifica snapshot JSON, modelli, preferenze, isolamento nel Cestino della Watch Folder, controller menu bar, limiti di velocità ridotta,
+(141 test) copre formattatori, decodifica snapshot JSON, modelli, preferenze, isolamento nel Cestino della Watch Folder, controller menu bar, limiti di velocità ridotta, limiti di velocità per torrent e contatori di sessione,
 tabelle GeoIP offline (IPv4 e IPv6), ciclo vitale del bridge C++, magnet malformati,
 engine (aggiunta, dettaglio, priorità, pausa/ripresa, riavvio PEX, shutdown), navigazione da
 tastiera, drag&drop, politica di polling adattivo, raggiungibilità rete con loader HTTP finto

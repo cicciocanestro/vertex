@@ -100,6 +100,8 @@ shasum -a 256 -c Vertex-*.dmg.sha256
   is no lookup request and no peer address ever leaves the machine.
 - Multi-selection (`⌘`-click, `⇧`-click, `⌘A`) with batch pause/resume and removal, plus optional macOS completion notifications (when signed with a Developer ID).
 - Pause/resume, sequential download, resume data and visible error details.
+- **Per-torrent speed limits**: cap download and upload for a single torrent (or a whole selection) from the row menu or the inspector; the value is persisted and reapplied after a restart, and a speedometer badge marks capped rows.
+- **Statistics tab**: per-torrent transfer figures plus session counters sampled from libtorrent (connected/TCP/uTP peers, payload, IP overhead, DHT nodes, disk queue and cache, uTP losses and timeouts, queued tracker announces).
 - **Watch folder**: monitor a folder for incoming `.torrent` files, start them automatically and move imported files safely to the macOS Trash.
 - **Menu bar item & Reduced speed mode**: native AppKit status-bar indicator with live speeds, pause/resume all, one-click temporary speed limits (*Turtle* mode, also in the bottom status bar) and window reopen after closing.
 - Global speed limits, active torrent queue, listening port, DHT, PEX, LSD, UPnP/NAT-PMP and hot-swappable uTP controls.
@@ -117,6 +119,7 @@ shasum -a 256 -c Vertex-*.dmg.sha256
   and drops stale connections then immediately reannounces active torrents on valid network
   or proxy switches.
 - **Network diagnostics**: a status checklist plus effective port, local IP, proxy status, mapping state and TCP reachability.
+- **DHT panel in the status bar**: click the DHT label for live node/cache/torrent/peer/message/byte counters, a DHT on/off toggle, "announce now" and a re-bootstrap that restarts the node against the default bootstrap nodes.
 - **First-run onboarding**: the empty library shows three steps (add, folder, proxy) and a settings shortcut.
 - Italian or English interface based on the system language.
 - **No telemetry**. The only network traffic is BitTorrent and, when you start the port
@@ -361,7 +364,7 @@ release requires dependencies for both architectures.
 - `Scripts/` — pinned dependency build, bundle verification, DMG, localization check,
   toolchain check, GeoIP table generation and test runner.
 - `Resources/` — `Info.plist`, localizations, third-party licenses and the bundled GeoIP tables.
-- `docs/` — architecture decision records, the threat model, the [queue design](docs/queue-and-limits.md) and the historical repository audit (`2026-11-21`).
+- `docs/` — architecture decision records, the threat model and the [queue design](docs/queue-and-limits.md).
 - `.github/workflows/ci.yml` — build/test on push and PR; release on tags.
 
 ### Development and tests
@@ -384,7 +387,7 @@ release requires dependencies for both architectures.
 LCOV). CI uploads both, treats every compiler warning as an error, enforces a coverage
 floor, runs the suite under ThreadSanitizer and AddressSanitizer, and fuzzes the JSON
 escaping and UTF-8 validation used by the snapshot on every non-tag build. The suite
-(136 tests) covers formatters, snapshot JSON decoding, models, preferences, watch-folder Trash isolation, menu-bar controller state, reduced-speed limits,
+(141 tests) covers formatters, snapshot JSON decoding, models, preferences, watch-folder Trash isolation, menu-bar controller state, reduced-speed limits, per-torrent speed limits and session statistics counters,
 the offline GeoIP tables (IPv4 and IPv6), the C++ bridge lifecycle, malformed magnet input, the engine (add,
 detail, priorities, pause/resume, PEX restart, shutdown), keyboard navigation, drag-and-drop,
 the adaptive polling policy, network reachability with a fake HTTP loader and command

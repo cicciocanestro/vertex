@@ -78,6 +78,11 @@ package struct Torrent: Decodable, Identifiable, Equatable {
     package let ratio: Double
     package let added: Int64
     package let error: String
+    /// Per-torrent rate limits in bytes per second. `-1` means "never set" and
+    /// `0` means "explicitly cleared": libtorrent treats both as unlimited.
+    /// The bridge does not persist them in the resume data, so the app owns them.
+    package let downloadLimitBytes: Int
+    package let uploadLimitBytes: Int
 
     package init(
         id: String,
@@ -101,7 +106,9 @@ package struct Torrent: Decodable, Identifiable, Equatable {
         savePath: String,
         ratio: Double,
         added: Int64,
-        error: String
+        error: String,
+        downloadLimitBytes: Int = -1,
+        uploadLimitBytes: Int = -1
     ) {
         self.id = id
         self.name = name
@@ -125,6 +132,8 @@ package struct Torrent: Decodable, Identifiable, Equatable {
         self.ratio = clampedNonNegative(ratio)
         self.added = added
         self.error = error
+        self.downloadLimitBytes = max(downloadLimitBytes, -1)
+        self.uploadLimitBytes = max(uploadLimitBytes, -1)
     }
 
     /// MEDIUM #4: decode with bounds instead of trusting the JSON. A negative
@@ -158,6 +167,10 @@ package struct Torrent: Decodable, Identifiable, Equatable {
         ratio = clampedNonNegative(try c.decode(Double.self, forKey: .ratio))
         added = max(try c.decode(Int64.self, forKey: .added), 0)
         error = try c.decodeIfPresent(String.self, forKey: .error) ?? ""
+        // Optional: a snapshot from a bridge without per-torrent limits decodes
+        // to the "unlimited" sentinel instead of failing the whole poll.
+        downloadLimitBytes = max(try c.decodeIfPresent(Int.self, forKey: .downloadLimit) ?? -1, -1)
+        uploadLimitBytes = max(try c.decodeIfPresent(Int.self, forKey: .uploadLimit) ?? -1, -1)
     }
 
     enum CodingKeys: String, CodingKey {
@@ -170,7 +183,13 @@ package struct Torrent: Decodable, Identifiable, Equatable {
         case hasMetadata = "has_metadata"
         case savePath = "save_path"
         case ratio, added, error
+        case downloadLimit = "download_limit"
+        case uploadLimit = "upload_limit"
     }
+
+    /// True when the user capped this torrent below the global limits. Zero and
+    /// -1 both mean unlimited in libtorrent, so only positive values count.
+    package var hasTorrentLimit: Bool { downloadLimitBytes > 0 || uploadLimitBytes > 0 }
 
     package var displayProgress: Double {
         clampedUnit(finished ? 1 : progress)

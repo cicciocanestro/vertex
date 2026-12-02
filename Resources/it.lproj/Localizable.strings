@@ -410,3 +410,59 @@
 "Limite upload ridotto" = "Limite upload ridotto";
 "Mostra nella barra dei menu" = "Mostra nella barra dei menu";
 "Controlla velocità, pausa e modalità ridotta dalla barra dei menu" = "Controlla velocità, pausa e modalità ridotta dalla barra dei menu";
+
+/* Limiti per torrent */
+"Limiti di velocità" = "Limiti di velocità";
+"Limiti di velocità…" = "Limiti di velocità…";
+"Imposta limiti di velocità…" = "Imposta limiti di velocità…";
+"Modifica limiti di velocità…" = "Modifica limiti di velocità…";
+"Limite di velocità per questo torrent" = "Limite di velocità per questo torrent";
+"Rimuovi limiti" = "Rimuovi limiti";
+"Applica" = "Applica";
+"Illimitato" = "Illimitato";
+"Impossibile applicare i limiti di velocità" = "Impossibile applicare i limiti di velocità";
+"%ld torrent selezionati" = "%ld torrent selezionati";
+"Inserisci un valore tra 0 e %ld." = "Inserisci un valore tra 0 e %ld.";
+
+/* Scheda Statistiche */
+"Statistiche" = "Statistiche";
+"Sessione" = "Sessione";
+"Peer connessi" = "Peer connessi";
+"Peer TCP" = "Peer TCP";
+"Peer uTP" = "Peer uTP";
+"Payload ricevuto" = "Payload ricevuto";
+"Payload inviato" = "Payload inviato";
+"Overhead IP ↓" = "Overhead IP ↓";
+"Overhead IP ↑" = "Overhead IP ↑";
+"Coda disco" = "Coda disco";
+"Blocchi in cache" = "Blocchi in cache";
+"Perdite uTP" = "Perdite uTP";
+"Timeout uTP" = "Timeout uTP";
+"Annunci in coda" = "Annunci in coda";
+"In attesa del primo campione delle statistiche di sessione…" = "In attesa del primo campione delle statistiche di sessione…";
+
+/* Popover DHT */
+"Gestisci DHT" = "Gestisci DHT";
+"Nodi" = "Nodi";
+"Cache nodi" = "Cache nodi";
+"Peer annunciati" = "Peer annunciati";
+"Messaggi ↓" = "Messaggi ↓";
+"Messaggi ↑" = "Messaggi ↑";
+"Byte ↓" = "Byte ↓";
+"Byte ↑" = "Byte ↑";
+"Annunci non validi" = "Annunci non validi";
+"Connessione ai nodi…" = "Connessione ai nodi…";
+"%ld nodo connesso" = "%ld nodo connesso";
+"%ld nodi connessi" = "%ld nodi connessi";
+"Bloccato dal proxy SOCKS5" = "Bloccato dal proxy SOCKS5";
+"Annuncia al DHT ora" = "Annuncia al DHT ora";
+"Re-annuncia i torrent attivi ai nodi DHT" = "Re-annuncia i torrent attivi ai nodi DHT";
+"Ricollega ai nodi di bootstrap" = "Ricollega ai nodi di bootstrap";
+"Riavvia il nodo DHT con i nodi di bootstrap predefiniti" = "Riavvia il nodo DHT con i nodi di bootstrap predefiniti";
+"Annuncio DHT inviato" = "Annuncio DHT inviato";
+"Annuncio DHT non inviato" = "Annuncio DHT non inviato";
+"Ricollegamento DHT non riuscito" = "Ricollegamento DHT non riuscito";
+"DHT riavviato: riconnessione ai nodi di bootstrap" = "DHT riavviato: riconnessione ai nodi di bootstrap";
+"DHT attivato" = "DHT attivato";
+"Il proxy SOCKS5 blocca il DHT per evitare leak DNS." = "Il proxy SOCKS5 blocca il DHT per evitare leak DNS.";
+"Attiva «Consenti DHT con proxy SOCKS5» se il proxy supporta UDP ASSOCIATE." = "Attiva «Consenti DHT con proxy SOCKS5» se il proxy supporta UDP ASSOCIATE.";

@@ -370,6 +370,40 @@ struct vt_session
     std::string listen_error;
     int dht_metric_index = -1;
     int dht_nodes = 0;
+    // Session counters sampled from `session_stats_alert` (every ~1.5 s). The
+    // index is resolved once at session creation; -1 means the counter does not
+    // exist in this libtorrent build and the value is reported as null.
+    struct stats_metric
+    {
+        int index = -1;
+        std::int64_t value = 0;
+    };
+    struct stats_indices
+    {
+        stats_metric peers_connected;
+        stats_metric peers_tcp;
+        stats_metric peers_utp;
+        stats_metric payload_up;
+        stats_metric payload_down;
+        stats_metric ip_overhead_up;
+        stats_metric ip_overhead_down;
+        stats_metric disk_queue;
+        stats_metric disk_cached;
+        stats_metric utp_loss;
+        stats_metric utp_timeout;
+        stats_metric tracker_queued;
+        stats_metric dht_nodes;
+        stats_metric dht_torrents;
+        stats_metric dht_peers;
+        stats_metric dht_messages_in;
+        stats_metric dht_messages_out;
+        stats_metric dht_bytes_in;
+        stats_metric dht_bytes_out;
+        stats_metric dht_invalid_announce;
+        stats_metric dht_node_cache;
+    };
+    stats_indices stats_idx;
+    bool stats_sampled = false;
     // Synchronous operation error, read and cleared by vt_last_error().
     std::string last_error;
     // Asynchronous add_torrent/torrent_error/storage alerts, surfaced once by
@@ -1159,6 +1193,10 @@ void append_torrent_json(std::ostringstream& out,
     out << "\"save_path\":\"" << json_escape(status.save_path) << "\",";
     out << "\"ratio\":" << std::fixed << std::setprecision(3) << ratio << ",";
     out << "\"added\":" << static_cast<long long>(status.added_time) << ",";
+    // Per-torrent rate limits in bytes per second; -1 means unlimited. They are
+    // set through vt_set_torrent_limits and are not part of the resume data.
+    out << "\"download_limit\":" << status.download_limit << ",";
+    out << "\"upload_limit\":" << status.upload_limit << ",";
     std::string error_message;
     if (status.errc)
         error_message = status.errc.message();
@@ -1260,11 +1298,11 @@ vt_session* vt_session_create_configured_v3(const char* download_dir,
             }
         }
 
-        std::string const version_str = (app_version && *app_version) ? app_version : "1.18.1";
+        std::string const version_str = (app_version && *app_version) ? app_version : "1.19.0";
         lt::settings_pack settings;
         settings.set_str(lt::settings_pack::user_agent,
                          "Vertex/" + version_str + " libtorrent/" LIBTORRENT_VERSION);
-        settings.set_str(lt::settings_pack::peer_fingerprint, "-VT1I01-");
+        settings.set_str(lt::settings_pack::peer_fingerprint, "-VT1J00-");
         settings.set_int(lt::settings_pack::alert_mask,
                          int(static_cast<std::uint32_t>(lt::alert_category::error |
                                                         lt::alert_category::storage |
@@ -1326,6 +1364,31 @@ vt_session* vt_session_create_configured_v3(const char* download_dir,
         if (enable_pex != 0)
             session->session->add_extension(&lt::create_ut_pex_plugin);
         session->dht_metric_index = lt::find_metric_idx("dht.dht_nodes");
+        // Resolve the counters exposed by the statistics tab and the DHT popover
+        // once, so the alert handler only does indexed reads. A missing counter
+        // stays at -1 and is reported as null instead of failing the decode.
+        auto& idx = session->stats_idx;
+        idx.peers_connected.index = lt::find_metric_idx("peer.num_peers_connected");
+        idx.peers_tcp.index = lt::find_metric_idx("peer.num_tcp_peers");
+        idx.peers_utp.index = lt::find_metric_idx("peer.num_utp_peers");
+        idx.payload_up.index = lt::find_metric_idx("net.sent_payload_bytes");
+        idx.payload_down.index = lt::find_metric_idx("net.recv_payload_bytes");
+        idx.ip_overhead_up.index = lt::find_metric_idx("net.sent_ip_overhead_bytes");
+        idx.ip_overhead_down.index = lt::find_metric_idx("net.recv_ip_overhead_bytes");
+        idx.disk_queue.index = lt::find_metric_idx("disk.queued_disk_jobs");
+        idx.disk_cached.index = lt::find_metric_idx("disk.cached_blocks");
+        idx.utp_loss.index = lt::find_metric_idx("utp.utp_packet_loss");
+        idx.utp_timeout.index = lt::find_metric_idx("utp.utp_timeout");
+        idx.tracker_queued.index = lt::find_metric_idx("tracker.num_queued_tracker_announces");
+        idx.dht_nodes.index = session->dht_metric_index;
+        idx.dht_torrents.index = lt::find_metric_idx("dht.dht_torrents");
+        idx.dht_peers.index = lt::find_metric_idx("dht.dht_peers");
+        idx.dht_messages_in.index = lt::find_metric_idx("dht.dht_messages_in");
+        idx.dht_messages_out.index = lt::find_metric_idx("dht.dht_messages_out");
+        idx.dht_bytes_in.index = lt::find_metric_idx("dht.dht_bytes_in");
+        idx.dht_bytes_out.index = lt::find_metric_idx("dht.dht_bytes_out");
+        idx.dht_invalid_announce.index = lt::find_metric_idx("dht.dht_invalid_announce");
+        idx.dht_node_cache.index = lt::find_metric_idx("dht.dht_node_cache");
         session->last_stats = std::chrono::steady_clock::now();
         session->last_resume_save = std::chrono::steady_clock::now();
         enforce_bound_proxy_guard(session.get());
@@ -1981,6 +2044,35 @@ void vt_session_poll(vt_session* session)
                 {
                     session->dht_nodes = int(counters[session->dht_metric_index]);
                 }
+                // Same sample feeds the statistics tab and the DHT popover: one
+                // indexed read per counter, no extra alert traffic.
+                auto sample = [&](vt_session::stats_metric& metric) {
+                    if (metric.index >= 0 && metric.index < int(counters.size()))
+                        metric.value = std::int64_t(counters[metric.index]);
+                };
+                auto& idx = session->stats_idx;
+                sample(idx.peers_connected);
+                sample(idx.peers_tcp);
+                sample(idx.peers_utp);
+                sample(idx.payload_up);
+                sample(idx.payload_down);
+                sample(idx.ip_overhead_up);
+                sample(idx.ip_overhead_down);
+                sample(idx.disk_queue);
+                sample(idx.disk_cached);
+                sample(idx.utp_loss);
+                sample(idx.utp_timeout);
+                sample(idx.tracker_queued);
+                sample(idx.dht_nodes);
+                sample(idx.dht_torrents);
+                sample(idx.dht_peers);
+                sample(idx.dht_messages_in);
+                sample(idx.dht_messages_out);
+                sample(idx.dht_bytes_in);
+                sample(idx.dht_bytes_out);
+                sample(idx.dht_invalid_announce);
+                sample(idx.dht_node_cache);
+                session->stats_sampled = true;
             }
             else if (auto* listen_failed = lt::alert_cast<lt::listen_failed_alert>(alert))
             {
@@ -2189,6 +2281,63 @@ char* vt_snapshot_json(vt_session* session)
         out << "\"active\":" << active << ",";
         out << "\"paused_count\":" << paused << ",";
         out << "\"dht_nodes\":" << session->dht_nodes << ",";
+        // Session counters for the statistics tab. A counter missing from this
+        // libtorrent build is reported as null so a decode never fails; the
+        // whole object stays absent until the first session_stats_alert.
+        if (session->stats_sampled)
+        {
+            auto const& idx = session->stats_idx;
+            auto write_counter = [&out](char const* name, vt_session::stats_metric const& metric) {
+                out << "\"" << name << "\":";
+                if (metric.index >= 0)
+                    out << metric.value;
+                else
+                    out << "null";
+            };
+            out << "\"stats\":{";
+            write_counter("peers_connected", idx.peers_connected);
+            out << ",";
+            write_counter("peers_tcp", idx.peers_tcp);
+            out << ",";
+            write_counter("peers_utp", idx.peers_utp);
+            out << ",";
+            write_counter("payload_up", idx.payload_up);
+            out << ",";
+            write_counter("payload_down", idx.payload_down);
+            out << ",";
+            write_counter("ip_overhead_up", idx.ip_overhead_up);
+            out << ",";
+            write_counter("ip_overhead_down", idx.ip_overhead_down);
+            out << ",";
+            write_counter("disk_queue", idx.disk_queue);
+            out << ",";
+            write_counter("disk_cached", idx.disk_cached);
+            out << ",";
+            write_counter("utp_loss", idx.utp_loss);
+            out << ",";
+            write_counter("utp_timeout", idx.utp_timeout);
+            out << ",";
+            write_counter("tracker_queued", idx.tracker_queued);
+            out << ",";
+            // DHT counters: they only move while the DHT node is running, and
+            // the popover in the status bar reads them from here.
+            write_counter("dht_torrents", idx.dht_torrents);
+            out << ",";
+            write_counter("dht_peers", idx.dht_peers);
+            out << ",";
+            write_counter("dht_messages_in", idx.dht_messages_in);
+            out << ",";
+            write_counter("dht_messages_out", idx.dht_messages_out);
+            out << ",";
+            write_counter("dht_bytes_in", idx.dht_bytes_in);
+            out << ",";
+            write_counter("dht_bytes_out", idx.dht_bytes_out);
+            out << ",";
+            write_counter("dht_invalid_announce", idx.dht_invalid_announce);
+            out << ",";
+            write_counter("dht_node_cache", idx.dht_node_cache);
+            out << "},";
+        }
         // `alert_error` stays for compatibility (last message); the array is the
         // complete set collected between two polls.
         out << "\"alert_error\":\""
@@ -2964,6 +3113,44 @@ int vt_set_all_file_priorities(vt_session* session, const char* torrent_id_value
     VT_CATCH_ALL(session, -1)
 }
 
+int vt_set_torrent_limits(vt_session* session,
+                          const char* torrent_id_value,
+                          int download_limit_bytes,
+                          int upload_limit_bytes)
+{
+    if (!session)
+        return -1;
+    VT_LOCK_SESSION(session);
+    if (!torrent_id_value)
+    {
+        session->last_error = "Parametri non validi";
+        return -1;
+    }
+
+    try
+    {
+        auto handle = find_handle(session, torrent_id_value);
+        if (!handle.is_valid())
+        {
+            session->last_error = "Torrent non trovato";
+            return -1;
+        }
+        // libtorrent treats 0 as "no limit"; negative values reach the same
+        // branch in set_limit_impl, but normalize here so the snapshot and the
+        // Swift model never see a negative limit other than "unset".
+        int const download_limit = (std::max)(0, download_limit_bytes);
+        int const upload_limit = (std::max)(0, upload_limit_bytes);
+        handle.set_download_limit(download_limit);
+        handle.set_upload_limit(upload_limit);
+        // The status cache carries the limits to the next snapshot.
+        invalidate_status_cache(session, handle, torrent_id_value);
+        // No save_resume_data: libtorrent does not serialize per-torrent rate
+        // limits, so persistence belongs to the caller.
+        return 0;
+    }
+    VT_CATCH_ALL(session, -1)
+}
+
 int vt_move_storage(vt_session* session, const char* torrent_id_value, const char* save_path)
 {
     if (!session || !session->session)
@@ -3290,6 +3477,87 @@ int vt_dht_enabled(vt_session* session)
     {
         auto const current = session->session->get_settings();
         return current.get_bool(lt::settings_pack::enable_dht) ? 1 : 0;
+    }
+    VT_CATCH_ALL(session, -1)
+}
+
+int vt_dht_announce_active(vt_session* session)
+{
+    if (!session || !session->session)
+        return -1;
+    VT_LOCK_SESSION(session);
+
+    try
+    {
+        // Same guards as reannounce_active_torrents: a fail-closed state or a
+        // missing bound interface must never turn into DHT traffic.
+        if (session->session_guard_paused
+            || session->bound_interface_down
+            || session->proxy_config_guard_paused)
+            return 1;
+        if (!session->bind_address.empty()
+            && !is_local_address_present(session->bind_address))
+            return 1;
+        bool const dht_active = session->dht_enabled
+            && ((session->proxy_type == 0) || session->proxy_allow_dht);
+        if (!dht_active)
+            return 1;
+
+        int announced = 0;
+        for (auto const& handle : session->session->get_torrents())
+        {
+            try
+            {
+                if (!handle.is_valid())
+                    continue;
+                if (has_flag(handle.flags(), lt::torrent_flags::paused))
+                    continue;
+                handle.force_dht_announce();
+                ++announced;
+            }
+            catch (...)
+            {
+            }
+        }
+        return announced > 0 ? 0 : 1;
+    }
+    VT_CATCH_ALL(session, -1)
+}
+
+int vt_dht_rebootstrap(vt_session* session)
+{
+    if (!session || !session->session)
+        return -1;
+    VT_LOCK_SESSION(session);
+
+    try
+    {
+        bool const dht_active = session->dht_enabled
+            && ((session->proxy_type == 0) || session->proxy_allow_dht)
+            && !session->proxy_config_guard_paused;
+        if (!dht_active)
+            return 1;
+
+        // libtorrent 2.x has no start_dht(): toggling enable_dht off and on
+        // recreates the DHT node, which re-runs the bootstrap against
+        // settings_pack::dht_bootstrap_nodes without touching the session, the
+        // torrents or the listening socket.
+        lt::settings_pack off;
+        off.set_bool(lt::settings_pack::enable_dht, false);
+        session->session->apply_settings(off);
+        lt::settings_pack on;
+        on.set_bool(lt::settings_pack::enable_dht, true);
+        session->session->apply_settings(on);
+
+        // Clear the stale sample so the popover shows "connecting" instead of
+        // the old node count until the next session_stats_alert.
+        session->dht_nodes = 0;
+        session->stats_idx.dht_nodes.value = 0;
+
+        // Announce the live torrents again: the new node has an empty routing
+        // table and would otherwise wait for the regular announce interval.
+        reannounce_active_torrents(session);
+        return 0;
     }
     VT_CATCH_ALL(session, -1)
 }

@@ -9,6 +9,8 @@ enum ActiveModal: Equatable {
     case add(AddTorrentMode)
     case settings
     case diagnostics
+    /// Ids of the torrents whose per-torrent speed limits are being edited.
+    case limits([String])
 }
 
 package struct RootView: View {
@@ -260,6 +262,18 @@ package struct RootView: View {
                 )
                 .onExitCommand { activeModal.value = nil }
             }
+        } else if case .limits(let ids) = activeModal.value {
+            let targets = ids.compactMap { engine.torrent(withID: $0) }
+            if !targets.isEmpty {
+                modalBackdrop {
+                    TorrentLimitsSheet(
+                        engine: engine,
+                        torrents: targets,
+                        onClose: { activeModal.value = nil }
+                    )
+                    .onExitCommand { activeModal.value = nil }
+                }
+            }
         }
     }
 
@@ -400,7 +414,11 @@ package struct RootView: View {
             engine: engine,
             torrent: torrent,
             onClose: { select(nil) },
-            onDeleteWithFiles: { requestDeletion([$0]) }
+            onDeleteWithFiles: { requestDeletion([$0]) },
+            onEditLimits: {
+                guard !showDeleteConfirmation.value else { return }
+                activeModal.value = .limits([torrent.id])
+            }
         )
         .id(torrent.id)
         .frame(width: inspectorWidthValue)
@@ -486,6 +504,11 @@ package struct RootView: View {
                 },
                 onDeleteSelection: { targets in
                     requestDeletion(targets)
+                },
+                onEditLimits: { targets in
+                    let ids = targets.map(\.id)
+                    guard !ids.isEmpty, !showDeleteConfirmation.value else { return }
+                    activeModal.value = .limits(ids)
                 }
             )
         }

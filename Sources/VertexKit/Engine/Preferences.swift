@@ -42,6 +42,10 @@ package enum PrefKey {
     package static let uiSort = "uiSort"
     package static let uiSortAscending = "uiSortAscending"
     package static let uiInspectorWidth = "uiInspectorWidth"
+    /// Per-torrent rate limits, persisted by the app because libtorrent does not
+    /// serialize them in the resume data. Dynamic state, not a default: it is
+    /// deliberately absent from `PrefDefault.dictionary`.
+    package static let torrentLimits = "torrentLimits"
 }
 
 package enum Preferences {
@@ -100,6 +104,59 @@ package enum Preferences {
     package static func limitBytes(fromKB kb: Int) -> Int32 {
         let clampedKB = min(max(kb, 0), maximumLimitKB)
         return Int32(clampedKB * 1024)
+    }
+
+    /// Per-torrent speed cap, in KB/s. Zero on both axes means "no limit": such
+    /// an entry is never stored, so an empty dictionary is the honest state.
+    package struct TorrentLimit: Codable, Equatable, Sendable {
+        package var downloadKB: Int
+        package var uploadKB: Int
+
+        package init(downloadKB: Int = 0, uploadKB: Int = 0) {
+            self.downloadKB = min(max(downloadKB, 0), Preferences.maximumLimitKB)
+            self.uploadKB = min(max(uploadKB, 0), Preferences.maximumLimitKB)
+        }
+
+        package var isUnlimited: Bool { downloadKB == 0 && uploadKB == 0 }
+    }
+
+    /// Reads the persisted per-torrent limits, discarding anything that does not
+    /// round-trip through `TorrentLimit` (corrupted JSON, out-of-range values).
+    package static func torrentLimits() -> [String: TorrentLimit] {
+        guard let data = userDefaults.data(forKey: PrefKey.torrentLimits),
+            let decoded = try? JSONDecoder().decode([String: TorrentLimit].self, from: data)
+        else { return [:] }
+        var sanitized: [String: TorrentLimit] = [:]
+        for (id, limit) in decoded {
+            let clamped = TorrentLimit(downloadKB: limit.downloadKB, uploadKB: limit.uploadKB)
+            if !clamped.isUnlimited { sanitized[id] = clamped }
+        }
+        return sanitized
+    }
+
+    /// Stores (or removes, with `nil`/unlimited) the limit for one torrent.
+    package static func setTorrentLimit(_ limit: TorrentLimit?, keyedBy id: String) {
+        var all = torrentLimits()
+        if let limit, !limit.isUnlimited {
+            all[id] = TorrentLimit(downloadKB: limit.downloadKB, uploadKB: limit.uploadKB)
+        } else {
+            all.removeValue(forKey: id)
+        }
+        persistTorrentLimits(all)
+    }
+
+    /// Drops limits owned by torrents that no longer exist.
+    package static func pruneTorrentLimits(keeping ids: Set<String>) {
+        let all = torrentLimits()
+        let kept = all.filter { ids.contains($0.key) }
+        if kept.count != all.count {
+            persistTorrentLimits(kept)
+        }
+    }
+
+    private static func persistTorrentLimits(_ limits: [String: TorrentLimit]) {
+        guard let data = try? JSONEncoder().encode(limits) else { return }
+        userDefaults.set(data, forKey: PrefKey.torrentLimits)
     }
 
     /// Upper bound for the active-torrent limit. Beyond this the setting stops

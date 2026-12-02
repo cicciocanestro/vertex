@@ -108,7 +108,8 @@
                         selectedIDs: [torrent.id],
                         onSelectClick: { _, _, _ in },
                         onSelectAll: {},
-                        onDeleteSelection: { _ in }
+                        onDeleteSelection: { _ in },
+                        onEditLimits: { _ in }
                     ),
                     width: 640,
                     height: 420
@@ -541,7 +542,8 @@
                     selectedIDs: ["ext-download"],
                     onSelectClick: { _, _, _ in },
                     onSelectAll: {},
-                    onDeleteSelection: { _ in }
+                    onDeleteSelection: { _ in },
+                    onEditLimits: { _ in }
                 ),
                 width: 900,
                 height: 460

@@ -90,6 +90,88 @@ package struct ProxyInfo: Decodable, Equatable {
     }
 }
 
+/// Session counters sampled from libtorrent's `session_stats_alert` every
+/// ~1.5 s. Every field is optional: a counter missing from the libtorrent build
+/// (or a session that has not produced its first sample yet) stays `nil`, and
+/// the UI renders it as "—" instead of a misleading zero.
+package struct SessionCounters: Decodable, Equatable {
+    package var peersConnected: Int64?
+    package var peersTCP: Int64?
+    package var peersUTP: Int64?
+    package var payloadUp: Int64?
+    package var payloadDown: Int64?
+    package var ipOverheadUp: Int64?
+    package var ipOverheadDown: Int64?
+    package var diskQueue: Int64?
+    package var diskCached: Int64?
+    package var utpLoss: Int64?
+    package var utpTimeout: Int64?
+    package var trackerQueued: Int64?
+    package var dhtTorrents: Int64?
+    package var dhtPeers: Int64?
+    package var dhtMessagesIn: Int64?
+    package var dhtMessagesOut: Int64?
+    package var dhtBytesIn: Int64?
+    package var dhtBytesOut: Int64?
+    package var dhtInvalidAnnounce: Int64?
+    package var dhtNodeCache: Int64?
+
+    package init() {}
+
+    /// True when at least one sample has arrived; used to avoid presenting a
+    /// freshly started session as "0 peers, 0 bytes".
+    package var hasSample: Bool {
+        peersConnected != nil || payloadDown != nil || diskQueue != nil
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case peersConnected = "peers_connected"
+        case peersTCP = "peers_tcp"
+        case peersUTP = "peers_utp"
+        case payloadUp = "payload_up"
+        case payloadDown = "payload_down"
+        case ipOverheadUp = "ip_overhead_up"
+        case ipOverheadDown = "ip_overhead_down"
+        case diskQueue = "disk_queue"
+        case diskCached = "disk_cached"
+        case utpLoss = "utp_loss"
+        case utpTimeout = "utp_timeout"
+        case trackerQueued = "tracker_queued"
+        case dhtTorrents = "dht_torrents"
+        case dhtPeers = "dht_peers"
+        case dhtMessagesIn = "dht_messages_in"
+        case dhtMessagesOut = "dht_messages_out"
+        case dhtBytesIn = "dht_bytes_in"
+        case dhtBytesOut = "dht_bytes_out"
+        case dhtInvalidAnnounce = "dht_invalid_announce"
+        case dhtNodeCache = "dht_node_cache"
+    }
+
+    package init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        peersConnected = try c.decodeIfPresent(Int64.self, forKey: .peersConnected)
+        peersTCP = try c.decodeIfPresent(Int64.self, forKey: .peersTCP)
+        peersUTP = try c.decodeIfPresent(Int64.self, forKey: .peersUTP)
+        payloadUp = try c.decodeIfPresent(Int64.self, forKey: .payloadUp)
+        payloadDown = try c.decodeIfPresent(Int64.self, forKey: .payloadDown)
+        ipOverheadUp = try c.decodeIfPresent(Int64.self, forKey: .ipOverheadUp)
+        ipOverheadDown = try c.decodeIfPresent(Int64.self, forKey: .ipOverheadDown)
+        diskQueue = try c.decodeIfPresent(Int64.self, forKey: .diskQueue)
+        diskCached = try c.decodeIfPresent(Int64.self, forKey: .diskCached)
+        utpLoss = try c.decodeIfPresent(Int64.self, forKey: .utpLoss)
+        utpTimeout = try c.decodeIfPresent(Int64.self, forKey: .utpTimeout)
+        trackerQueued = try c.decodeIfPresent(Int64.self, forKey: .trackerQueued)
+        dhtTorrents = try c.decodeIfPresent(Int64.self, forKey: .dhtTorrents)
+        dhtPeers = try c.decodeIfPresent(Int64.self, forKey: .dhtPeers)
+        dhtMessagesIn = try c.decodeIfPresent(Int64.self, forKey: .dhtMessagesIn)
+        dhtMessagesOut = try c.decodeIfPresent(Int64.self, forKey: .dhtMessagesOut)
+        dhtBytesIn = try c.decodeIfPresent(Int64.self, forKey: .dhtBytesIn)
+        dhtBytesOut = try c.decodeIfPresent(Int64.self, forKey: .dhtBytesOut)
+        dhtInvalidAnnounce = try c.decodeIfPresent(Int64.self, forKey: .dhtInvalidAnnounce)
+        dhtNodeCache = try c.decodeIfPresent(Int64.self, forKey: .dhtNodeCache)
+    }
+}
+
 package struct SessionStats: Equatable {
     package var downloadRate: Int64 = 0
     package var uploadRate: Int64 = 0
@@ -105,6 +187,8 @@ package struct SessionStats: Equatable {
     /// Last listen failure reported by libtorrent, empty when the socket is open.
     package var listenError: String = ""
     package var proxy = ProxyInfo()
+    /// Counters sampled from `session_stats_alert`; empty until the first sample.
+    package var counters = SessionCounters()
 
     package var effectivePort: Int {
         actualPort > 0 ? actualPort : port
@@ -125,7 +209,8 @@ package struct SessionStats: Equatable {
         portmap: PortMapSnapshot = PortMapSnapshot(),
         bindAddress: String = "",
         listenError: String = "",
-        proxy: ProxyInfo = ProxyInfo()
+        proxy: ProxyInfo = ProxyInfo(),
+        counters: SessionCounters = SessionCounters()
     ) {
         self.downloadRate = downloadRate
         self.uploadRate = uploadRate
@@ -139,6 +224,7 @@ package struct SessionStats: Equatable {
         self.bindAddress = bindAddress
         self.listenError = listenError
         self.proxy = proxy
+        self.counters = counters
     }
 }
 
@@ -160,6 +246,8 @@ package struct VertexSnapshot: Decodable {
     /// the last message for older payloads; the UI prefers this array.
     package let alertErrors: [String]
     package let proxy: ProxyInfo
+    /// Session counters from `session_stats_alert`; absent until the first sample.
+    package let counters: SessionCounters
 
     enum CodingKeys: String, CodingKey {
         case torrents
@@ -177,6 +265,7 @@ package struct VertexSnapshot: Decodable {
         case alertError = "alert_error"
         case alertErrors = "alert_errors"
         case proxy
+        case counters = "stats"
     }
 
     package var stats: SessionStats {
@@ -192,7 +281,8 @@ package struct VertexSnapshot: Decodable {
             portmap: portmap,
             bindAddress: bindAddress,
             listenError: listenError,
-            proxy: proxy
+            proxy: proxy,
+            counters: counters
         )
     }
 
@@ -213,5 +303,6 @@ package struct VertexSnapshot: Decodable {
         alertError = try c.decode(String.self, forKey: .alertError)
         alertErrors = try c.decodeIfPresent([String].self, forKey: .alertErrors) ?? []
         proxy = try c.decodeIfPresent(ProxyInfo.self, forKey: .proxy) ?? ProxyInfo()
+        counters = try c.decodeIfPresent(SessionCounters.self, forKey: .counters) ?? SessionCounters()
     }
 }
