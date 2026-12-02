@@ -83,14 +83,12 @@ struct StatusBarView: View {
                     engine.setAltSpeedEnabled(!altSpeedEnabled)
                 } label: {
                     HStack(spacing: 4) {
-                        Image(
-                            systemName: altSpeedEnabled
-                                ? "tortoise.fill"
-                                : ((shownDownLimitKB > 0 || shownUpLimitKB > 0)
-                                    ? "gauge.with.dots.needle.33percent"
-                                    : "tortoise")
-                        )
-                        .font(Typography.microMediumText)
+                        // The turtle is the mode, not the limit: it must stay
+                        // visible whenever the limits are shown. A gauge here
+                        // made the turtle disappear as soon as any global limit
+                        // was configured, which is exactly when users look for it.
+                        Image(systemName: altSpeedEnabled ? "tortoise.fill" : "tortoise")
+                            .font(Typography.microMediumText)
                         if shownDownLimitKB > 0 {
                             Text(verbatim: "↓ \(shownDownLimitKB) KB/s")
                         }

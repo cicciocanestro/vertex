@@ -388,7 +388,9 @@ solo arm64; una release universale richiede dipendenze per entrambe le architett
 ```
 
 `./build.sh test` produce `dist/test-results.xml` (JUnit) e `dist/coverage/` (testo e
-LCOV). La CI carica entrambi, tratta ogni warning del compilatore come errore, impone una
+LCOV), e compila con `-warnings-as-errors` esattamente come la CI: un warning blocca in
+locale prima di poter fermare una release (`VERTEX_WARNINGS_AS_ERRORS=0` lo disattiva su
+toolchain locale). La CI carica entrambi, tratta ogni warning del compilatore come errore, impone una
 soglia di copertura, esegue la suite sotto ThreadSanitizer e AddressSanitizer e fa fuzzing
 di escaping JSON e validazione UTF-8 dello snapshot su ogni build non di release. La suite
 (141 test) copre formattatori, decodifica snapshot JSON, modelli, preferenze, isolamento nel Cestino della Watch Folder, controller menu bar, limiti di velocità ridotta, limiti di velocità per torrent e contatori di sessione,

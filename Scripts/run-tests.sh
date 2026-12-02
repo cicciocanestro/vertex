@@ -19,8 +19,11 @@ mkdir -p "$(dirname "$REPORT")" "$COVERAGE_DIR"
 "$ROOT/Scripts/build-deps.sh"
 
 echo "→ Compilazione della suite con coverage…"
+# CI builds with -warnings-as-errors, so a plain local `./build.sh test` must do
+# the same: otherwise a warning that fails the release only surfaces after the
+# tag is pushed. Set VERTEX_WARNINGS_AS_ERRORS=0 to opt out on a local toolchain.
 WARNING_FLAGS=()
-if [[ "${VERTEX_WARNINGS_AS_ERRORS:-0}" == "1" ]]; then
+if [[ "${VERTEX_WARNINGS_AS_ERRORS:-1}" != "0" ]]; then
     WARNING_FLAGS=(-Xswiftc -warnings-as-errors)
 fi
 swift build -c debug \

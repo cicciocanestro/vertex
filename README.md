@@ -384,7 +384,9 @@ release requires dependencies for both architectures.
 ```
 
 `./build.sh test` writes `dist/test-results.xml` (JUnit) and `dist/coverage/` (text plus
-LCOV). CI uploads both, treats every compiler warning as an error, enforces a coverage
+LCOV), and compiles with `-warnings-as-errors` exactly like CI, so a warning fails locally
+before it can block a release (`VERTEX_WARNINGS_AS_ERRORS=0` opts out on a local toolchain).
+CI uploads both, treats every compiler warning as an error, enforces a coverage
 floor, runs the suite under ThreadSanitizer and AddressSanitizer, and fuzzes the JSON
 escaping and UTF-8 validation used by the snapshot on every non-tag build. The suite
 (141 tests) covers formatters, snapshot JSON decoding, models, preferences, watch-folder Trash isolation, menu-bar controller state, reduced-speed limits, per-torrent speed limits and session statistics counters,

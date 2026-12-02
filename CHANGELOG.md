@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.19.1] — 2026-12-02
+
+### English
+- **Status bar turtle toggle**: the turtle no longer turns into a gauge when a global speed limit is configured, so reduced speed mode stays reachable in both layouts.
+- `./build.sh test` now compiles with `-warnings-as-errors` like CI, so a warning that would fail a release is caught locally (`VERTEX_WARNINGS_AS_ERRORS=0` opts out).
+
+### Italiano
+- **Interruttore tartaruga nella barra di stato**: la tartaruga non diventa più un gauge quando è impostato un limite globale, così la modalità velocità ridotta resta raggiungibile in entrambi i layout.
+- `./build.sh test` compila ora con `-warnings-as-errors` come la CI: un warning che bloccherebbe una release viene intercettato in locale (`VERTEX_WARNINGS_AS_ERRORS=0` lo disattiva).
+
+
 ## [1.19.0] — 2026-12-02
 
 ### English
