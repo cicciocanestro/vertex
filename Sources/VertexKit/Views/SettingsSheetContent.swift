@@ -334,6 +334,17 @@ extension SettingsSheet {
                     invalidDetail: L("Inserisci 0 (illimitato) o un valore tra 1 e 1000."),
                     palette: palette
                 )
+                Hairline(palette: palette).padding(.leading, 28)
+                numericRow(
+                    icon: "point.3.connected.trianglepath.dotted",
+                    title: "Connessioni massime",
+                    subtitle: "Peer connessi contemporaneamente, tutti i torrent",
+                    value: $connectionsLimit,
+                    suffix: L("peer"),
+                    isInvalid: !Preferences.isValidConnectionsLimit(connectionsLimit),
+                    invalidDetail: LF("Inserisci un valore tra 1 e %ld.", Preferences.maximumConnections),
+                    palette: palette
+                )
             }
             altSpeedSection(palette)
         case .network:

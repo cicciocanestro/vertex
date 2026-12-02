@@ -365,6 +365,8 @@ struct vt_session
     int listen_port = 6881;
     // Local address the session is pinned to. Empty means every interface.
     std::string bind_address;
+    // Peer connection ceiling for this session (vt_session_create_configured_v4).
+    int connections_limit = 400;
     // Last listen_failed_alert, cleared by the next listen_succeeded_alert. It
     // is what tells the UI that the bound address disappeared (tunnel down).
     std::string listen_error;
@@ -1210,6 +1212,8 @@ void append_torrent_json(std::ostringstream& out,
 
 extern "C" {
 
+// Kept for callers built against the previous ABI: same behaviour as v4 with
+// the historical 400-connection default.
 vt_session* vt_session_create_configured_v3(const char* download_dir,
                                             const char* resume_dir,
                                             int listen_port,
@@ -1231,6 +1235,52 @@ vt_session* vt_session_create_configured_v3(const char* download_dir,
                                             const char* app_version,
                                             char** error_message)
 {
+    return vt_session_create_configured_v4(
+        download_dir,
+        resume_dir,
+        listen_port,
+        download_limit_bytes,
+        upload_limit_bytes,
+        enable_dht,
+        enable_pex,
+        enable_lsd,
+        enable_upnp,
+        enable_utp,
+        bind_address,
+        proxy_type,
+        proxy_host,
+        proxy_port,
+        proxy_user,
+        proxy_password,
+        enable_proxy_dht,
+        max_active,
+        400,
+        app_version,
+        error_message);
+}
+
+vt_session* vt_session_create_configured_v4(const char* download_dir,
+                                            const char* resume_dir,
+                                            int listen_port,
+                                            int download_limit_bytes,
+                                            int upload_limit_bytes,
+                                            int enable_dht,
+                                            int enable_pex,
+                                            int enable_lsd,
+                                            int enable_upnp,
+                                            int enable_utp,
+                                            const char* bind_address,
+                                            int proxy_type,
+                                            const char* proxy_host,
+                                            int proxy_port,
+                                            const char* proxy_user,
+                                            const char* proxy_password,
+                                            int enable_proxy_dht,
+                                            int max_active,
+                                            int connections_limit,
+                                            const char* app_version,
+                                            char** error_message)
+{
     if (error_message)
         *error_message = nullptr;
 
@@ -1248,6 +1298,8 @@ vt_session* vt_session_create_configured_v3(const char* download_dir,
         session->resume_dir = resume_dir ? resume_dir : "";
         session->listen_port = (listen_port > 0 && listen_port <= 65535) ? listen_port : 6881;
         session->max_active = max_active > 0 ? max_active : 0;
+        // 0 would mean "no connections" in libtorrent: keep the previous default.
+        session->connections_limit = connections_limit > 0 ? connections_limit : 400;
         if (!normalize_bind_address_c(bind_address, session->bind_address))
         {
             if (error_message)
@@ -1298,11 +1350,11 @@ vt_session* vt_session_create_configured_v3(const char* download_dir,
             }
         }
 
-        std::string const version_str = (app_version && *app_version) ? app_version : "1.19.1";
+        std::string const version_str = (app_version && *app_version) ? app_version : "1.20.0";
         lt::settings_pack settings;
         settings.set_str(lt::settings_pack::user_agent,
                          "Vertex/" + version_str + " libtorrent/" LIBTORRENT_VERSION);
-        settings.set_str(lt::settings_pack::peer_fingerprint, "-VT1J01-");
+        settings.set_str(lt::settings_pack::peer_fingerprint, "-VT1K00-");
         settings.set_int(lt::settings_pack::alert_mask,
                          int(static_cast<std::uint32_t>(lt::alert_category::error |
                                                         lt::alert_category::storage |
@@ -1343,7 +1395,7 @@ vt_session* vt_session_create_configured_v3(const char* download_dir,
         settings.set_str(lt::settings_pack::dht_bootstrap_nodes,
                          "router.bittorrent.com:6881,dht.libtorrent.org:25401,"
                          "dht.transmissionbt.com:6881,router.utorrent.com:6881");
-        settings.set_int(lt::settings_pack::connections_limit, 400);
+        settings.set_int(lt::settings_pack::connections_limit, session->connections_limit);
         int const active_limit_value = max_active > 0 ? max_active : -1;
         settings.set_int(lt::settings_pack::active_limit, active_limit_value);
         settings.set_int(lt::settings_pack::active_downloads, active_limit_value);
@@ -3477,6 +3529,24 @@ int vt_dht_enabled(vt_session* session)
     {
         auto const current = session->session->get_settings();
         return current.get_bool(lt::settings_pack::enable_dht) ? 1 : 0;
+    }
+    VT_CATCH_ALL(session, -1)
+}
+
+int vt_set_connections_limit(vt_session* session, int connections_limit)
+{
+    if (!session || !session->session)
+        return -1;
+    VT_LOCK_SESSION(session);
+
+    try
+    {
+        int const value = connections_limit > 0 ? connections_limit : 400;
+        session->connections_limit = value;
+        lt::settings_pack settings;
+        settings.set_int(lt::settings_pack::connections_limit, value);
+        session->session->apply_settings(settings);
+        return 0;
     }
     VT_CATCH_ALL(session, -1)
 }

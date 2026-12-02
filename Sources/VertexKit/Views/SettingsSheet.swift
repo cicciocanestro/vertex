@@ -17,6 +17,7 @@ struct SettingsSheet: View {
     @AppStorage(PrefKey.altUploadLimitKB) var altUploadLimitKB = PrefDefault.altUploadLimitKB
     @AppStorage(PrefKey.listenPort) var listenPort = PrefDefault.listenPort
     @AppStorage(PrefKey.maxActiveTorrents) var maxActiveTorrents = PrefDefault.maxActiveTorrents
+    @AppStorage(PrefKey.connectionsLimit) var connectionsLimit = PrefDefault.connectionsLimit
     @AppStorage(PrefKey.bindAddress) var bindAddress = PrefDefault.bindAddress
     @AppStorage(PrefKey.dhtEnabled) var dhtEnabled = PrefDefault.dhtEnabled
     @AppStorage(PrefKey.pexEnabled) var pexEnabled = PrefDefault.pexEnabled

@@ -137,6 +137,32 @@ vt_session* vt_session_create_configured_v3(const char* download_dir,
                                             const char* app_version,
                                             char** error_message);
 
+/* v4 adds `connections_limit` to the initial settings_pack: the ceiling on
+   simultaneous peer connections. Values <= 0 fall back to 400. A process whose
+   file-descriptor limit is lower than this can still hit EMFILE, so the caller
+   should raise RLIMIT_NOFILE before creating the session. */
+vt_session* vt_session_create_configured_v4(const char* download_dir,
+                                            const char* resume_dir,
+                                            int listen_port,
+                                            int download_limit_bytes,
+                                            int upload_limit_bytes,
+                                            int enable_dht,
+                                            int enable_pex,
+                                            int enable_lsd,
+                                            int enable_upnp,
+                                            int enable_utp,
+                                            const char* bind_address,
+                                            int proxy_type,
+                                            const char* proxy_host,
+                                            int proxy_port,
+                                            const char* proxy_user,
+                                            const char* proxy_password,
+                                            int enable_proxy_dht,
+                                            int max_active,
+                                            int connections_limit,
+                                            const char* app_version,
+                                            char** error_message);
+
 /* Saves resume data and destroys the session. It can wait up to ~3 seconds:
    callers must invoke it off the main/UI thread. */
 void vt_session_destroy(vt_session* session);
@@ -242,6 +268,12 @@ int vt_apply_proxy_settings(vt_session* session,
    UPnP/NAT-PMP remain disabled, and fail-closed proxy states still force DHT off.
    Returns 0 on success. */
 int vt_set_proxy_allow_dht(vt_session* session, int allow_dht);
+
+/* Updates the simultaneous peer connection ceiling at runtime. Values <= 0
+   fall back to 400. Raising it also requires a higher RLIMIT_NOFILE, otherwise
+   accept() fails with EMFILE; the app raises the limit at launch. Returns 0 on
+   success. */
+int vt_set_connections_limit(vt_session* session, int connections_limit);
 
 /* Re-announces every active (unpaused) torrent to the DHT. It is the "bootstrap
    now" action: it does nothing when the DHT is disabled or blocked by a

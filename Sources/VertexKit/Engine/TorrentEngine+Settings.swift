@@ -8,6 +8,7 @@ private final class SettingsApplyOutcomeBox: @unchecked Sendable {
     var networkSucceeded = false
     var utpSucceeded = false
     var queueSucceeded = false
+    var connectionsSucceeded = false
     var downloadPathSucceeded = false
     var firstErrorMessage = ""
 }
@@ -232,11 +233,13 @@ extension TorrentEngine {
         let networkChanged: Bool
         let utpChanged: Bool
         let queueChanged: Bool
+        let connectionsChanged: Bool
         let proxyChanged: Bool
         let proxyDHTChanged: Bool
         if let previous {
             downloadPathChanged = previous.downloadPath != configuration.downloadPath
             queueChanged = previous.maxActive != configuration.maxActive
+            connectionsChanged = previous.connectionsLimit != configuration.connectionsLimit
             utpChanged = previous.utp != configuration.utp
             networkChanged =
                 previous.port != configuration.port
@@ -259,11 +262,14 @@ extension TorrentEngine {
             networkChanged = true
             utpChanged = true
             queueChanged = true
+            connectionsChanged = true
             proxyChanged = true
             proxyDHTChanged = true
         }
 
-        guard downloadPathChanged || networkChanged || utpChanged || queueChanged || proxyChanged || proxyDHTChanged
+        guard
+            downloadPathChanged || networkChanged || utpChanged || queueChanged || connectionsChanged
+                || proxyChanged || proxyDHTChanged
         else {
             lastAppliedConfiguration = configuration
             lastAppliedProxyFailCloseReason = proxyFailCloseReason
@@ -280,6 +286,7 @@ extension TorrentEngine {
             proxyCheckTick = 9
         }
 
+        let needsConnectionsApply = previous == nil || connectionsChanged
         let applyGeneration = sessionGeneration
         let failCloseReason = proxyFailCloseReason
         let outcomeBox = SettingsApplyOutcomeBox()
@@ -374,6 +381,17 @@ extension TorrentEngine {
                     }
                 } else {
                     outcomeBox.utpSucceeded = true
+                }
+
+                if needsConnectionsApply {
+                    let result = vt_set_connections_limit(session, configuration.connectionsLimit)
+                    if result == 0 {
+                        outcomeBox.connectionsSucceeded = true
+                    } else {
+                        recordFailure(result)
+                    }
+                } else {
+                    outcomeBox.connectionsSucceeded = true
                 }
 
                 if queueChanged {

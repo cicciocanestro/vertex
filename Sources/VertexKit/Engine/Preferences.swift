@@ -8,6 +8,10 @@ package enum PrefKey {
     package static let uploadLimitKB = "uploadLimitKB"
     package static let listenPort = "listenPort"
     package static let maxActiveTorrents = "maxActiveTorrents"
+    /// Hard ceiling on simultaneous peer connections in libtorrent. It used to
+    /// be a constant in the bridge; on a file-descriptor-starved process the
+    /// default is unreachable, so it must be tunable.
+    package static let connectionsLimit = "connectionsLimit"
     package static let bindAddress = "bindAddress"
     package static let dhtEnabled = "dhtEnabled"
     package static let pexEnabled = "pexEnabled"
@@ -166,6 +170,26 @@ package enum Preferences {
     /// Whether an active-torrent limit is valid (0 = unlimited).
     package static func isValidActiveLimit(_ value: Int) -> Bool {
         (0...maximumActiveTorrents).contains(value)
+    }
+
+    /// Upper bound for simultaneous peer connections. Above this libtorrent's
+    /// own bookkeeping (and the process' file descriptors) becomes the limit.
+    package static let maximumConnections = 2000
+
+    /// Whether a connections limit is valid (must be positive: 0 would mean
+    /// "no connections" in libtorrent, not "unlimited").
+    package static func isValidConnectionsLimit(_ value: Int) -> Bool {
+        (1...maximumConnections).contains(value)
+    }
+
+    /// Raises RLIMIT_NOFILE so the configured connection ceiling is reachable.
+    /// Returns the effective soft limit, or nil when it could not be read.
+    @discardableResult
+    package static func raiseFileDescriptorLimit() -> rlim_t? {
+        let configured = Int(userDefaults.integer(forKey: PrefKey.connectionsLimit))
+        let connections =
+            isValidConnectionsLimit(configured) ? configured : PrefDefault.connectionsLimit
+        return FileDescriptorLimit.raise(desiredDescriptors: connections)
     }
 
     /// Upper bound for the automatic seed ratio limit (0 = unlimited).
@@ -462,6 +486,10 @@ package enum PrefDefault {
     /// 0 = every torrent at once. A positive value caps the torrents that are
     /// actively downloading or seeding; the others wait in the queue.
     package static let maxActiveTorrents = 0
+    /// Simultaneous peer connection ceiling. 400 matches the previous hardcoded
+    /// bridge value, so upgrades keep the same behaviour until the user changes
+    /// it.
+    package static let connectionsLimit = 400
     /// Empty means every interface. Otherwise a literal IPv4 address, usually
     /// the tunnel address, so the client only exchanges traffic through it.
     package static let bindAddress = ""
@@ -503,6 +531,7 @@ package enum PrefDefault {
             PrefKey.uploadLimitKB: uploadLimitKB,
             PrefKey.listenPort: listenPort,
             PrefKey.maxActiveTorrents: maxActiveTorrents,
+            PrefKey.connectionsLimit: connectionsLimit,
             PrefKey.bindAddress: bindAddress,
             PrefKey.dhtEnabled: dhtEnabled,
             PrefKey.pexEnabled: pexEnabled,
@@ -538,6 +567,8 @@ package struct SessionConfiguration: Sendable, Equatable {
     package var port: Int32
     /// Active-torrent limit enforced by libtorrent's auto-manager (0 = none).
     package var maxActive: Int32
+    /// Simultaneous peer connection ceiling applied to the session.
+    package var connectionsLimit: Int32
     package var downloadLimit: Int32
     package var uploadLimit: Int32
     /// Share ratio threshold at which finished torrents are paused (0 = none).
@@ -561,6 +592,7 @@ package struct SessionConfiguration: Sendable, Equatable {
         resumePath: String,
         port: Int32,
         maxActive: Int32 = 0,
+        connectionsLimit: Int32 = 400,
         downloadLimit: Int32 = 0,
         uploadLimit: Int32 = 0,
         seedRatioLimit: Double = 0,
@@ -581,6 +613,7 @@ package struct SessionConfiguration: Sendable, Equatable {
         self.resumePath = resumePath
         self.port = port
         self.maxActive = maxActive
+        self.connectionsLimit = connectionsLimit
         self.downloadLimit = downloadLimit
         self.uploadLimit = uploadLimit
         self.seedRatioLimit = seedRatioLimit
@@ -642,6 +675,15 @@ extension TorrentEngine {
         if !Preferences.isValidActiveLimit(rawMaxActive) {
             let clampedMaxActive = min(max(rawMaxActive, 0), Preferences.maximumActiveTorrents)
             defaults.set(clampedMaxActive, forKey: PrefKey.maxActiveTorrents)
+        }
+
+        // connections limit: 0 is not "unlimited" for libtorrent, it means none
+        let rawConnections = defaults.integer(forKey: PrefKey.connectionsLimit)
+        if !Preferences.isValidConnectionsLimit(rawConnections) {
+            defaults.set(
+                min(max(rawConnections, 1), Preferences.maximumConnections),
+                forKey: PrefKey.connectionsLimit
+            )
         }
 
         // seed ratio limit
@@ -755,6 +797,10 @@ extension TorrentEngine {
                 min(
                     max(defaults.integer(forKey: PrefKey.maxActiveTorrents), 0),
                     Preferences.maximumActiveTorrents)),
+            connectionsLimit: Int32(
+                min(
+                    max(defaults.integer(forKey: PrefKey.connectionsLimit), 1),
+                    Preferences.maximumConnections)),
             downloadLimit: Preferences.limitBytes(fromKB: effectiveDownloadKB),
             uploadLimit: Preferences.limitBytes(fromKB: effectiveUploadKB),
             seedRatioLimit: Preferences.clampedSeedRatio(defaults.double(forKey: PrefKey.seedRatioLimit)),

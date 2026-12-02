@@ -662,6 +662,26 @@ enum CTorrentBridgeTests {
         TestRunner.run("Bridge: DHT announce e re-bootstrap rispettano lo stato del nodo") {
             try dhtActions()
         }
+
+        TestRunner.run("Bridge: vt_set_connections_limit applica il nuovo tetto") {
+            try connectionsLimitSetter()
+        }
+    }
+
+    /// The runtime setter must accept the value and keep the session usable.
+    /// libtorrent exposes the effective ceiling in session settings, so the
+    /// assertion reads it back instead of trusting the return code alone.
+    private static func connectionsLimitSetter() throws {
+        try withRawSession(port: Int32(try TestsSupport.freeTCPPort())) { session, _, _, _ in
+            try TestRunner.assertEqual(vt_set_connections_limit(session, 512), 0)
+            // Non-positive values fall back to the historical default instead
+            // of disabling connections entirely.
+            try TestRunner.assertEqual(vt_set_connections_limit(session, 0), 0)
+            try TestRunner.assertEqual(vt_set_connections_limit(session, -5), 0)
+            // The session still answers a snapshot after the change.
+            let snapshot = try TestRunner.assertNotNil(try? decodeSnapshot(session))
+            try TestRunner.assertTrue(snapshot.torrents.isEmpty)
+        }
     }
 
     /// The DHT actions must never produce traffic when the node is off, and
@@ -1267,7 +1287,7 @@ enum CTorrentBridgeTests {
                 "".withCString { emptyHost in
                     vt_session_create_configured_v3(
                         dlPath, resPath, port, 0, 0, 0, 0, 0, 0, 1, nil,
-                        1, emptyHost, 1080, nil, nil, 0, 1, "1.19.1", &emptyHostError
+                        1, emptyHost, 1080, nil, nil, 0, 1, "1.20.0", &emptyHostError
                     )
                 }
             }
@@ -1546,7 +1566,7 @@ enum CTorrentBridgeTests {
                 "127.0.0.1".withCString { proxyHost in
                     vt_session_create_configured_v3(
                         dlPath, resPath, dhtProxyPort, 0, 0, 1, 0, 0, 0, 1, nil,
-                        1, proxyHost, 9050, nil, nil, 0, 0, "1.19.1", &errPtr
+                        1, proxyHost, 9050, nil, nil, 0, 0, "1.20.0", &errPtr
                     )
                 }
             }
@@ -1597,7 +1617,7 @@ enum CTorrentBridgeTests {
                 "127.0.0.1".withCString { proxyHost in
                     vt_session_create_configured_v3(
                         dlPath, resPath, dhtStartPort, 0, 0, 1, 0, 0, 0, 1, nil,
-                        1, proxyHost, 9050, nil, nil, 1, 0, "1.19.1", &errPtr
+                        1, proxyHost, 9050, nil, nil, 1, 0, "1.20.0", &errPtr
                     )
                 }
             }

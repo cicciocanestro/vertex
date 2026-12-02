@@ -1,6 +1,14 @@
 import Foundation
 import VertexKit
 
+/// Reads RLIMIT_NOFILE's hard ceiling so the test can state the expectation
+/// without assuming this machine's launchd configuration.
+private func currentHardFileLimit() -> rlim_t? {
+    var limit = rlimit()
+    guard getrlimit(RLIMIT_NOFILE, &limit) == 0 else { return nil }
+    return limit.rlim_max == rlim_t(Int64.max) ? nil : limit.rlim_max
+}
+
 enum PreferencesTests {
     static func runAll() {
         print("\n\u{001B}[1m[Suite: PreferencesTests]\u{001B}[0m")
@@ -98,6 +106,7 @@ enum PreferencesTests {
                 PrefKey.uploadLimitKB,
                 PrefKey.listenPort,
                 PrefKey.maxActiveTorrents,
+                PrefKey.connectionsLimit,
                 PrefKey.bindAddress,
                 PrefKey.dhtEnabled,
                 PrefKey.pexEnabled,
@@ -128,6 +137,7 @@ enum PreferencesTests {
             try TestRunner.assertEqual(defaults[PrefKey.downloadPath] as? String, Preferences.suggestedDownloadPath)
             try TestRunner.assertEqual(defaults[PrefKey.listenPort] as? Int, 6881)
             try TestRunner.assertEqual(defaults[PrefKey.maxActiveTorrents] as? Int, 0)
+            try TestRunner.assertEqual(defaults[PrefKey.connectionsLimit] as? Int, 400)
             try TestRunner.assertEqual(defaults[PrefKey.bindAddress] as? String, "")
             try TestRunner.assertEqual(defaults[PrefKey.downloadLimitKB] as? Int, 0)
             try TestRunner.assertEqual(defaults[PrefKey.uploadLimitKB] as? Int, 0)
@@ -482,6 +492,60 @@ enum PreferencesTests {
                 try TestRunner.assertEqual(altConfig.uploadLimit, Int32(80 * 1024))
             }
         #endif
+
+        TestRunner.run("Limite connessioni: validazione e clamping nella configurazione") {
+            try TestRunner.assertTrue(Preferences.isValidConnectionsLimit(1))
+            try TestRunner.assertTrue(Preferences.isValidConnectionsLimit(400))
+            try TestRunner.assertTrue(Preferences.isValidConnectionsLimit(Preferences.maximumConnections))
+            try TestRunner.assertFalse(Preferences.isValidConnectionsLimit(0))
+            try TestRunner.assertFalse(Preferences.isValidConnectionsLimit(-1))
+            try TestRunner.assertFalse(
+                Preferences.isValidConnectionsLimit(Preferences.maximumConnections + 1)
+            )
+
+            let defaults = Preferences.userDefaults
+            let backup: [String: Any?] = Dictionary(
+                uniqueKeysWithValues: [
+                    PrefKey.connectionsLimit, PrefKey.downloadPath,
+                ].map { ($0, defaults.object(forKey: $0)) })
+            defer {
+                for (key, value) in backup {
+                    if let value {
+                        defaults.set(value, forKey: key)
+                    } else {
+                        defaults.removeObject(forKey: key)
+                    }
+                }
+            }
+
+            defaults.set(750, forKey: PrefKey.connectionsLimit)
+            let configured = TorrentEngine.currentConfiguration(resolvedDownloadPathOverride: "/tmp")
+            try TestRunner.assertEqual(configured.connectionsLimit, 750)
+
+            // Above the ceiling it clamps rather than reaching libtorrent.
+            defaults.set(99_999, forKey: PrefKey.connectionsLimit)
+            let clamped = TorrentEngine.currentConfiguration(resolvedDownloadPathOverride: "/tmp")
+            try TestRunner.assertEqual(clamped.connectionsLimit, Int32(Preferences.maximumConnections))
+
+            // 0 is "no connections" in libtorrent, never "unlimited".
+            defaults.set(0, forKey: PrefKey.connectionsLimit)
+            let floor = TorrentEngine.currentConfiguration(resolvedDownloadPathOverride: "/tmp")
+            try TestRunner.assertEqual(floor.connectionsLimit, 1)
+        }
+
+        TestRunner.run("Limite connessioni: l'avvio alza RLIMIT_NOFILE") {
+            // The inherited soft limit must not stay below the ceiling the user
+            // can configure, or accept() fails with EMFILE.
+            let before = FileDescriptorLimit.raise(desiredDescriptors: 400)
+            try TestRunner.assertNotNil(before)
+            if let before, let hardValue = currentHardFileLimit() {
+                let expected = min(rlim_t(400 + Int(FileDescriptorLimit.extraDescriptors)), hardValue)
+                try TestRunner.assertTrue(
+                    before >= expected || hardValue < expected,
+                    "Il limite soft deve arrivare almeno a 528 quando il massimo lo consente"
+                )
+            }
+        }
 
         TestRunner.run("Limiti per torrent: persistenza, rimozione, prune e JSON corrotto") {
             let defaults = Preferences.userDefaults

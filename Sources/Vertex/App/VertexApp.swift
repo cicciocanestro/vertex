@@ -8,6 +8,10 @@ struct VertexApp: App {
 
     init() {
         Preferences.registerDefaults()
+        // Runs before any window or session: libtorrent opens its listening
+        // sockets on session creation, and the inherited soft limit (256 on a
+        // stock macOS) is lower than the connection ceiling the user can set.
+        Preferences.raiseFileDescriptorLimit()
     }
 
     var body: some Scene {

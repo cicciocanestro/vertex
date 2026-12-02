@@ -497,3 +497,9 @@
 "DHT attivato" = "DHT enabled";
 "Il proxy SOCKS5 blocca il DHT per evitare leak DNS." = "The SOCKS5 proxy blocks DHT to prevent DNS leaks.";
 "Attiva «Consenti DHT con proxy SOCKS5» se il proxy supporta UDP ASSOCIATE." = "Enable «Allow DHT with SOCKS5 proxy» if the proxy supports UDP ASSOCIATE.";
+
+/* Connections limit */
+"Connessioni massime" = "Maximum connections";
+"Peer connessi contemporaneamente, tutti i torrent" = "Simultaneous peer connections across all torrents";
+"peer" = "peers";
+"Inserisci un valore tra 1 e %ld." = "Enter a value between 1 and %ld.";

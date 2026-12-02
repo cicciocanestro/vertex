@@ -104,7 +104,7 @@ shasum -a 256 -c Vertex-*.dmg.sha256
 - **Statistics tab**: per-torrent transfer figures plus session counters sampled from libtorrent (connected/TCP/uTP peers, payload, IP overhead, DHT nodes, disk queue and cache, uTP losses and timeouts, queued tracker announces).
 - **Watch folder**: monitor a folder for incoming `.torrent` files, start them automatically and move imported files safely to the macOS Trash.
 - **Menu bar item & Reduced speed mode**: native AppKit status-bar indicator with live speeds, pause/resume all, one-click temporary speed limits (*Turtle* mode, also in the bottom status bar) and window reopen after closing.
-- Global speed limits, active torrent queue, listening port, DHT, PEX, LSD, UPnP/NAT-PMP and hot-swappable uTP controls.
+- Global speed limits, a configurable ceiling on simultaneous peer connections (400 by default, applied at runtime), active torrent queue, listening port, DHT, PEX, LSD, UPnP/NAT-PMP and hot-swappable uTP controls. The app raises its own file-descriptor limit at launch so the connection ceiling is actually reachable.
 - **Refreshed UI**: settings sidebar, resizable inspector, per-row state pills (including queued and completed states), wide-window
   columns, actionable toasts and keyboard navigation (`↑`/`↓`).
 - **Interface binding**: pin the engine to one local address, so traffic only leaves through
@@ -389,7 +389,7 @@ before it can block a release (`VERTEX_WARNINGS_AS_ERRORS=0` opts out on a local
 CI uploads both, treats every compiler warning as an error, enforces a coverage
 floor, runs the suite under ThreadSanitizer and AddressSanitizer, and fuzzes the JSON
 escaping and UTF-8 validation used by the snapshot on every non-tag build. The suite
-(141 tests) covers formatters, snapshot JSON decoding, models, preferences, watch-folder Trash isolation, menu-bar controller state, reduced-speed limits, per-torrent speed limits and session statistics counters,
+(144 tests) covers formatters, snapshot JSON decoding, models, preferences, watch-folder Trash isolation, menu-bar controller state, reduced-speed limits, per-torrent speed limits and session statistics counters,
 the offline GeoIP tables (IPv4 and IPv6), the C++ bridge lifecycle, malformed magnet input, the engine (add,
 detail, priorities, pause/resume, PEX restart, shutdown), keyboard navigation, drag-and-drop,
 the adaptive polling policy, network reachability with a fake HTTP loader and command

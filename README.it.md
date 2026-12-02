@@ -105,7 +105,7 @@ shasum -a 256 -c Vertex-*.dmg.sha256
 - **Scheda Statistiche**: dati di trasferimento del torrent più i contatori di sessione campionati da libtorrent (peer connessi/TCP/uTP, payload, overhead IP, nodi DHT, coda e cache disco, perdite e timeout uTP, annunci ai tracker in coda).
 - **Cartella monitorata (Watch Folder)**: osserva una cartella per nuovi file `.torrent`, li avvia automaticamente e sposta nel Cestino i sorgenti elaborati.
 - **Menu bar e Modalità velocità ridotta**: icona nativa AppKit nella barra dei menu con velocità live, Pausa/Riprendi tutti, limiti temporanei con un clic (modalità *Tartaruga*, attivabile anche dalla barra inferiore) e riapertura della finestra anche dopo averla chiusa.
-- Limiti globali di velocità, coda dei torrent attivi, porta, DHT, PEX, LSD, UPnP/NAT-PMP e interruttore a caldo uTP.
+- Limiti globali di velocità, un tetto configurabile di connessioni peer contemporanee (400 predefinite, applicato a runtime), coda dei torrent attivi, porta, DHT, PEX, LSD, UPnP/NAT-PMP e interruttore a caldo uTP. L'app alza da sola il limite di file descriptor all'avvio, così il tetto di connessioni è davvero raggiungibile.
 - **Interfaccia rinnovata**: sidebar delle impostazioni, inspector ridimensionabile, pill di
   stato per riga (inclusi stati in coda e completato), colonne estese sulle finestre larghe, toast con azione e navigazione da
   tastiera (`↑`/`↓`).
@@ -393,7 +393,7 @@ locale prima di poter fermare una release (`VERTEX_WARNINGS_AS_ERRORS=0` lo disa
 toolchain locale). La CI carica entrambi, tratta ogni warning del compilatore come errore, impone una
 soglia di copertura, esegue la suite sotto ThreadSanitizer e AddressSanitizer e fa fuzzing
 di escaping JSON e validazione UTF-8 dello snapshot su ogni build non di release. La suite
-(141 test) copre formattatori, decodifica snapshot JSON, modelli, preferenze, isolamento nel Cestino della Watch Folder, controller menu bar, limiti di velocità ridotta, limiti di velocità per torrent e contatori di sessione,
+(144 test) copre formattatori, decodifica snapshot JSON, modelli, preferenze, isolamento nel Cestino della Watch Folder, controller menu bar, limiti di velocità ridotta, limiti di velocità per torrent e contatori di sessione,
 tabelle GeoIP offline (IPv4 e IPv6), ciclo vitale del bridge C++, magnet malformati,
 engine (aggiunta, dettaglio, priorità, pausa/ripresa, riavvio PEX, shutdown), navigazione da
 tastiera, drag&drop, politica di polling adattivo, raggiungibilità rete con loader HTTP finto

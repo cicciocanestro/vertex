@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.20.0] — 2026-12-02
+
+### English
+- **Configurable peer connection limit**: the ceiling on simultaneous connections was a constant (400) in the bridge. It is now a preference under **Settings → Performance** (1–2000, default 400), applied at runtime through the new `vt_set_connections_limit` and passed at startup through `vt_session_create_configured_v4` (v3 remains as a compatible wrapper).
+- **Reachable connection ceiling**: the app raises its own `RLIMIT_NOFILE` at launch to `connections_limit + 128`, so a process that inherited a low soft limit (256) can still reach the configured ceiling instead of failing `accept()` with `EMFILE`. No-op when the inherited limit is already higher.
+- 144 tests (was 141) and 442 localized keys.
+
+### Italiano
+- **Limite di connessioni configurabile**: il tetto di connessioni simultanee era una costante (400) nel bridge. Ora è una preferenza in **Impostazioni → Prestazioni** (1–2000, predefinito 400), applicata a runtime con la nuova `vt_set_connections_limit` e passata all'avvio da `vt_session_create_configured_v4` (la v3 resta come wrapper compatibile).
+- **Tetto di connessioni raggiungibile**: l'app alza da sola `RLIMIT_NOFILE` all'avvio a `connections_limit + 128`, così un processo che ha ereditato un limite soft basso (256) può comunque raggiungere il tetto configurato invece di fallire `accept()` con `EMFILE`. Nessun effetto quando il limite ereditato è già più alto.
+- 144 test (erano 141) e 442 chiavi localizzate.
+
 ## [1.19.1] — 2026-12-02
 
 ### English
