@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.21.0] — 2026-12-06
 
 ### English
 - **Self-derived peer fingerprint**: the `-VT<maj><min_base36><patch2>-` fingerprint was a hardcoded literal in the bridge that had to be updated by hand at every release. It is now derived from the same version string passed to the bridge (`vertex::peer_fingerprint_from_version`), so it can no longer drift from `CFBundleShortVersionString`; a new test pins the edge cases and cross-checks the derivation against `Resources/Info.plist`.
