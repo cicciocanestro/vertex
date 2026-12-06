@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.21.1] — 2026-12-06
+
+### English
+- **OpenSSL 3.5.10**: the bundled engine library moves from 3.5.9 to 3.5.10 (1 December 2026 security patch release, same 3.5 LTS train supported until April 2030). Picks up the client-relevant TLS/X.509 fixes of the batch (TLS 1.3 key-share out-of-bounds read, X.509 CRL distribution point handling, `PEM_X509_INFO_read_bio_ex` use-after-free) among a Low-severity group. No other engine dependency changed.
+- 147 tests and 442 localized keys (unchanged).
+
+### Italiano
+- **OpenSSL 3.5.10**: la libreria di motore inclusa passa da 3.5.9 a 3.5.10 (release di sicurezza dell'1 dicembre 2026, stesso treno 3.5 LTS supportato fino ad aprile 2030). Acquisisce le correzioni rilevanti per il client di quel gruppo (lettura out-of-bounds nei key-share TLS 1.3, gestione dei CRL distribution point X.509, use-after-free in `PEM_X509_INFO_read_bio_ex`) a bassa severità. Nessun'altra dipendenza del motore è cambiata.
+- 147 test e 442 chiavi localizzate (invariati).
+
 ## [1.21.0] — 2026-12-06
 
 ### English
