@@ -127,7 +127,12 @@ extension TorrentEngine {
                         let hadHealthError = self.proxyHealthError != nil
                         if self.proxyHealthError != newError {
                             self.proxyHealthError = newError
-                            if let newError, !Self.isProxyProtocolOrAuthError(currentProxy.error) {
+                            if let newError,
+                                !Self.isProxyProtocolOrAuthError(
+                                    code: currentProxy.errorCode,
+                                    raw: currentProxy.error
+                                )
+                            {
                                 self.pollState.stats.proxy.error = newError
                             }
                         }
@@ -135,7 +140,7 @@ extension TorrentEngine {
                         // wipe a SOCKS5 authentication, protocol or configuration error.
                         if isReachable,
                             self.hasSession,
-                            !Self.isProxyProtocolOrAuthError(currentProxy.error),
+                            !Self.isProxyProtocolOrAuthError(code: currentProxy.errorCode, raw: currentProxy.error),
                             hadHealthError || !currentProxy.error.isEmpty
                         {
                             self.pollState.stats.proxy.error = ""
@@ -155,6 +160,17 @@ extension TorrentEngine {
         }
 
         apply(snapshot)
+    }
+
+    /// Code-first classification: the fail-closed configuration errors carry
+    /// explicit VT_ERR_* codes from the bridge and never depend on the message
+    /// text. Transport-level SOCKS5 errors keep VT_ERR_NONE and fall back to
+    /// the substring classification of their libtorrent-provided text.
+    nonisolated static func isProxyProtocolOrAuthError(code: Int, raw: String) -> Bool {
+        if code == VT_ERR_PROXY_HOST_INVALID || code == VT_ERR_PROXY_PORT_INVALID {
+            return true
+        }
+        return isProxyProtocolOrAuthError(raw)
     }
 
     nonisolated static func isProxyProtocolOrAuthError(_ raw: String) -> Bool {
@@ -447,7 +463,9 @@ extension TorrentEngine {
         var next = pollState
         next.torrents = snapshot.torrents
         next.stats = snapshot.stats
-        if !snapshot.stats.proxy.error.isEmpty, Self.isProxyProtocolOrAuthError(snapshot.stats.proxy.error) {
+        if !snapshot.stats.proxy.error.isEmpty,
+            Self.isProxyProtocolOrAuthError(code: snapshot.stats.proxy.errorCode, raw: snapshot.stats.proxy.error)
+        {
             next.stats.proxy.error = snapshot.stats.proxy.error
         } else if let proxyHealthError {
             next.stats.proxy.error = proxyHealthError

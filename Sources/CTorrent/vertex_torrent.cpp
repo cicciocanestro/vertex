@@ -68,11 +68,12 @@ namespace fs = std::filesystem;
     {                                                                           \
         try                                                                     \
         {                                                                       \
-            (session_ptr)->last_error = e.what();                               \
+            set_last_error((session_ptr), VT_ERR_NONE, e.what());               \
         }                                                                       \
         catch (...)                                                             \
         {                                                                       \
             (session_ptr)->last_error.clear();                                  \
+            (session_ptr)->last_error_code = VT_ERR_NONE;                       \
         }                                                                       \
         return fallback;                                                        \
     }                                                                           \
@@ -80,11 +81,12 @@ namespace fs = std::filesystem;
     {                                                                           \
         try                                                                     \
         {                                                                       \
-            (session_ptr)->last_error = "Errore sconosciuto";                   \
+            set_last_error((session_ptr), VT_ERR_UNKNOWN, "Errore sconosciuto");\
         }                                                                       \
         catch (...)                                                             \
         {                                                                       \
             (session_ptr)->last_error.clear();                                  \
+            (session_ptr)->last_error_code = VT_ERR_NONE;                       \
         }                                                                       \
         return fallback;                                                        \
     }
@@ -408,6 +410,9 @@ struct vt_session
     bool stats_sampled = false;
     // Synchronous operation error, read and cleared by vt_last_error().
     std::string last_error;
+    // VT_ERR_* code for last_error: VT_ERR_NONE when the text comes from
+    // libtorrent or POSIX, an explicit code when the bridge generated it.
+    int last_error_code = VT_ERR_NONE;
     // Asynchronous add_torrent/torrent_error/storage alerts, surfaced once by
     // the snapshot. A queue, not a single slot: with several torrents failing
     // between two polls, a single string silently lost all but one message.
@@ -444,6 +449,9 @@ struct vt_session
     std::string proxy_user;
     std::string proxy_password;
     std::string proxy_error;
+    // VT_ERR_* code for proxy_error: set by the fail-closed guard, VT_ERR_NONE
+    // for transport-level SOCKS5 errors reported by libtorrent alerts.
+    int proxy_error_code = VT_ERR_NONE;
     // Ids of torrents removed by the user: late resume-data alerts must not recreate their files.
     // Bounded FIFO: such alerts only arrive shortly after the removal. The set
     // mirrors the deque so membership tests stay O(1) instead of scanning the
@@ -505,6 +513,23 @@ struct session_lock
 };
 
 #define VT_LOCK_SESSION(value) session_lock vt_session_lock_guard_((value))
+
+// Records a bridge-generated failure together with its explicit VT_ERR_* code.
+// Errors coming from libtorrent or POSIX (exception texts, error_code
+// messages) use VT_ERR_NONE so the UI classifies them by message.
+void set_last_error(vt_session* session, int code, std::string_view message)
+{
+    session->last_error = std::string(message);
+    session->last_error_code = code;
+}
+
+// Records the proxy status error with its code; the pair is always updated
+// together so a stale code can never outlive its message.
+void set_proxy_error(vt_session* session, int code, std::string_view message)
+{
+    session->proxy_error = std::string(message);
+    session->proxy_error_code = code;
+}
 
 lt::torrent_handle find_handle(vt_session* session, std::string const& id)
 {
@@ -769,12 +794,15 @@ bool configure_proxy_pack(vt_session* session,
                           int port,
                           const char* username,
                           const char* password,
-                          const char** out_error = nullptr)
+                          const char** out_error = nullptr,
+                          int* out_error_code = nullptr)
 {
     if (proxy_type != 0 && proxy_type != 1)
     {
         if (out_error)
             *out_error = "Parametri non validi";
+        if (out_error_code)
+            *out_error_code = VT_ERR_INVALID_PARAMS;
         return false;
     }
 
@@ -785,12 +813,16 @@ bool configure_proxy_pack(vt_session* session,
         {
             if (out_error)
                 *out_error = "Host proxy non valido";
+            if (out_error_code)
+                *out_error_code = VT_ERR_PROXY_HOST_INVALID;
             return false;
         }
         if (port <= 0 || port > 65535)
         {
             if (out_error)
                 *out_error = "Porta proxy fuori intervallo (1–65535).";
+            if (out_error_code)
+                *out_error_code = VT_ERR_PROXY_PORT_INVALID;
             return false;
         }
 
@@ -801,6 +833,7 @@ bool configure_proxy_pack(vt_session* session,
         session->proxy_user = (username && *username) ? username : "";
         session->proxy_password = (password && *password) ? password : "";
         session->proxy_error.clear();
+        session->proxy_error_code = VT_ERR_NONE;
 
         // libtorrent offers username/password authentication only when the
         // proxy type is socks5_pw AND the username is non-empty
@@ -847,6 +880,7 @@ bool configure_proxy_pack(vt_session* session,
         session->proxy_user.clear();
         session->proxy_password.clear();
         session->proxy_error.clear();
+        session->proxy_error_code = VT_ERR_NONE;
 
         settings.set_int(lt::settings_pack::proxy_type, lt::settings_pack::none);
         settings.set_str(lt::settings_pack::proxy_hostname, "");
@@ -984,7 +1018,7 @@ int add_torrent_common(vt_session* session,
     std::string const destination = normalized_save_path(requested, session->default_save_path);
     if (!is_usable_directory(destination))
     {
-        session->last_error = "La cartella di destinazione non è scrivibile.";
+        set_last_error(session, VT_ERR_DESTINATION_NOT_WRITABLE, "La cartella di destinazione non è scrivibile.");
         return -1;
     }
     params.save_path = destination;
@@ -1011,7 +1045,7 @@ int add_torrent_common(vt_session* session,
     auto const added_handle = session->session->add_torrent(std::move(params), add_ec);
     if (add_ec)
     {
-        session->last_error = add_ec.message();
+        set_last_error(session, VT_ERR_NONE, add_ec.message());
         return -1;
     }
     unmark_removed_hashes(session, added_hashes);
@@ -1382,8 +1416,10 @@ vt_session* vt_session_create_configured_v4(const char* download_dir,
             // can leave over clearnet during startup. A missing host or invalid
             // port is an error, not a reason to start in clearnet or on :1080.
             const char* proxy_config_error = nullptr;
+            int proxy_config_code = VT_ERR_NONE;
             if (!configure_proxy_pack(session.get(), settings, proxy_type, proxy_host,
-                                      proxy_port, proxy_user, proxy_password, &proxy_config_error))
+                                      proxy_port, proxy_user, proxy_password, &proxy_config_error,
+                                      &proxy_config_code))
             {
                 if (error_message)
                 {
@@ -2214,7 +2250,7 @@ void vt_session_poll(vt_session* session)
                 // otherwise a late connection error from the previous endpoint
                 // overwrites the fail-closed configuration reason.
                 if (socks->error && session->proxy_type == 1 && !session->proxy_config_guard_paused)
-                    session->proxy_error = socks->error.message();
+                    set_proxy_error(session, VT_ERR_NONE, socks->error.message());
             }
             else if (auto* update = lt::alert_cast<lt::state_update_alert>(alert))
             {
@@ -2435,7 +2471,8 @@ char* vt_snapshot_json(vt_session* session)
         out << "\"hostname\":\"" << json_escape(session->proxy_host) << "\",";
         out << "\"port\":" << session->proxy_port << ",";
         out << "\"auth\":" << (session->proxy_auth ? "true" : "false") << ",";
-        out << "\"error\":\"" << json_escape(session->proxy_error) << "\"";
+        out << "\"error\":\"" << json_escape(session->proxy_error)
+            << "\",\"error_code\":" << session->proxy_error_code;
         out << "},";
         out << "\"portmap\":{";
         out << "\"tcp\":{\"mapped\":" << (session->tcp.mapped ? "true" : "false")
@@ -2672,6 +2709,85 @@ char* vt_detail_json(vt_session* session, const char* torrent_id_value)
     }
 }
 
+int vt_last_error_code(vt_session* session)
+{
+    if (!session)
+        return VT_ERR_NONE;
+    VT_LOCK_SESSION(session);
+    // Read-only by contract: vt_last_error clears both the message and the
+    // code, so callers must read the code first.
+    return session->last_error_code;
+}
+
+char* vt_error_message(int code)
+{
+    char const* message = nullptr;
+    switch (code)
+    {
+    case VT_ERR_UNKNOWN:
+        message = "Errore sconosciuto";
+        break;
+    case VT_ERR_INVALID_PARAMS:
+        message = "Parametri non validi";
+        break;
+    case VT_ERR_TORRENT_NOT_FOUND:
+        message = "Torrent non trovato";
+        break;
+    case VT_ERR_UNSUPPORTED_COMMAND:
+        message = "Comando non supportato";
+        break;
+    case VT_ERR_MAGNET_URI_TOO_LONG:
+        message = "Magnet URI exceeds maximum size";
+        break;
+    case VT_ERR_TORRENT_PATH_NOT_REGULAR:
+        message = "Torrent path is not a regular file";
+        break;
+    case VT_ERR_TORRENT_STAT_FAILED:
+        message = "Cannot stat torrent file";
+        break;
+    case VT_ERR_TORRENT_FILE_TOO_LARGE:
+        message = "Torrent file exceeds maximum size";
+        break;
+    case VT_ERR_TRACKER_URL_TOO_LONG:
+        message = "URL del tracker troppo lungo";
+        break;
+    case VT_ERR_TRACKER_URL_INVALID:
+        message = "URL del tracker non valido";
+        break;
+    case VT_ERR_TOO_MANY_TRACKERS:
+        message = "Troppi tracker";
+        break;
+    case VT_ERR_METADATA_UNAVAILABLE:
+        message = "Metadati non disponibili";
+        break;
+    case VT_ERR_DESTINATION_NOT_DIRECTORY:
+        message = "La destinazione non è una cartella.";
+        break;
+    case VT_ERR_DESTINATION_NOT_WRITABLE:
+        message = "La cartella di destinazione non è scrivibile.";
+        break;
+    case VT_ERR_FILE_EXISTS_IN_DESTINATION:
+        message = "Esiste già un file con lo stesso nome nella cartella di destinazione.";
+        break;
+    case VT_ERR_PROXY_HOST_INVALID:
+        message = "Host proxy non valido";
+        break;
+    case VT_ERR_PROXY_PORT_INVALID:
+        message = "Porta proxy fuori intervallo (1–65535).";
+        break;
+    default:
+        return nullptr;
+    }
+    try
+    {
+        return ::strdup(message);
+    }
+    catch (...)
+    {
+        return nullptr;
+    }
+}
+
 char* vt_last_error(vt_session* session)
 {
     if (!session)
@@ -2679,6 +2795,7 @@ char* vt_last_error(vt_session* session)
     VT_LOCK_SESSION(session);
     auto text = session->last_error;
     session->last_error.clear();
+    session->last_error_code = VT_ERR_NONE;
     return ::strdup(text.c_str());
 }
 
@@ -2732,7 +2849,7 @@ int vt_add_magnet(vt_session* session,
     VT_LOCK_SESSION(session);
     if (!uri)
     {
-        session->last_error = "Parametri non validi";
+        set_last_error(session, VT_ERR_INVALID_PARAMS, "Parametri non validi");
         return -1;
     }
 
@@ -2741,7 +2858,7 @@ int vt_add_magnet(vt_session* session,
     std::size_t uri_len = std::strlen(uri);
     if (uri_len > MAX_MAGNET_URI)
     {
-        session->last_error = "Magnet URI exceeds maximum size";
+        set_last_error(session, VT_ERR_MAGNET_URI_TOO_LONG, "Magnet URI exceeds maximum size");
         return -1;
     }
 
@@ -2751,7 +2868,7 @@ int vt_add_magnet(vt_session* session,
         auto params = lt::parse_magnet_uri(lt::string_view(uri), ec);
         if (ec)
         {
-            session->last_error = ec.message();
+            set_last_error(session, VT_ERR_NONE, ec.message());
             return -1;
         }
 
@@ -2771,7 +2888,7 @@ int vt_add_torrent_file(vt_session* session,
     VT_LOCK_SESSION(session);
     if (!path)
     {
-        session->last_error = "Parametri non validi";
+        set_last_error(session, VT_ERR_INVALID_PARAMS, "Parametri non validi");
         return -1;
     }
 
@@ -2786,19 +2903,19 @@ int vt_add_torrent_file(vt_session* session,
         std::error_code ec_fs;
         if (!fs::is_regular_file(canonical, ec_fs))
         {
-            session->last_error = "Torrent path is not a regular file";
+            set_last_error(session, VT_ERR_TORRENT_PATH_NOT_REGULAR, "Torrent path is not a regular file");
             return -1;
         }
         auto file_size = fs::file_size(canonical, ec_fs);
         if (ec_fs)
         {
-            session->last_error = "Cannot stat torrent file";
+            set_last_error(session, VT_ERR_TORRENT_STAT_FAILED, "Cannot stat torrent file");
             return -1;
         }
         constexpr std::uintmax_t MAX_TORRENT_FILE = 10 * 1024 * 1024; // 10 MiB
         if (file_size > MAX_TORRENT_FILE)
         {
-            session->last_error = "Torrent file exceeds maximum size";
+            set_last_error(session, VT_ERR_TORRENT_FILE_TOO_LARGE, "Torrent file exceeds maximum size");
             return -1;
         }
         canonical_path = canonical.string();
@@ -2808,7 +2925,7 @@ int vt_add_torrent_file(vt_session* session,
         auto params = lt::load_torrent_file(path, ec, lt::load_torrent_limits{});
         if (ec)
         {
-            session->last_error = ec.message();
+            set_last_error(session, VT_ERR_NONE, ec.message());
             return -1;
         }
 
@@ -2827,7 +2944,7 @@ int vt_add_peer(vt_session* session,
     VT_LOCK_SESSION(session);
     if (!torrent_id_value || !host || port <= 0 || port > 65535)
     {
-        session->last_error = "Parametri non validi";
+        set_last_error(session, VT_ERR_INVALID_PARAMS, "Parametri non validi");
         return -1;
     }
 
@@ -2836,7 +2953,7 @@ int vt_add_peer(vt_session* session,
         auto handle = find_handle(session, torrent_id_value);
         if (!handle.is_valid())
         {
-            session->last_error = "Torrent non trovato";
+            set_last_error(session, VT_ERR_TORRENT_NOT_FOUND, "Torrent non trovato");
             return -1;
         }
 
@@ -2844,7 +2961,7 @@ int vt_add_peer(vt_session* session,
         auto address = lt::make_address(host, ec);
         if (ec)
         {
-            session->last_error = ec.message();
+            set_last_error(session, VT_ERR_NONE, ec.message());
             return -1;
         }
 
@@ -2898,7 +3015,7 @@ int vt_control(vt_session* session, const char* torrent_id_value, const char* ac
     VT_LOCK_SESSION(session);
     if (!torrent_id_value || !action)
     {
-        session->last_error = "Parametri non validi";
+        set_last_error(session, VT_ERR_INVALID_PARAMS, "Parametri non validi");
         return -1;
     }
 
@@ -2907,7 +3024,7 @@ int vt_control(vt_session* session, const char* torrent_id_value, const char* ac
         auto handle = find_handle(session, torrent_id_value);
         if (!handle.is_valid())
         {
-            session->last_error = "Torrent non trovato";
+            set_last_error(session, VT_ERR_TORRENT_NOT_FOUND, "Torrent non trovato");
             return -1;
         }
 
@@ -3019,7 +3136,7 @@ int vt_control(vt_session* session, const char* torrent_id_value, const char* ac
         }
 
         case ControlAction::unknown:
-            session->last_error = "Comando non supportato";
+            set_last_error(session, VT_ERR_UNSUPPORTED_COMMAND, "Comando non supportato");
             return -1;
         }
 
@@ -3035,7 +3152,7 @@ int vt_set_trackers(vt_session* session, const char* torrent_id_value, const cha
     VT_LOCK_SESSION(session);
     if (!torrent_id_value || !urls)
     {
-        session->last_error = "Parametri non validi";
+        set_last_error(session, VT_ERR_INVALID_PARAMS, "Parametri non validi");
         return -1;
     }
 
@@ -3049,7 +3166,7 @@ int vt_set_trackers(vt_session* session, const char* torrent_id_value, const cha
         auto handle = find_handle(session, torrent_id_value);
         if (!handle.is_valid())
         {
-            session->last_error = "Torrent non trovato";
+            set_last_error(session, VT_ERR_TORRENT_NOT_FOUND, "Torrent non trovato");
             return -1;
         }
 
@@ -3064,7 +3181,7 @@ int vt_set_trackers(vt_session* session, const char* torrent_id_value, const cha
 
             if (line.size() > max_url_length)
             {
-                session->last_error = "URL del tracker troppo lungo";
+                set_last_error(session, VT_ERR_TRACKER_URL_TOO_LONG, "URL del tracker troppo lungo");
                 return -1;
             }
             // Require a valid RFC 3986 scheme and a non-empty host: libtorrent
@@ -3072,12 +3189,12 @@ int vt_set_trackers(vt_session* session, const char* torrent_id_value, const cha
             // see the tracker disappear after a restart.
             if (!is_valid_tracker_url_syntax(line))
             {
-                session->last_error = "URL del tracker non valido";
+                set_last_error(session, VT_ERR_TRACKER_URL_INVALID, "URL del tracker non valido");
                 return -1;
             }
             if (entries.size() >= max_trackers)
             {
-                session->last_error = "Troppi tracker";
+                set_last_error(session, VT_ERR_TOO_MANY_TRACKERS, "Troppi tracker");
                 return -1;
             }
             entries.emplace_back(line);
@@ -3097,7 +3214,7 @@ int vt_set_file_priority(vt_session* session, const char* torrent_id_value, int 
     VT_LOCK_SESSION(session);
     if (!torrent_id_value || file_index < 0 || priority < 0 || priority > 7)
     {
-        session->last_error = "Parametri non validi";
+        set_last_error(session, VT_ERR_INVALID_PARAMS, "Parametri non validi");
         return -1;
     }
 
@@ -3106,18 +3223,18 @@ int vt_set_file_priority(vt_session* session, const char* torrent_id_value, int 
         auto handle = find_handle(session, torrent_id_value);
         if (!handle.is_valid())
         {
-            session->last_error = "Torrent non trovato";
+            set_last_error(session, VT_ERR_TORRENT_NOT_FOUND, "Torrent non trovato");
             return -1;
         }
         auto info = handle.torrent_file();
         if (!info)
         {
-            session->last_error = "Metadati non disponibili";
+            set_last_error(session, VT_ERR_METADATA_UNAVAILABLE, "Metadati non disponibili");
             return -1;
         }
         if (file_index >= info->layout().num_files())
         {
-            session->last_error = "Parametri non validi";
+            set_last_error(session, VT_ERR_INVALID_PARAMS, "Parametri non validi");
             return -1;
         }
         handle.file_priority(lt::file_index_t(file_index),
@@ -3136,7 +3253,7 @@ int vt_set_all_file_priorities(vt_session* session, const char* torrent_id_value
     VT_LOCK_SESSION(session);
     if (!torrent_id_value || priority < 0 || priority > 7)
     {
-        session->last_error = "Parametri non validi";
+        set_last_error(session, VT_ERR_INVALID_PARAMS, "Parametri non validi");
         return -1;
     }
 
@@ -3145,13 +3262,13 @@ int vt_set_all_file_priorities(vt_session* session, const char* torrent_id_value
         auto handle = find_handle(session, torrent_id_value);
         if (!handle.is_valid())
         {
-            session->last_error = "Torrent non trovato";
+            set_last_error(session, VT_ERR_TORRENT_NOT_FOUND, "Torrent non trovato");
             return -1;
         }
         auto info = handle.torrent_file();
         if (!info)
         {
-            session->last_error = "Metadati non disponibili";
+            set_last_error(session, VT_ERR_METADATA_UNAVAILABLE, "Metadati non disponibili");
             return -1;
         }
         int const count = info->layout().num_files();
@@ -3176,7 +3293,7 @@ int vt_set_torrent_limits(vt_session* session,
     VT_LOCK_SESSION(session);
     if (!torrent_id_value)
     {
-        session->last_error = "Parametri non validi";
+        set_last_error(session, VT_ERR_INVALID_PARAMS, "Parametri non validi");
         return -1;
     }
 
@@ -3185,7 +3302,7 @@ int vt_set_torrent_limits(vt_session* session,
         auto handle = find_handle(session, torrent_id_value);
         if (!handle.is_valid())
         {
-            session->last_error = "Torrent non trovato";
+            set_last_error(session, VT_ERR_TORRENT_NOT_FOUND, "Torrent non trovato");
             return -1;
         }
         // libtorrent treats 0 as "no limit"; negative values reach the same
@@ -3211,7 +3328,7 @@ int vt_move_storage(vt_session* session, const char* torrent_id_value, const cha
     VT_LOCK_SESSION(session);
     if (!torrent_id_value || !save_path || !*save_path)
     {
-        session->last_error = "Parametri non validi";
+        set_last_error(session, VT_ERR_INVALID_PARAMS, "Parametri non validi");
         return -1;
     }
 
@@ -3220,14 +3337,14 @@ int vt_move_storage(vt_session* session, const char* torrent_id_value, const cha
         auto handle = find_handle(session, torrent_id_value);
         if (!handle.is_valid())
         {
-            session->last_error = "Torrent non trovato";
+            set_last_error(session, VT_ERR_TORRENT_NOT_FOUND, "Torrent non trovato");
             return -1;
         }
 
         std::string const destination = normalized_save_path(save_path, "");
         if (destination.empty() || !is_usable_directory(destination))
         {
-            session->last_error = "La cartella di destinazione non è scrivibile.";
+            set_last_error(session, VT_ERR_DESTINATION_NOT_WRITABLE, "La cartella di destinazione non è scrivibile.");
             return -1;
         }
 
@@ -3248,7 +3365,7 @@ int vt_move_storage(vt_session* session, const char* torrent_id_value, const cha
                 fs::path target_file = fs::path(destination) / storage.file_path(lt::file_index_t(i));
                 if (fs::exists(target_file, ec) && !ec)
                 {
-                    session->last_error = "Esiste già un file con lo stesso nome nella cartella di destinazione.";
+                    set_last_error(session, VT_ERR_FILE_EXISTS_IN_DESTINATION, "Esiste già un file con lo stesso nome nella cartella di destinazione.");
                     return -1;
                 }
             }
@@ -3278,12 +3395,12 @@ int vt_apply_settings_ex(vt_session* session,
         std::string requested_bind;
         if (!normalize_bind_address_c(bind_address, requested_bind))
         {
-            session->last_error = "Parametri non validi";
+            set_last_error(session, VT_ERR_INVALID_PARAMS, "Parametri non validi");
             return -1;
         }
         if (listen_port > 65535)
         {
-            session->last_error = "Parametri non validi";
+            set_last_error(session, VT_ERR_INVALID_PARAMS, "Parametri non validi");
             return -1;
         }
 
@@ -3440,7 +3557,7 @@ int vt_apply_proxy_settings(vt_session* session,
     {
         if (proxy_type != 0 && proxy_type != 1)
         {
-            session->last_error = "Parametri non validi";
+            set_last_error(session, VT_ERR_INVALID_PARAMS, "Parametri non validi");
             return -1;
         }
 
@@ -3454,10 +3571,14 @@ int vt_apply_proxy_settings(vt_session* session,
 
         lt::settings_pack settings;
         const char* proxy_config_error = nullptr;
+        int proxy_config_code = VT_ERR_NONE;
         if (!configure_proxy_pack(session, settings, proxy_type, hostname, port, username, password,
-                                  &proxy_config_error))
+                                  &proxy_config_error, &proxy_config_code))
         {
-            session->last_error = proxy_config_error ? proxy_config_error : "Host proxy non valido";
+            set_last_error(
+                session,
+                proxy_config_error ? proxy_config_code : VT_ERR_PROXY_HOST_INVALID,
+                proxy_config_error ? proxy_config_error : "Host proxy non valido");
             return -1;
         }
 
@@ -3639,10 +3760,28 @@ void vt_clear_proxy_error(vt_session* session)
         return;
     VT_LOCK_SESSION(session);
     if (!session->proxy_config_guard_paused)
+    {
         session->proxy_error.clear();
+        session->proxy_error_code = VT_ERR_NONE;
+        session->proxy_error_code = VT_ERR_NONE;
+    }
 }
 
 void vt_fail_close_proxy(vt_session* session, const char* error_reason)
+{
+    // Legacy entry point: derive the code from the two canonical reasons the
+    // Swift layer used before vt_fail_close_proxy_ex existed.
+    int const code = error_reason != nullptr
+        && std::string_view(error_reason) == "Porta proxy fuori intervallo (1–65535)."
+        ? VT_ERR_PROXY_PORT_INVALID
+        : error_reason != nullptr
+            && std::string_view(error_reason) == "Host proxy non valido"
+        ? VT_ERR_PROXY_HOST_INVALID
+        : VT_ERR_INVALID_PARAMS;
+    vt_fail_close_proxy_ex(session, code, error_reason);
+}
+
+void vt_fail_close_proxy_ex(vt_session* session, int error_code, const char* error_reason)
 {
     if (!session || !session->session)
         return;
@@ -3657,9 +3796,10 @@ void vt_fail_close_proxy(vt_session* session, const char* error_reason)
         session->proxy_port = 0;
         session->proxy_user.clear();
         session->proxy_password.clear();
-        session->proxy_error = (error_reason && *error_reason)
-            ? error_reason
-            : "Host proxy non valido";
+        set_proxy_error(
+            session,
+            error_code,
+            (error_reason && *error_reason) ? error_reason : "Host proxy non valido");
         session->dht_nodes = 0;
         reset_portmap_state(session);
 
@@ -3705,7 +3845,7 @@ int vt_set_default_save_path(vt_session* session, const char* path)
     VT_LOCK_SESSION(session);
     if (!path || !*path)
     {
-        session->last_error = "Parametri non validi";
+        set_last_error(session, VT_ERR_INVALID_PARAMS, "Parametri non validi");
         return -1;
     }
 
@@ -3714,7 +3854,7 @@ int vt_set_default_save_path(vt_session* session, const char* path)
         std::string const trimmed = trim_ascii_whitespace(path);
         if (trimmed.empty())
         {
-            session->last_error = "Parametri non validi";
+            set_last_error(session, VT_ERR_INVALID_PARAMS, "Parametri non validi");
             return -1;
         }
 
@@ -3730,7 +3870,7 @@ int vt_set_default_save_path(vt_session* session, const char* path)
             auto const pre_st = fs::status(fs::path(pre_check), pre_ec);
             if (!pre_ec && !fs::is_directory(pre_st))
             {
-                session->last_error = "La destinazione non è una cartella.";
+                set_last_error(session, VT_ERR_DESTINATION_NOT_DIRECTORY, "La destinazione non è una cartella.");
                 return -1;
             }
         }
@@ -3738,7 +3878,7 @@ int vt_set_default_save_path(vt_session* session, const char* path)
         std::string const normalized = normalized_save_path(trimmed, "");
         if (normalized.empty())
         {
-            session->last_error = "Parametri non validi";
+            set_last_error(session, VT_ERR_INVALID_PARAMS, "Parametri non validi");
             return -1;
         }
 
@@ -3747,17 +3887,17 @@ int vt_set_default_save_path(vt_session* session, const char* path)
         fs::create_directories(target, ec);
         if (ec)
         {
-            session->last_error = ec.message();
+            set_last_error(session, VT_ERR_NONE, ec.message());
             return -1;
         }
         if (!fs::is_directory(target, ec) || ec)
         {
-            session->last_error = "La destinazione non è una cartella.";
+            set_last_error(session, VT_ERR_DESTINATION_NOT_DIRECTORY, "La destinazione non è una cartella.");
             return -1;
         }
         if (::access(target.c_str(), W_OK | X_OK) != 0)
         {
-            session->last_error = "La cartella di destinazione non è scrivibile.";
+            set_last_error(session, VT_ERR_DESTINATION_NOT_WRITABLE, "La cartella di destinazione non è scrivibile.");
             return -1;
         }
         session->default_save_path = target.string();

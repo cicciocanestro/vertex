@@ -523,6 +523,7 @@ package final class TorrentEngine: ObservableObject {
             }
             if outcome.code != 0 {
                 let message = self.localizedError(
+                    outcome.errorCode,
                     outcome.error.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                         ? L("Errore sconosciuto.")
                         : outcome.error

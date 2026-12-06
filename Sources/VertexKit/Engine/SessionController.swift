@@ -10,6 +10,16 @@ package struct SessionCreationOutcome: Sendable {
 package struct SessionOperationOutcome: Sendable {
     package let code: Int32
     package let error: String
+    /// Explicit VT_ERR_* code reported by the bridge: VT_ERR_NONE when the
+    /// failure text comes from libtorrent or POSIX and must be classified by
+    /// message.
+    package let errorCode: Int
+
+    package init(code: Int32, error: String, errorCode: Int = VT_ERR_NONE) {
+        self.code = code
+        self.error = error
+        self.errorCode = errorCode
+    }
 }
 
 /// Owns the libtorrent session pointer.
@@ -145,20 +155,26 @@ package actor SessionController {
         guard let pointer else {
             return SessionOperationOutcome(code: -1, error: "Motore non disponibile.")
         }
-        let code = operation(pointer)
-        let error = code != 0 ? Self.readLastError(pointer) : ""
-        if code != 0 {
-            Log.session.debug("operation failed (\(code)): \(error, privacy: .private)")
+        let result = operation(pointer)
+        let failure = result != 0 ? Self.readLastError(pointer) : (code: VT_ERR_NONE, message: "")
+        if result != 0 {
+            Log.session.debug("operation failed (\(result)): \(failure.message, privacy: .private)")
         }
-        return SessionOperationOutcome(code: code, error: error)
+        return SessionOperationOutcome(
+            code: result,
+            error: failure.message,
+            errorCode: failure.code
+        )
     }
 
     // MARK: - Bridge helpers (no actor state)
 
-    nonisolated static func readLastError(_ session: OpaquePointer) -> String {
-        guard let pointer = vt_last_error(session) else { return "" }
+    nonisolated static func readLastError(_ session: OpaquePointer) -> (code: Int, message: String) {
+        // The code must be read before the message: vt_last_error clears both.
+        let code = Int(vt_last_error_code(session))
+        guard let pointer = vt_last_error(session) else { return (Int(VT_ERR_NONE), "") }
         defer { vt_free_string(pointer) }
-        return String(cString: pointer)
+        return (code, String(cString: pointer))
     }
 
     nonisolated static func readSnapshot(_ session: OpaquePointer) -> VertexSnapshot? {

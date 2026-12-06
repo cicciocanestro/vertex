@@ -750,6 +750,103 @@ enum CTorrentBridgeTests {
             )
         }
 
+        TestRunner.run("Bridge: i codici d'errore espliciti sostituiscono il matching per sottostringa") {
+            try withRawSession(port: Int32(try TestsSupport.freeTCPPort())) { session, _, downloadDir, _ in
+                // Nessun errore pendente: il codice resta Int32(VT_ERR_NONE).
+                try TestRunner.assertEqual(
+                    vt_last_error_code(session), Int32(VT_ERR_NONE),
+                    "Una sessione appena creata non deve riportare codici d'errore"
+                )
+
+                // Torrent inesistente: codice esplicito + messaggio canonico.
+                _ = "id-inesistente".withCString { id in
+                    "pause".withCString { action in
+                        vt_control(session, id, action)
+                    }
+                }
+                try TestRunner.assertEqual(
+                    vt_last_error_code(session), Int32(VT_ERR_TORRENT_NOT_FOUND),
+                    "vt_control su un torrent assente deve riportare Int32(VT_ERR_TORRENT_NOT_FOUND)"
+                )
+                let message = try TestRunner.assertNotNil(
+                    vt_last_error(session),
+                    "vt_last_error deve restituire il messaggio del torrent assente"
+                )
+                try TestRunner.assertEqual(String(cString: message), "Torrent non trovato")
+                vt_free_string(message)
+                // vt_last_error cancella messaggio e codice insieme.
+                try TestRunner.assertEqual(
+                    vt_last_error_code(session), Int32(VT_ERR_NONE),
+                    "Dopo la lettura del messaggio il codice deve essere azzerato"
+                )
+
+                // vt_error_message: fonte unica dei messaggi canonici.
+                try TestRunner.assertTrue(
+                    vt_error_message(Int32(VT_ERR_NONE)) == nil,
+                    "vt_error_message(VT_ERR_NONE) deve restituire NULL"
+                )
+                for (code, expected) in [
+                    (Int32(VT_ERR_INVALID_PARAMS), "Parametri non validi"),
+                    (Int32(VT_ERR_TORRENT_NOT_FOUND), "Torrent non trovato"),
+                    (Int32(VT_ERR_PROXY_PORT_INVALID), "Porta proxy fuori intervallo (1–65535)."),
+                ] {
+                    let canonical = try TestRunner.assertNotNil(
+                        vt_error_message(code),
+                        "vt_error_message deve coprire il codice \(code)"
+                    )
+                    try TestRunner.assertEqual(String(cString: canonical), expected)
+                    vt_free_string(canonical)
+                }
+
+                // La destinazione che esiste ma non è una cartella: codice dedicato.
+                let filePath = (downloadDir as NSURL).appendingPathComponent("not-a-dir")!.path
+                try Data("x".utf8).write(to: URL(fileURLWithPath: filePath))
+                _ = filePath.withCString { vt_set_default_save_path(session, $0) }
+                try TestRunner.assertEqual(
+                    vt_last_error_code(session), Int32(VT_ERR_DESTINATION_NOT_DIRECTORY),
+                    "Un percorso-file come destinazione deve riportare Int32(VT_ERR_DESTINATION_NOT_DIRECTORY)"
+                )
+                if let leftover = vt_last_error(session) { vt_free_string(leftover) }
+
+                // vt_fail_close_proxy_ex: il codice esplicito viaggia nello snapshot
+                // anche quando il messaggio non corrisponde a nessuno dei canonici.
+                "Host proxy non valido".withCString { reason in
+                    vt_fail_close_proxy_ex(session, Int32(VT_ERR_PROXY_PORT_INVALID), reason)
+                }
+                let cSnapshot = try TestRunner.assertNotNil(
+                    vt_snapshot_json(session),
+                    "vt_snapshot_json deve restituire un puntatore non nullo"
+                )
+                let snapshot = try JSONDecoder().decode(
+                    VertexSnapshot.self,
+                    from: Data(String(cString: cSnapshot).utf8)
+                )
+                vt_free_string(cSnapshot)
+                try TestRunner.assertEqual(
+                    snapshot.stats.proxy.errorCode, Int(VT_ERR_PROXY_PORT_INVALID),
+                    "Lo snapshot deve esporre il codice esplicito passato a vt_fail_close_proxy_ex"
+                )
+                try TestRunner.assertEqual(snapshot.stats.proxy.error, "Host proxy non valido")
+
+                // vt_fail_close_proxy (legacy): deriva il codice dal messaggio esatto.
+                "Porta proxy fuori intervallo (1–65535).".withCString { reason in
+                    vt_fail_close_proxy(session, reason)
+                }
+                let cSnapshot2 = try TestRunner.assertNotNil(
+                    vt_snapshot_json(session),
+                    "vt_snapshot_json deve restituire un puntatore non nullo"
+                )
+                let snapshot2 = try JSONDecoder().decode(
+                    VertexSnapshot.self,
+                    from: Data(String(cString: cSnapshot2).utf8)
+                )
+                vt_free_string(cSnapshot2)
+                try TestRunner.assertEqual(
+                    snapshot2.stats.proxy.errorCode, Int(VT_ERR_PROXY_PORT_INVALID),
+                    "vt_fail_close_proxy deve derivare Int32(VT_ERR_PROXY_PORT_INVALID) dal messaggio esatto"
+                )
+            }
+        }
     }
 
     /// The runtime setter must accept the value and keep the session usable.

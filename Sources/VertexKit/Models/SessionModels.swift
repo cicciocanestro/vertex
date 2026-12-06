@@ -1,3 +1,4 @@
+import CTorrent
 import Foundation
 
 package struct PortMapInfo: Decodable, Equatable {
@@ -53,6 +54,11 @@ package struct ProxyInfo: Decodable, Equatable {
     /// proxy type (RFC 1929). Exposed for diagnostics and regression tests.
     package var auth: Bool = false
     package var error: String = ""
+    /// Explicit VT_ERR_* code for `error`: VT_ERR_PROXY_HOST_INVALID and
+    /// VT_ERR_PROXY_PORT_INVALID identify the fail-closed guard, VT_ERR_NONE a
+    /// transport-level SOCKS5 error reported by libtorrent (classified by
+    /// message). Kept beside the text so the UI never matches on substrings.
+    package var errorCode: Int = VT_ERR_NONE
 
     package var hasError: Bool { !error.isEmpty }
     package var localizedError: String { RuntimeErrorLocalizer.proxy(error) }
@@ -65,7 +71,8 @@ package struct ProxyInfo: Decodable, Equatable {
         hostname: String = "",
         port: Int = 0,
         auth: Bool = false,
-        error: String = ""
+        error: String = "",
+        errorCode: Int = VT_ERR_NONE
     ) {
         self.enabled = enabled
         self.type = type
@@ -73,10 +80,12 @@ package struct ProxyInfo: Decodable, Equatable {
         self.port = port
         self.auth = auth
         self.error = error
+        self.errorCode = errorCode
     }
 
     enum CodingKeys: String, CodingKey {
         case enabled, type, hostname, port, auth, error
+        case errorCode = "error_code"
     }
 
     package init(from decoder: any Decoder) throws {
@@ -87,6 +96,7 @@ package struct ProxyInfo: Decodable, Equatable {
         port = try c.decodeIfPresent(Int.self, forKey: .port) ?? 0
         auth = try c.decodeIfPresent(Bool.self, forKey: .auth) ?? false
         error = try c.decodeIfPresent(String.self, forKey: .error) ?? ""
+        errorCode = try c.decodeIfPresent(Int.self, forKey: .errorCode) ?? VT_ERR_NONE
     }
 }
 

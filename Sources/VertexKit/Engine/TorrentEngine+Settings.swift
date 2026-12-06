@@ -11,9 +11,19 @@ private final class SettingsApplyOutcomeBox: @unchecked Sendable {
     var connectionsSucceeded = false
     var downloadPathSucceeded = false
     var firstErrorMessage = ""
+    var firstErrorCode = VT_ERR_NONE
 }
 
 extension TorrentEngine {
+    /// Explicit VT_ERR_* code for the two fail-close reasons raised by the
+    /// preferences layer, so the bridge stores the classification instead of
+    /// forcing the UI to re-derive it from the message.
+    nonisolated static func failCloseCode(for reason: String) -> Int {
+        reason == "Porta proxy fuori intervallo (1–65535)."
+            ? VT_ERR_PROXY_PORT_INVALID
+            : VT_ERR_PROXY_HOST_INVALID
+    }
+
     /// Coalesces the edits of a settings field: applying on every keystroke
     /// rebinds the listening port (and resets the port mapping) for partial
     /// values like `6` or `68`. Closing the sheet still flushes immediately.
@@ -299,6 +309,9 @@ extension TorrentEngine {
                 func recordFailure(_ code: Int32) {
                     guard firstFailureCode == 0 else { return }
                     firstFailureCode = code
+                    // The code must be read before the message: vt_last_error
+                    // clears both.
+                    outcomeBox.firstErrorCode = Int(vt_last_error_code(session))
                     if let pointer = vt_last_error(session) {
                         outcomeBox.firstErrorMessage = String(cString: pointer)
                         vt_free_string(pointer)
@@ -309,7 +322,11 @@ extension TorrentEngine {
                 // unmounted download folder can never block fail-closed / SOCKS5.
                 if let failReason = failCloseReason {
                     failReason.withCString { reasonPointer in
-                        vt_fail_close_proxy(session, reasonPointer)
+                        vt_fail_close_proxy_ex(
+                            session,
+                            Int32(Self.failCloseCode(for: failReason)),
+                            reasonPointer
+                        )
                     }
                     outcomeBox.proxySucceeded = true
                 } else if proxyChanged {
@@ -484,7 +501,7 @@ extension TorrentEngine {
                         .trimmingCharacters(in: .whitespacesAndNewlines)
                         .isEmpty
                     ? message
-                    : self.localizedError(outcomeBox.firstErrorMessage)
+                    : self.localizedError(outcomeBox.firstErrorCode, outcomeBox.firstErrorMessage)
                 self.showToast(L("Impostazioni non applicate"), kind: .error, detail: detailMessage)
                 if self.needsSettingsReapply {
                     self.needsSettingsReapply = false
@@ -650,6 +667,19 @@ extension TorrentEngine {
         }
 
         return (path, nil)
+    }
+
+    /// Localizes a failed operation result. Bridge-generated failures carry an
+    /// explicit VT_ERR_* code: the canonical message is fetched from the bridge
+    /// (single source of truth) and run through the same mapping used for raw
+    /// strings. libtorrent/POSIX failures keep code VT_ERR_NONE and fall back
+    /// to the substring classification, which stays necessary for their
+    /// free-form English texts.
+    func localizedError(_ errorCode: Int, _ raw: String) -> String {
+        guard errorCode != VT_ERR_NONE else { return localizedError(raw) }
+        guard let pointer = vt_error_message(Int32(errorCode)) else { return localizedError(raw) }
+        defer { vt_free_string(pointer) }
+        return localizedError(String(cString: pointer))
     }
 
     func localizedError(_ raw: String) -> String {
