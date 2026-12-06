@@ -666,6 +666,90 @@ enum CTorrentBridgeTests {
         TestRunner.run("Bridge: vt_set_connections_limit applica il nuovo tetto") {
             try connectionsLimitSetter()
         }
+
+        TestRunner.run("Bridge: il peer fingerprint deriva dalla versione") {
+            func fingerprint(_ version: String) -> String {
+                let pointer = version.withCString { vt_peer_fingerprint_for_version($0) }
+                guard let pointer else { return "" }
+                defer { vt_free_string(pointer) }
+                return String(cString: pointer)
+            }
+            try TestRunner.assertEqual(
+                fingerprint("1.20.0"), "-VT1K00-",
+                "Il fingerprint per 1.20.0 deve restare -VT1K00- (base36: 20 → K)"
+            )
+            try TestRunner.assertEqual(
+                fingerprint("2.0.0"), "-VT2000-",
+                "Il minor 0 in base36 è '0' e il patch è zero-padded su due cifre"
+            )
+            try TestRunner.assertEqual(
+                fingerprint("1.9.3"), "-VT1903-",
+                "Il patch deve essere zero-padded su due cifre"
+            )
+            try TestRunner.assertEqual(
+                fingerprint("1.36.0"), "-VT11000-",
+                "Il minor deve passare a base36 multi-carattere oltre 35 (36 → 10)"
+            )
+            try TestRunner.assertEqual(
+                fingerprint("1.20.0-beta1"), "-VT1K00-",
+                "Il testo dopo i numeri (prerelease) deve essere ignorato"
+            )
+            try TestRunner.assertEqual(
+                fingerprint("non valida"), "-VT1K00-",
+                "Una versione non parsabile deve produrre il fallback, non un fingerprint malformato"
+            )
+            try TestRunner.assertEqual(
+                fingerprint(""), "-VT1K00-",
+                "Una versione vuota deve produrre il fallback"
+            )
+        }
+
+        TestRunner.run("Bridge: il peer fingerprint segue la versione di Info.plist") {
+            // Repository root: Tests/VertexTests/<file> → tre componenti sopra.
+            let repoRoot = URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+            let plistURL = repoRoot.appendingPathComponent("Resources/Info.plist")
+            let plist = try TestRunner.assertNotNil(
+                NSDictionary(contentsOf: plistURL),
+                "Impossibile leggere Resources/Info.plist"
+            )
+            let version = try TestRunner.assertNotNil(
+                plist["CFBundleShortVersionString"] as? String,
+                "Info.plist deve contenere CFBundleShortVersionString"
+            )
+
+            // Ricalcolo indipendente in Swift del formato -VT<maj><min_base36><patch2>-:
+            // se l'implementazione C++ e la versione del bundle divergono, il test fallisce.
+            func base36(_ value: Int) -> String {
+                let digits = Array("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ")
+                guard value > 0 else { return "0" }
+                var v = value
+                var out = ""
+                while v > 0 {
+                    out = String(digits[v % 36]) + out
+                    v /= 36
+                }
+                return out
+            }
+            let numbers = version.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
+            let major = numbers.first ?? 0
+            let minor = numbers.count > 1 ? numbers[1] : 0
+            let patch = numbers.count > 2 ? numbers[2] : 0
+            let expected = "-VT\(major)\(base36(minor))\(String(format: "%02d", patch % 100))-"
+
+            let pointer = try TestRunner.assertNotNil(
+                version.withCString { vt_peer_fingerprint_for_version($0) },
+                "vt_peer_fingerprint_for_version non deve restituire NULL per una versione valida"
+            )
+            defer { vt_free_string(pointer) }
+            try TestRunner.assertEqual(
+                String(cString: pointer), expected,
+                "Il fingerprint del bridge deve derivare dalla versione in Info.plist (\(version))"
+            )
+        }
+
     }
 
     /// The runtime setter must accept the value and keep the session usable.

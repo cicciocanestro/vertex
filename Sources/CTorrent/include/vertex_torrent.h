@@ -50,7 +50,8 @@ vt_session* vt_session_create_full(const char* download_dir,
 /* Creates the session with optional SOCKS5 proxy settings applied to the
    initial settings_pack BEFORE the network thread starts and before resume
    files are loaded, preventing any startup clearnet leak window. `app_version`
-   sets the Vertex/<version> User-Agent string dynamically. */
+   sets the Vertex/<version> User-Agent string dynamically and derives the
+   `-VT…-` peer fingerprint from the same version, so the two never drift. */
 vt_session* vt_session_create_configured(const char* download_dir,
                                          const char* resume_dir,
                                          int listen_port,
@@ -316,6 +317,15 @@ char* vt_json_escape(const char* input);
 
 /* Returns 1 if input is valid RFC 3629 UTF-8, 0 otherwise. */
 int vt_is_valid_utf8(const char* input);
+
+/* Derives the Vertex peer fingerprint `-VT<maj><min_base36><patch2>-` from a
+   version string such as "1.20.0" (the minor version is encoded in base 36,
+   the patch is zero-padded to two digits and trailing text is ignored). Used
+   internally when a session is created so the fingerprint can never drift
+   from the version in Info.plist. Returns the last-resort fallback
+   "-VT1K00-" when no leading numeric component can be parsed. Returns a
+   malloc'd string to free with vt_free_string. */
+char* vt_peer_fingerprint_for_version(const char* version);
 
 void vt_free_string(char* value);
 

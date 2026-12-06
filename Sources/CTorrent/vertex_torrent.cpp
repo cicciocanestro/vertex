@@ -1354,7 +1354,8 @@ vt_session* vt_session_create_configured_v4(const char* download_dir,
         lt::settings_pack settings;
         settings.set_str(lt::settings_pack::user_agent,
                          "Vertex/" + version_str + " libtorrent/" LIBTORRENT_VERSION);
-        settings.set_str(lt::settings_pack::peer_fingerprint, "-VT1K00-");
+        settings.set_str(lt::settings_pack::peer_fingerprint,
+                         vertex::peer_fingerprint_from_version(version_str));
         settings.set_int(lt::settings_pack::alert_mask,
                          int(static_cast<std::uint32_t>(lt::alert_category::error |
                                                         lt::alert_category::storage |
@@ -3785,6 +3786,20 @@ int vt_is_valid_utf8(const char* input)
     if (!input)
         return 0;
     return is_valid_utf8(std::string_view(input)) ? 1 : 0;
+}
+
+char* vt_peer_fingerprint_for_version(const char* version)
+{
+    try
+    {
+        return ::strdup(vertex::peer_fingerprint_from_version(
+                            version ? std::string_view(version) : std::string_view())
+                            .c_str());
+    }
+    catch (...)
+    {
+        return nullptr;
+    }
 }
 
 void vt_free_string(char* value)

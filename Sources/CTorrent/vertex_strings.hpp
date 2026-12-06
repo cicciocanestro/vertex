@@ -134,6 +134,57 @@ inline std::string json_escape(std::string const& input)
     return out;
 }
 
+/// Encodes a non-negative value in base 36 (digits, then uppercase letters).
+inline std::string base36_encode(unsigned long long value)
+{
+    static constexpr char const* digits = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    if (value == 0)
+        return "0";
+    std::string out;
+    while (value != 0)
+    {
+        out.insert(out.begin(), digits[value % 36]);
+        value /= 36;
+    }
+    return out;
+}
+
+/// Derives the Vertex peer fingerprint `-VT<maj><min_base36><patch2>-` from a
+/// version string such as "1.20.0": the first three numeric components are
+/// used (missing trailing components count as 0), the minor version is encoded
+/// in base 36 ("20" becomes "K") and the patch is zero-padded to two digits.
+/// Any text after the numbers (e.g. "-beta1") is ignored. Returns `fallback`
+/// when the string does not start with a number, so an unparseable version can
+/// never produce a malformed fingerprint.
+inline std::string peer_fingerprint_from_version(
+    std::string_view version,
+    std::string_view fallback = "-VT1K00-")
+{
+    unsigned long long components[3] = {0, 0, 0};
+    std::size_t i = 0;
+    int count = 0;
+    while (i < version.size() && count < 3)
+    {
+        while (i < version.size() && (version[i] < '0' || version[i] > '9'))
+            ++i;
+        if (i == version.size())
+            break;
+        unsigned long long value = 0;
+        while (i < version.size() && version[i] >= '0' && version[i] <= '9')
+        {
+            value = value * 10 + static_cast<unsigned long long>(version[i] - '0');
+            ++i;
+        }
+        components[count++] = value;
+    }
+    if (count == 0)
+        return std::string(fallback);
+    char padded[3];
+    std::snprintf(padded, sizeof(padded), "%02d", static_cast<int>(components[2] % 100));
+    return "-VT" + std::to_string(components[0]) + base36_encode(components[1])
+        + std::string(padded) + "-";
+}
+
 /// Trims leading and trailing ASCII whitespace (` `, `\t`, `\n`, `\r`).
 inline std::string trim_ascii_whitespace(std::string_view input)
 {
