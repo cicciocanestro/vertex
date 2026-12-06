@@ -12,8 +12,12 @@ set -euo pipefail
 #    user-facing string cannot reach a release untranslated.
 # 3. Orphaned entries in Localizable.strings that no longer appear anywhere in
 #    Sources/ are rejected so stale keys do not accumulate.
+# 4. The bridge's explicit VT_ERR_* codes stay coherent end to end: every code
+#    in the header enum has a canonical message in the `vt_error_message`
+#    switch, that message is localizable or mapped by the Swift layer, and the
+#    message stored at each `set_last_error` call site matches the canonical
+#    one for its code, so the UI never falls back to raw Italian strings.
 #
-# `Text(verbatim:)` and friends are ignored: verbatim strings are not keys.
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
@@ -51,7 +55,23 @@ TERNARY_CALLS = re.compile(
 )
 
 TITLE_KEY_BLOCK = re.compile(r'var\s+titleKey\s*:\s*String\s*\{([^}]*)\}', re.DOTALL)
-CPP_LAST_ERROR = re.compile(r'last_error\s*=\s*"((?:[^"\\]|\\.)*)"')
+
+HEADER_PATH = os.path.join(root, "Sources/CTorrent/include/vertex_torrent.h")
+BRIDGE_PATH = os.path.join(root, "Sources/CTorrent/vertex_torrent.cpp")
+BRIDGE_ENUM = re.compile(r'enum\s*\{(.*?)\};', re.DOTALL)
+BRIDGE_CASE = re.compile(r'case\s+(VT_ERR_[A-Z_]+)\s*:\s*message\s*=\s*"((?:[^"\\]|\\.)*)"')
+BRIDGE_SET_CALL = re.compile(
+    r'set_last_error\(\s*(?:session|\(session_ptr\))\s*,\s*(VT_ERR_[A-Z_]+)\s*,\s*"((?:[^"\\]|\\.)*)"\s*\)'
+)
+# English technical errors produced by the bridge and intentionally surfaced
+# through the lowercase substring matching of the Swift layer instead of a
+# Localizable key.
+BRIDGE_UNLOCALIZED = {
+    "Magnet URI exceeds maximum size",
+    "Torrent path is not a regular file",
+    "Cannot stat torrent file",
+    "Torrent file exceeds maximum size",
+}
 
 failed = False
 
@@ -201,24 +221,75 @@ for directory, _, files in os.walk(sources):
             for match in SWIFT_MAPPED_CASE.finditer(text):
                 mapped_cases.add(match.group(1))
 
-# Check that every Italian C++ last_error is mapped in Swift localizedError
-for directory, _, files in os.walk(sources):
-    for name in files:
-        if name.endswith((".cpp", ".h", ".hpp")):
-            path = os.path.join(directory, name)
-            text = strip_comments(open(path, encoding="utf-8").read())
-            for lit in STRING_LITERAL.findall(text):
-                all_source_literals.add(lit)
-            for match in CPP_LAST_ERROR.finditer(text):
-                raw_err = match.group(1)
-                # Skip pure English technical errors handled via lowercase substring matching
-                if any(raw_err.startswith(prefix) for prefix in [
-                    "Magnet URI exceeds", "Torrent path is not", "Cannot stat", "Torrent file exceeds"
-                ]):
-                    continue
-                if raw_err not in mapped_cases and raw_err not in en_map:
-                    failed = True
-                    print(f"✗ Errore C++ non mappato né localizzato: {raw_err!r} ({os.path.basename(path)})", file=sys.stderr)
+# Check the bridge error codes end to end (point 4 of the header comment):
+# header enum <-> vt_error_message switch <-> set_last_error call sites <->
+# Swift localization.
+bridge_codes = []
+try:
+    header_text = strip_comments(open(HEADER_PATH, encoding="utf-8").read())
+    enum_match = BRIDGE_ENUM.search(header_text)
+    if enum_match:
+        bridge_codes = []
+        for token in re.findall(r'(VT_ERR_[A-Z_]+)', enum_match.group(1)):
+            if token not in bridge_codes:
+                bridge_codes.append(token)
+    bridge_text = strip_comments(open(BRIDGE_PATH, encoding="utf-8").read())
+except OSError as error:
+    print(f"✗ Impossibile leggere il bridge C++: {error}", file=sys.stderr)
+    sys.exit(1)
+
+if not bridge_codes or "VT_ERR_NONE" not in bridge_codes:
+    failed = True
+    print("✗ Enum VT_ERR_* non trovato in vertex_torrent.h", file=sys.stderr)
+
+switch_cases = BRIDGE_CASE.findall(bridge_text)
+case_codes = [code for code, _ in switch_cases]
+canonical = dict(switch_cases)
+for code in set(case_codes):
+    if case_codes.count(code) > 1:
+        failed = True
+        print(f"✗ Codice {code} duplicato nello switch vt_error_message", file=sys.stderr)
+for code in bridge_codes:
+    if code == "VT_ERR_NONE":
+        continue
+    if code not in canonical:
+        failed = True
+        print(
+            f"✗ Codice {code} senza messaggio canonico in vt_error_message: "
+            "l'UI mostrerebbe la stringa grezza del bridge",
+            file=sys.stderr,
+        )
+for code, message in switch_cases:
+    if code == "VT_ERR_NONE":
+        continue
+    if message in BRIDGE_UNLOCALIZED:
+        continue
+    if message not in mapped_cases and message not in en_map:
+        failed = True
+        print(
+            f"✗ Messaggio canonico di {code} non mappato né localizzato: {message!r}",
+            file=sys.stderr,
+        )
+
+for match in BRIDGE_SET_CALL.finditer(bridge_text):
+    code, message = match.group(1), match.group(2)
+    if code not in bridge_codes:
+        failed = True
+        print(f"✗ set_last_error usa un codice fuori enum: {code}", file=sys.stderr)
+    if code in ("VT_ERR_NONE", "VT_ERR_UNKNOWN"):
+        continue
+    expected = canonical.get(code)
+    if expected is not None and message != expected:
+        failed = True
+        print(
+            f"✗ set_last_error({code}) memorizza {message!r} ma il messaggio "
+            f"canonico è {expected!r}",
+            file=sys.stderr,
+        )
+print(
+    f"  bridge: {len(bridge_codes) - 1} codici VT_ERR_*, "
+    f"{len(switch_cases)} messaggi canonici"
+)
 
 missing = sorted(key for key in used if key not in en_map)
 print(f"  codice: {len(used)} chiavi distinte usate nei sorgenti")
