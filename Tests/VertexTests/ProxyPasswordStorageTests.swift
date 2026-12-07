@@ -298,6 +298,230 @@ enum ProxyPasswordStorageTests {
                     "typed-before-flush"
                 )
             }
+
+            runFileBackendHardeningTests()
+            runKeychainMigrationTests()
         #endif
     }
+
+    #if DEBUG
+        /// Runs `body` with a temporary password file and the file backend selected,
+        /// restoring the preference, the environment and the in-memory cache afterwards.
+        private static func withTemporaryPasswordFile(
+            _ body: (URL, IntegrationWorkspace) throws -> Void
+        ) throws {
+            let defaults = Preferences.userDefaults
+            let previous = defaults.object(forKey: PrefKey.proxyPasswordInFile)
+            let prevPasswordFile = getenv("VERTEX_PROXY_PASSWORD_FILE").map { String(cString: $0) }
+            let workspace = try IntegrationWorkspace()
+            defer {
+                workspace.cleanup()
+                if let previous {
+                    defaults.set(previous, forKey: PrefKey.proxyPasswordInFile)
+                } else {
+                    defaults.removeObject(forKey: PrefKey.proxyPasswordInFile)
+                }
+                restoreEnv("VERTEX_PROXY_PASSWORD_FILE", prevPasswordFile)
+                Preferences.resetProxyPasswordCacheForTesting()
+            }
+
+            let file = workspace.root.appendingPathComponent("proxy-password")
+            file.path.withCString { path in
+                _ = setenv("VERTEX_PROXY_PASSWORD_FILE", path, 1)
+            }
+            defaults.set(true, forKey: PrefKey.proxyPasswordInFile)
+            try body(file, workspace)
+        }
+
+        private static func runFileBackendHardeningTests() {
+            TestRunner.run("ProxyPassword: file oltre il limite di 64 KiB rifiutato") {
+                try withTemporaryPasswordFile { file, _ in
+                    try Data(repeating: 0x61, count: 64 * 1024 + 1).write(to: file)
+                    switch ProxyPasswordStore.read() {
+                    case .failure(.unavailable):
+                        break
+                    default:
+                        try TestRunner.assertTrue(false, "Un file troppo grande deve fallire la lettura")
+                    }
+                }
+            }
+
+            TestRunner.run("ProxyPassword: un percorso che non è un file regolare viene rifiutato") {
+                try withTemporaryPasswordFile { file, _ in
+                    try FileManager.default.createDirectory(at: file, withIntermediateDirectories: true)
+                    switch ProxyPasswordStore.read() {
+                    case .failure(.unavailable):
+                        break
+                    default:
+                        try TestRunner.assertTrue(false, "Una cartella al posto del file non è una password")
+                    }
+                }
+            }
+
+            TestRunner.run("ProxyPassword: cartella mancante letta come assenza di password") {
+                try withTemporaryPasswordFile { _, workspace in
+                    let nested =
+                        workspace.root
+                        .appendingPathComponent("missing", isDirectory: true)
+                        .appendingPathComponent("proxy-password")
+                    nested.path.withCString { path in
+                        _ = setenv("VERTEX_PROXY_PASSWORD_FILE", path, 1)
+                    }
+                    switch ProxyPasswordStore.read() {
+                    case .success(let value):
+                        try TestRunner.assertNil(value, "Una cartella assente non è un errore")
+                    case .failure:
+                        try TestRunner.assertTrue(false, "ENOENT deve essere trattato come assenza")
+                    }
+                }
+            }
+
+            TestRunner.run("ProxyPassword: un file illeggibile è un errore, non un'assenza") {
+                try withTemporaryPasswordFile { file, _ in
+                    try Data("hidden".utf8).write(to: file)
+                    try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: file.path)
+                    defer {
+                        try? FileManager.default.setAttributes(
+                            [.posixPermissions: 0o600],
+                            ofItemAtPath: file.path
+                        )
+                    }
+                    switch ProxyPasswordStore.read() {
+                    case .failure(.unavailable):
+                        break
+                    default:
+                        try TestRunner.assertTrue(false, "EACCES deve essere riportato come errore")
+                    }
+                }
+            }
+
+            TestRunner.run("ProxyPassword: scrittura fallita quando il percorso non è una cartella") {
+                try withTemporaryPasswordFile { _, workspace in
+                    let blocker = workspace.root.appendingPathComponent("blocker")
+                    try Data("not-a-folder".utf8).write(to: blocker)
+                    let file = blocker.appendingPathComponent("proxy-password")
+                    file.path.withCString { path in
+                        _ = setenv("VERTEX_PROXY_PASSWORD_FILE", path, 1)
+                    }
+                    try TestRunner.assertFalse(
+                        ProxyPasswordStore.write("s3cret"),
+                        "Una scrittura impossibile deve essere riportata, non inghiottita"
+                    )
+                }
+            }
+
+            TestRunner.run("ProxyPassword: un override vuoto ricade sulla cartella applicativa") {
+                "".withCString { path in
+                    _ = setenv("VERTEX_PROXY_PASSWORD_FILE", path, 1)
+                }
+                defer { unsetenv("VERTEX_PROXY_PASSWORD_FILE") }
+                let expected = Preferences.appSupportDirectory.appendingPathComponent("proxy-password")
+                try TestRunner.assertEqual(
+                    ProxyPasswordStore.fileURL.path,
+                    expected.path,
+                    "Un override vuoto non deve produrre un percorso relativo"
+                )
+            }
+        }
+
+        private static func runKeychainMigrationTests() {
+            TestRunner.run("ProxyPassword: migrazione file → Portachiavi sposta il valore") {
+                let fake = FakeKeychainBackend()
+                Keychain.useBackendForTesting(fake.backend)
+                Keychain.setEnabledForTesting(true)
+                defer {
+                    Keychain.useBackendForTesting(nil)
+                    Keychain.setEnabledForTesting(nil)
+                }
+
+                try withTemporaryPasswordFile { file, _ in
+                    try TestRunner.assertTrue(ProxyPasswordStore.write("migrated"))
+                    Preferences.resetProxyPasswordCacheForTesting()
+
+                    try TestRunner.assertTrue(
+                        Preferences.migrateProxyPasswordStorage(toFile: false, value: "")
+                    )
+                    try TestRunner.assertEqual(fake.stored, Data("migrated".utf8))
+                    try TestRunner.assertFalse(
+                        FileManager.default.fileExists(atPath: file.path),
+                        "Dopo una migrazione riuscita la copia su file deve sparire"
+                    )
+                    try TestRunner.assertEqual(
+                        Preferences.proxyPassword,
+                        "migrated",
+                        "La cache deve contenere il valore migrato"
+                    )
+                }
+            }
+
+            TestRunner.run("ProxyPassword: migrazione file → Portachiavi fallita conserva il file") {
+                let fake = FakeKeychainBackend()
+                fake.updateOutcome = .itemMissing
+                fake.addOutcome = .failure(-25293)
+                Keychain.useBackendForTesting(fake.backend)
+                Keychain.setEnabledForTesting(true)
+                defer {
+                    Keychain.useBackendForTesting(nil)
+                    Keychain.setEnabledForTesting(nil)
+                }
+
+                try withTemporaryPasswordFile { file, _ in
+                    try TestRunner.assertTrue(ProxyPasswordStore.write("keep-me-in-file"))
+                    Preferences.resetProxyPasswordCacheForTesting()
+
+                    try TestRunner.assertFalse(
+                        Preferences.migrateProxyPasswordStorage(toFile: false, value: "")
+                    )
+                    try TestRunner.assertEqual(
+                        try String(contentsOf: file, encoding: .utf8),
+                        "keep-me-in-file",
+                        "Una migrazione fallita non deve cancellare la sorgente"
+                    )
+                }
+            }
+
+            TestRunner.run("ProxyPassword: migrazione Portachiavi → file scrive e cancella l'item") {
+                let fake = FakeKeychainBackend()
+                fake.stored = Data("from-keychain".utf8)
+                Keychain.useBackendForTesting(fake.backend)
+                Keychain.setEnabledForTesting(true)
+                defer {
+                    Keychain.useBackendForTesting(nil)
+                    Keychain.setEnabledForTesting(nil)
+                }
+
+                try withTemporaryPasswordFile { file, _ in
+                    Preferences.resetProxyPasswordCacheForTesting()
+                    try TestRunner.assertTrue(
+                        Preferences.migrateProxyPasswordStorage(toFile: true, value: "")
+                    )
+                    try TestRunner.assertEqual(try String(contentsOf: file, encoding: .utf8), "from-keychain")
+                    try TestRunner.assertEqual(fake.deleteCount, 1, "L'item di partenza va rimosso")
+                    try TestRunner.assertNil(fake.stored)
+                }
+            }
+
+            TestRunner.run("ProxyPassword: migrazione da Portachiavi vuoto non crea file") {
+                let fake = FakeKeychainBackend()
+                fake.stored = nil
+                Keychain.useBackendForTesting(fake.backend)
+                Keychain.setEnabledForTesting(true)
+                defer {
+                    Keychain.useBackendForTesting(nil)
+                    Keychain.setEnabledForTesting(nil)
+                }
+
+                try withTemporaryPasswordFile { file, _ in
+                    Preferences.resetProxyPasswordCacheForTesting()
+                    try TestRunner.assertTrue(
+                        Preferences.migrateProxyPasswordStorage(toFile: true, value: "")
+                    )
+                    try TestRunner.assertFalse(
+                        FileManager.default.fileExists(atPath: file.path),
+                        "Nessuna password significa nessun file"
+                    )
+                }
+            }
+        }
+    #endif
 }

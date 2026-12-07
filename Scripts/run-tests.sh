@@ -91,9 +91,12 @@ if [ -f "$PROFILE" ]; then
             printf 'Coverage:  %s\n' "$COVERAGE_DIR/coverage.txt"
 
             # Regression gate: the total region coverage ($4 of TOTAL) may not
-            # fall below the recorded floor. Raise VERTEX_MIN_COVERAGE as it grows.
+            # fall below the recorded floor. The floor is a ratchet: it is raised
+            # to the measured value (minus a small margin for toolchain drift) as
+            # coverage grows, so a refactor cannot quietly give back what the
+            # suite has already won. Override with VERTEX_MIN_COVERAGE.
             total="$(awk '/^TOTAL/ {gsub("%", "", $4); print $4}' "$COVERAGE_DIR/coverage.txt")"
-            minimum="${VERTEX_MIN_COVERAGE:-63}"
+            minimum="${VERTEX_MIN_COVERAGE:-70}"
             if [ -z "$total" ]; then
                 echo "✗ Impossibile estrarre la percentuale TOTAL da $COVERAGE_DIR/coverage.txt" >&2
                 exit 1

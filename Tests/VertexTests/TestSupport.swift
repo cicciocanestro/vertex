@@ -244,8 +244,23 @@ extension String {
 extension VertexSnapshot {
     static func test(
         torrents: [Torrent] = [],
-        stats: SessionStats = SessionStats()
+        stats: SessionStats = SessionStats(),
+        proxy: ProxyInfo = ProxyInfo(),
+        alertErrors: [String] = []
     ) -> VertexSnapshot {
+        let proxyJSON = """
+            {
+                "enabled": \(proxy.enabled),
+                "type": "\(proxy.type.jsonEscaped)",
+                "hostname": "\(proxy.hostname.jsonEscaped)",
+                "port": \(proxy.port),
+                "auth": \(proxy.auth),
+                "error": "\(proxy.error.jsonEscaped)",
+                "errorCode": \(proxy.errorCode)
+            }
+            """
+        let alertErrorsJSON = alertErrors.map { "\"\($0.jsonEscaped)\"" }
+            .joined(separator: ",")
         let torrentsJSON = torrents.map { t in
             """
             {
@@ -283,6 +298,8 @@ extension VertexSnapshot {
                 "paused_count": \(stats.paused),
                 "dht_nodes": \(stats.dhtNodes),
                 "alert_error": "",
+                "alert_errors": [\(alertErrorsJSON)],
+                "proxy": \(proxyJSON),
                 "listen_actual_port": \(stats.actualPort),
                 "listening": \(stats.isListening),
                 "bind_address": "\(stats.bindAddress.jsonEscaped)",

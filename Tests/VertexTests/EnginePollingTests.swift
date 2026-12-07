@@ -1,0 +1,484 @@
+#if DEBUG
+    import Darwin
+    import Foundation
+    @testable import VertexKit
+
+    /// Covers the poll loop's pure and edge-case logic: the TCP health probe for
+    /// the SOCKS5 proxy (host normalization, local bind, timeout), and the
+    /// `apply(_:)` decisions that only a hand-built snapshot can reach — the
+    /// completion of a storage move, duplicate ids in one payload, the proxy
+    /// error precedence and the automatic seed-ratio pause.
+    enum EnginePollingTests {
+        static func runAll() {
+            print("\n\u{001B}[1m[Suite: EnginePollingTests]\u{001B}[0m")
+
+            TestRunner.run("Sonda proxy TCP: host, porta e binding locale") {
+                // A real loopback listener: the probe must open a socket, not be
+                // satisfied by a mock.
+                let listener = try LoopbackListener(family: AF_INET, address: "127.0.0.1")
+                defer { listener.close() }
+                let closedPort = try TestsSupport.freeTCPPort()
+
+                try TestRunner.assertFalse(
+                    TorrentEngine.probeTCPConnection(host: "", port: listener.port, timeoutSeconds: 0.3),
+                    "Un host vuoto non è raggiungibile"
+                )
+                try TestRunner.assertFalse(
+                    TorrentEngine.probeTCPConnection(host: "   ", port: listener.port, timeoutSeconds: 0.3),
+                    "Un host fatto di soli spazi non è raggiungibile"
+                )
+                try TestRunner.assertTrue(
+                    TorrentEngine.probeTCPConnection(host: "127.0.0.1", port: listener.port, timeoutSeconds: 0.5),
+                    "Un listener loopback deve risultare raggiungibile"
+                )
+                try TestRunner.assertFalse(
+                    TorrentEngine.probeTCPConnection(host: "127.0.0.1", port: closedPort, timeoutSeconds: 0.3),
+                    "Una porta chiusa deve essere un rifiuto, non un successo"
+                )
+                try TestRunner.assertFalse(
+                    TorrentEngine.probeTCPConnection(host: "host.invalid", port: 1, timeoutSeconds: 0.3),
+                    "Un nome che non risolve non è raggiungibile"
+                )
+
+                // Bracketed IPv6 literals are unwrapped before resolving.
+                if let v6 = try? LoopbackListener(family: AF_INET6, address: "::1") {
+                    defer { v6.close() }
+                    try TestRunner.assertTrue(
+                        TorrentEngine.probeTCPConnection(host: "[::1]", port: v6.port, timeoutSeconds: 0.5),
+                        "Un listener IPv6 tra parentesi deve essere raggiunto"
+                    )
+                    try TestRunner.assertFalse(
+                        TorrentEngine.probeTCPConnection(
+                            host: "127.0.0.1",
+                            port: listener.port,
+                            bindAddress: "::1",
+                            timeoutSeconds: 0.3
+                        ),
+                        "Un bind IPv6 su un socket IPv4 deve fallire, non degradare in chiaro"
+                    )
+                }
+
+                // Local binding: a valid local address is used, an address that is
+                // not ours is refused before any DNS lookup happens.
+                try TestRunner.assertTrue(
+                    TorrentEngine.probeTCPConnection(
+                        host: "127.0.0.1",
+                        port: listener.port,
+                        bindAddress: "127.0.0.1",
+                        timeoutSeconds: 0.5
+                    ),
+                    "Il binding su un indirizzo locale deve riuscire"
+                )
+                try TestRunner.assertFalse(
+                    TorrentEngine.probeTCPConnection(
+                        host: "127.0.0.1",
+                        port: listener.port,
+                        bindAddress: "203.0.113.7",
+                        timeoutSeconds: 0.3
+                    ),
+                    "Un indirizzo che non appartiene alla macchina deve bloccare la sonda"
+                )
+                try TestRunner.assertFalse(
+                    TorrentEngine.probeTCPConnection(
+                        host: "127.0.0.1",
+                        port: listener.port,
+                        bindAddress: "non-un-indirizzo",
+                        timeoutSeconds: 0.3
+                    ),
+                    "Un binding che non è un IP deve bloccare la sonda"
+                )
+            }
+
+            TestRunner.run("Engine: apply riconosce lo spostamento completato e gli id duplicati") {
+                let workspace = try IntegrationWorkspace()
+                let engine = try makeEngine(in: workspace, name: "polling")
+                defer { shutdown(engine) }
+
+                // The first snapshot only marks the library as loaded: a save path
+                // looks new on every launch and must not announce a move.
+                let before = Torrent.test(id: "aaaa", name: "spostato", savePath: "/tmp/vertex-prima")
+                onMain { engine.applySnapshotForTesting(VertexSnapshot.test(torrents: [before])) }
+                try TestRunner.assertTrue(onMain { engine.hasLoadedSnapshot })
+                try TestRunner.assertNil(onMain { engine.toast }, "Il primo snapshot non annuncia spostamenti")
+
+                // `move_storage` is asynchronous: the real completion is the save
+                // path changing in a later snapshot.
+                let after = Torrent.test(id: "aaaa", name: "spostato", savePath: "/tmp/vertex-dopo")
+                onMain { engine.applySnapshotForTesting(VertexSnapshot.test(torrents: [after])) }
+                try TestRunner.assertNotNil(onMain { engine.toast }, "La fine dello spostamento va annunciata")
+                try TestRunner.assertEqual(
+                    onMain { engine.toast?.detail },
+                    "/tmp/vertex-dopo",
+                    "Il toast deve indicare la nuova cartella"
+                )
+
+                // A trailing slash is not a move.
+                onMain { engine.dismissToast() }
+                let samePath = Torrent.test(id: "aaaa", name: "spostato", savePath: "/tmp/vertex-dopo/")
+                onMain { engine.applySnapshotForTesting(VertexSnapshot.test(torrents: [samePath])) }
+                try TestRunner.assertNil(onMain { engine.toast }, "Una barra finale non è uno spostamento")
+
+                // Two entries with the same id in one payload: the latest wins and
+                // the dictionary never traps.
+                let first = Torrent.test(id: "duplicato", name: "primo", progress: 0.1)
+                let second = Torrent.test(id: "duplicato", name: "secondo", progress: 0.2)
+                onMain { engine.applySnapshotForTesting(VertexSnapshot.test(torrents: [first, second])) }
+                try TestRunner.assertEqual(onMain { engine.torrent(withID: "duplicato")?.name }, "secondo")
+
+                // A selected row that disappears from the library clears the inspector.
+                onMain {
+                    engine.setSelection(
+                        TorrentListSelection.State(selectedIDs: ["duplicato"], anchorID: "duplicato")
+                    )
+                }
+                try TestRunner.assertEqual(onMain { engine.selectedID }, "duplicato")
+                onMain { engine.applySnapshotForTesting(VertexSnapshot.test(torrents: [])) }
+                try TestRunner.assertNil(onMain { engine.selectedID }, "Un torrent sparito non resta selezionato")
+                try TestRunner.assertNil(onMain { engine.detail })
+
+                // Alerts from the bridge reach the user once, and a repeated alert
+                // is not shown twice in a row.
+                onMain { engine.dismissToast() }
+                onMain {
+                    engine.applySnapshotForTesting(
+                        VertexSnapshot.test(alertErrors: ["Permission denied", "No such file"])
+                    )
+                }
+                try TestRunner.assertNotNil(onMain { engine.toast }, "Il primo alert va mostrato")
+                try TestRunner.assertEqual(onMain { engine.toast?.detail }, Optional(L("File non trovato.")))
+                onMain { engine.dismissToast() }
+                onMain { engine.applySnapshotForTesting(VertexSnapshot.test(alertErrors: ["Permission denied"])) }
+                try TestRunner.assertNil(
+                    onMain { engine.toast },
+                    "Un alert già mostrato non deve riapparire a ogni poll"
+                )
+            }
+
+            TestRunner.run("Engine: precedenza dell'errore proxy nel poll") {
+                let workspace = try IntegrationWorkspace()
+                let engine = try makeEngine(in: workspace, name: "proxy-priority")
+                defer { shutdown(engine) }
+
+                // A SOCKS5 protocol/auth failure is authoritative: the probe must
+                // never overwrite it with a generic "connection refused".
+                let socksError = ProxyInfo(
+                    enabled: true,
+                    type: "socks5",
+                    hostname: "127.0.0.1",
+                    port: 1080,
+                    error: "socks general failure"
+                )
+                onMain { engine.applySnapshotForTesting(VertexSnapshot.test(proxy: socksError)) }
+                try TestRunner.assertEqual(onMain { engine.stats.proxy.error }, "socks general failure")
+
+                // A transport error reported only by the health probe wins over an
+                // empty bridge error, so the UI stops claiming the proxy is fine.
+                onMain { engine.proxyHealthError = "Connessione rifiutata" }
+                onMain { engine.applySnapshotForTesting(VertexSnapshot.test(proxy: ProxyInfo(enabled: true))) }
+                try TestRunner.assertEqual(onMain { engine.stats.proxy.error }, "Connessione rifiutata")
+
+                // A non-protocol bridge error is kept as it is.
+                onMain { engine.proxyHealthError = nil }
+                let plainError = ProxyInfo(
+                    enabled: true,
+                    type: "socks5",
+                    hostname: "127.0.0.1",
+                    port: 1080,
+                    error: "Timeout"
+                )
+                onMain { engine.applySnapshotForTesting(VertexSnapshot.test(proxy: plainError)) }
+                try TestRunner.assertEqual(onMain { engine.stats.proxy.error }, "Timeout")
+
+                // With nothing wrong the published error is empty, never stale.
+                onMain { engine.applySnapshotForTesting(VertexSnapshot.test(proxy: ProxyInfo(enabled: true))) }
+                try TestRunner.assertEqual(onMain { engine.stats.proxy.error }, "")
+            }
+
+            TestRunner.run("Engine: limite di rapporto automatico in pausa") {
+                let workspace = try IntegrationWorkspace()
+                let (engine, configuration) = try makeEngineWithConfiguration(in: workspace, name: "ratio")
+                defer { shutdown(engine) }
+
+                var limited = configuration
+                limited.seedRatioLimit = 1.5
+                onMain { engine.setConfigurationForTesting(limited) }
+                try TestRunner.assertEqual(onMain { engine.currentSeedRatioLimit }, 1.5)
+
+                // A finished torrent above the limit is paused once and remembered.
+                let reached = Torrent.test(
+                    id: "00000000000000000000000000000000000000aa",
+                    name: "oltre il limite",
+                    progress: 1.0,
+                    finished: true,
+                    seeding: true,
+                    ratio: 2.0
+                )
+                onMain { engine.applySnapshotForTesting(VertexSnapshot.test(torrents: [reached])) }
+                try TestRunner.assertTrue(
+                    onMain { engine.ratioLimitSatisfiedIDs.contains(reached.id) },
+                    "Un torrent oltre il limite va ricordato"
+                )
+                // The pause itself fails for an id the session does not know: the
+                // mark must be dropped so the next poll retries instead of lying.
+                try waitUntil("rollback del limite di rapporto") {
+                    onMain { !engine.ratioLimitSatisfiedIDs.contains(reached.id) }
+                }
+
+                // A manually paused torrent that already passed the limit counts as
+                // satisfied and is not paused again when the user resumes it.
+                let pausedByUser = Torrent.test(
+                    id: "00000000000000000000000000000000000000bb",
+                    name: "in pausa manuale",
+                    progress: 1.0,
+                    finished: true,
+                    seeding: true,
+                    paused: true,
+                    ratio: 1.9
+                )
+                onMain { engine.applySnapshotForTesting(VertexSnapshot.test(torrents: [pausedByUser])) }
+                try TestRunner.assertTrue(
+                    onMain { engine.ratioLimitSatisfiedIDs.contains(pausedByUser.id) },
+                    "Una pausa manuale sopra il limite vale come soddisfatta"
+                )
+
+                // A queued finished torrent is paused by the queue manager, not by
+                // the user: it must stay a candidate.
+                let queued = Torrent.test(
+                    id: "00000000000000000000000000000000000000cc",
+                    name: "in coda",
+                    progress: 1.0,
+                    finished: true,
+                    seeding: true,
+                    paused: true,
+                    autoManaged: true,
+                    ratio: 1.9
+                )
+                onMain { engine.applySnapshotForTesting(VertexSnapshot.test(torrents: [queued])) }
+                try TestRunner.assertFalse(
+                    onMain { engine.ratioLimitSatisfiedIDs.contains(queued.id) },
+                    "Un torrent in coda non è stato messo in pausa dall'utente"
+                )
+
+                // Turning the limit off forgets every mark.
+                var unlimited = configuration
+                unlimited.seedRatioLimit = 0
+                onMain { engine.setConfigurationForTesting(unlimited) }
+                _ = onMain { engine.ratioLimitSatisfiedIDs.insert("residuo") }
+                onMain { engine.applySnapshotForTesting(VertexSnapshot.test(torrents: [])) }
+                try TestRunner.assertEqual(
+                    onMain { engine.ratioLimitSatisfiedIDs.count },
+                    0,
+                    "Senza limite non deve restare nessun id soddisfatto"
+                )
+            }
+
+            TestRunner.run("Engine: guardie del dettaglio fuori selezione e richieste obsolete") {
+                let workspace = try IntegrationWorkspace()
+                let engine = try makeEngine(in: workspace, name: "detail-guards")
+                defer { shutdown(engine) }
+
+                // No selection: a detail load is a no-op, not a crash.
+                onMain { engine.loadDetail("non-selezionato") }
+                try TestRunner.assertNil(onMain { engine.detail })
+
+                let fixture = IntegrationFixture.v1
+                try TestRunner.assertNil(
+                    onMain {
+                        engine.addTorrentFile(
+                            fixture.torrentURL,
+                            destination: engineDownloadPath(workspace, "detail-guards"),
+                            startPaused: true,
+                            sequential: false
+                        )
+                    }
+                )
+                try waitFor(engine) { engine.torrents.count == 1 }
+                guard let torrent = onMain({ engine.torrents.first }) else {
+                    try TestRunner.assertTrue(false, "Il torrent fixture deve essere presente")
+                    return
+                }
+
+                onMain { engine.select(torrent.id) }
+                try waitUntil("dettaglio del torrent selezionato") { onMain { engine.detail != nil } }
+                guard let detail = onMain({ engine.detail }) else {
+                    try TestRunner.assertTrue(false, "Il dettaglio deve essere disponibile")
+                    return
+                }
+
+                // A detail for another row, or from a previous session/request, is
+                // dropped instead of overwriting the inspector.
+                onMain { engine.applyDetail(detail, id: "altro-torrent") }
+                onMain { engine.applyDetail(detail, id: torrent.id, generation: engine.sessionGeneration + 7) }
+                onMain { engine.applyDetail(detail, id: torrent.id, requestID: engine.detailRequestID &+ 7) }
+                try TestRunner.assertEqual(
+                    onMain { engine.detail },
+                    Optional(detail),
+                    "Il dettaglio valido non deve cambiare"
+                )
+
+                // A failed fetch clears the inspector instead of keeping stale rows.
+                onMain { engine.applyDetailJSONForTesting("non-json", id: torrent.id) }
+                try TestRunner.assertNil(onMain { engine.detail })
+            }
+        }
+
+        // MARK: - Helpers
+
+        /// Minimal loopback listener used by the probe test. It accepts into the
+        /// kernel backlog, so a successful `connect` is enough and no thread is
+        /// needed.
+        private final class LoopbackListener {
+            private let descriptor: Int32
+            let port: Int
+            private var closed = false
+
+            init(family: Int32, address: String) throws {
+                let fd = socket(family, SOCK_STREAM, 0)
+                guard fd >= 0 else { throw IntegrationTestError.io("socket() fallita") }
+                var bound = false
+                defer {
+                    if !bound {
+                        _ = Darwin.close(fd)
+                    }
+                }
+
+                if family == AF_INET {
+                    var addr = sockaddr_in()
+                    addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+                    addr.sin_family = sa_family_t(AF_INET)
+                    addr.sin_port = 0
+                    guard address.withCString({ inet_pton(AF_INET, $0, &addr.sin_addr) }) == 1 else {
+                        throw IntegrationTestError.io("inet_pton IPv4 fallita")
+                    }
+                    let rc = withUnsafePointer(to: &addr) { pointer in
+                        pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                            Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+                        }
+                    }
+                    guard rc == 0 else { throw IntegrationTestError.io("bind() IPv4 fallita") }
+                } else {
+                    var addr = sockaddr_in6()
+                    addr.sin6_len = UInt8(MemoryLayout<sockaddr_in6>.size)
+                    addr.sin6_family = sa_family_t(AF_INET6)
+                    addr.sin6_port = 0
+                    guard address.withCString({ inet_pton(AF_INET6, $0, &addr.sin6_addr) }) == 1 else {
+                        throw IntegrationTestError.io("inet_pton IPv6 fallita")
+                    }
+                    let rc = withUnsafePointer(to: &addr) { pointer in
+                        pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                            Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in6>.size))
+                        }
+                    }
+                    guard rc == 0 else { throw IntegrationTestError.io("bind() IPv6 fallita") }
+                }
+
+                guard Darwin.listen(fd, 4) == 0 else { throw IntegrationTestError.io("listen() fallita") }
+                bound = true
+                descriptor = fd
+
+                var storage = sockaddr_storage()
+                var length = socklen_t(MemoryLayout<sockaddr_storage>.size)
+                let nameResult = withUnsafeMutablePointer(to: &storage) { pointer in
+                    pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                        Darwin.getsockname(fd, $0, &length)
+                    }
+                }
+                guard nameResult == 0 else { throw IntegrationTestError.io("getsockname() fallita") }
+                var assigned: UInt16 = 0
+                withUnsafePointer(to: &storage) { pointer in
+                    pointer.withMemoryRebound(to: sockaddr_in.self, capacity: 1) {
+                        assigned = $0.pointee.sin_port
+                    }
+                }
+                port = Int(UInt16(bigEndian: assigned))
+            }
+
+            func close() {
+                guard !closed else { return }
+                closed = true
+                _ = Darwin.close(descriptor)
+            }
+
+            deinit {
+                close()
+            }
+        }
+
+        private static func makeEngine(
+            in workspace: IntegrationWorkspace,
+            name: String
+        ) throws -> TorrentEngine {
+            try makeEngineWithConfiguration(in: workspace, name: name).engine
+        }
+
+        private static func makeEngineWithConfiguration(
+            in workspace: IntegrationWorkspace,
+            name: String
+        ) throws -> (engine: TorrentEngine, configuration: SessionConfiguration) {
+            let download = try workspace.directory("\(name)-download")
+            let resume = try workspace.directory("\(name)-resume")
+            let port = try TestsSupport.freeTCPPort()
+            let configuration = SessionConfiguration(
+                downloadPath: download.path,
+                resumePath: resume.path,
+                port: Int32(port)
+            )
+            let engine = onMain { TorrentEngine(configuration: configuration) }
+            try onMain {
+                try TestRunner.assertTrue(engine.isReady, "L'engine di test non è riuscito ad avviare la sessione")
+            }
+            return (engine, configuration)
+        }
+
+        private static func engineDownloadPath(
+            _ workspace: IntegrationWorkspace,
+            _ name: String
+        ) -> String {
+            workspace.root.appendingPathComponent("\(name)-download", isDirectory: true).path
+        }
+
+        private static func waitFor(
+            _ engine: TorrentEngine,
+            timeout: TimeInterval = 15,
+            _ condition: @escaping @Sendable @MainActor () -> Bool
+        ) throws {
+            try TestsSupport.waitFor("condizione dell'engine", timeout: timeout) {
+                onMain {
+                    RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+                    engine.pollNowForTesting()
+                    return condition()
+                }
+            }
+        }
+
+        private static func waitUntil(
+            _ description: String,
+            timeout: TimeInterval = 10,
+            _ condition: () -> Bool
+        ) throws {
+            try TestsSupport.waitFor(description, timeout: timeout) {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+                return condition()
+            }
+        }
+
+        private static func shutdown(_ engine: TorrentEngine) {
+            let box = onMain { PollBox<Void>() }
+            onMain { engine.shutdown { box.isDone = true } }
+            let deadline = Date().addingTimeInterval(10)
+            while !onMain({ box.isDone }) && Date() < deadline {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+            }
+        }
+    }
+
+    @MainActor
+    private final class PollBox<T> {
+        var value: T?
+        var isDone = false
+
+        init(_ value: T? = nil) {
+            self.value = value
+        }
+    }
+#endif

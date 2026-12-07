@@ -1,7 +1,7 @@
 import Darwin
 import Foundation
 
-enum WatchImportDisposition: Sendable {
+enum WatchImportDisposition: Sendable, Equatable {
     case trashSource
     case keepSourceAndIgnoreUntilModified
     case deferUntilReady
