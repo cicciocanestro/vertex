@@ -390,21 +390,26 @@ solo arm64; una release universale richiede dipendenze per entrambe le architett
 `./build.sh test` produce `dist/test-results.xml` (JUnit) e `dist/coverage/` (testo e
 LCOV), e compila con `-warnings-as-errors` esattamente come la CI: un warning blocca in
 locale prima di poter fermare una release (`VERTEX_WARNINGS_AS_ERRORS=0` lo disattiva su
-toolchain locale). La CI carica entrambi, tratta ogni warning del compilatore come errore, impone una
-soglia di copertura, esegue la suite sotto ThreadSanitizer e AddressSanitizer e fa fuzzing
-di escaping JSON e validazione UTF-8 dello snapshot su ogni build non di release. La suite
-(144 test) copre formattatori, decodifica snapshot JSON, modelli, preferenze, isolamento nel Cestino della Watch Folder, controller menu bar, limiti di velocità ridotta, limiti di velocità per torrent e contatori di sessione,
-tabelle GeoIP offline (IPv4 e IPv6), ciclo vitale del bridge C++, magnet malformati,
-engine (aggiunta, dettaglio, priorità, pausa/ripresa, riavvio PEX, shutdown), navigazione da
-tastiera, drag&drop, politica di polling adattivo, raggiungibilità rete con loader HTTP finto
-e routing dei comandi. Un benchmark con 300 torrent protegge la cache dello snapshot
+toolchain locale). La CI carica entrambi, tratta ogni warning del compilatore come errore,
+impone una soglia di copertura (70% delle regioni, alzata man mano che la suite cresce),
+esegue la suite sotto ThreadSanitizer e AddressSanitizer e fa fuzzing di escaping JSON e
+validazione UTF-8 dello snapshot su ogni build non di release. La suite (185 test) copre
+formattatori, decodifica snapshot JSON, modelli, preferenze, lo storage della password
+SOCKS5 (sia Portachiavi sia backend file `0600`, contro un Portachiavi finto), isolamento
+nel Cestino della Watch Folder, controller menu bar, limiti di velocità ridotta, limiti di
+velocità per torrent e contatori di sessione, tabelle GeoIP offline (IPv4 e IPv6), ciclo
+vitale del bridge C++, magnet malformati, engine (aggiunta, dettaglio, priorità,
+pausa/ripresa, riavvio PEX, avvio fallito e retry, shutdown), i comandi in blocco sulla
+selezione, la sonda di salute del proxy contro un listener loopback reale, navigazione da
+tastiera, drag&drop, politica di polling adattivo, raggiungibilità rete con loader HTTP
+finto e routing dei comandi. Un benchmark con 300 torrent protegge la cache dello snapshot
 (p95 locale ≈ 1,2 ms). Un test di leak su loopback avvia un tracker diretto e uno stub
 SOCKS5 e verifica che con il proxy attivo il tracker riceva esattamente zero connessioni,
-mentre il proxy viene contattato (e l'inverso senza proxy, così l'asserzione non è vuota).
-I test d'integrazione su loopback coprono trasferimenti v1/v2,
-ricaricamento del resume, priorità file, rimozione e failure path senza tracker esterni. Le
-viste SwiftUI e le varianti modali vengono renderizzate off-screen con `ImageRenderer`; lo
-smoke test UPnP/NAT-PMP gira solo con `VERTEX_TEST_UPNP=1` in CI.
+mentre il proxy viene contattato (e l'inverso senza proxy, così l'asserzione non è vuota). I
+test d'integrazione su loopback coprono trasferimenti v1/v2, ricaricamento del resume,
+priorità file, rimozione e failure path senza tracker esterni. Le viste SwiftUI e le
+varianti modali vengono renderizzate off-screen con `ImageRenderer`; lo smoke test UPnP/NAT-
+PMP gira solo con `VERTEX_TEST_UPNP=1` in CI.
 
 Le build DEBUG offrono dati demo, cattura finestra e un toast di prova
 (`VERTEX_DEMO=1`, `VERTEX_SNAPSHOT=/percorso/immagine.png`, `VERTEX_DEMO_TOAST=1`).

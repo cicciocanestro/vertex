@@ -386,21 +386,25 @@ release requires dependencies for both architectures.
 `./build.sh test` writes `dist/test-results.xml` (JUnit) and `dist/coverage/` (text plus
 LCOV), and compiles with `-warnings-as-errors` exactly like CI, so a warning fails locally
 before it can block a release (`VERTEX_WARNINGS_AS_ERRORS=0` opts out on a local toolchain).
-CI uploads both, treats every compiler warning as an error, enforces a coverage
-floor, runs the suite under ThreadSanitizer and AddressSanitizer, and fuzzes the JSON
-escaping and UTF-8 validation used by the snapshot on every non-tag build. The suite
-(144 tests) covers formatters, snapshot JSON decoding, models, preferences, watch-folder Trash isolation, menu-bar controller state, reduced-speed limits, per-torrent speed limits and session statistics counters,
-the offline GeoIP tables (IPv4 and IPv6), the C++ bridge lifecycle, malformed magnet input, the engine (add,
-detail, priorities, pause/resume, PEX restart, shutdown), keyboard navigation, drag-and-drop,
-the adaptive polling policy, network reachability with a fake HTTP loader and command
-routing. A 300-torrent benchmark guards the snapshot cache (local p95 ≈ 1.2 ms). A loopback
-leak test starts a direct tracker stub and a SOCKS5 stub and asserts that with the proxy
-enabled the tracker receives exactly zero connections, while the proxy is contacted (and
-the inverse without a proxy, so the assertion cannot be vacuous). Loopback
-integration tests exercise v1/v2 transfers, resume reload, file priorities, removal and
-failure paths without external trackers. SwiftUI views and modal variants are rendered
-off-screen with `ImageRenderer`; the UPnP/NAT-PMP smoke test runs only with
-`VERTEX_TEST_UPNP=1` in CI.
+CI uploads both, treats every compiler warning as an error, enforces a coverage floor (70%
+of regions, raised as the suite grows), runs the suite under ThreadSanitizer and
+AddressSanitizer, and fuzzes the JSON escaping and UTF-8 validation used by the snapshot on
+every non-tag build. The suite (185 tests) covers formatters, snapshot JSON decoding,
+models, preferences, the SOCKS5 password storage (both the Keychain and the `0600` file
+backend, against a fake keychain), watch-folder Trash isolation, menu-bar controller state,
+reduced-speed limits, per-torrent speed limits and session statistics counters, the offline
+GeoIP tables (IPv4 and IPv6), the C++ bridge lifecycle, malformed magnet input, the engine
+(add, detail, priorities, pause/resume, PEX restart, startup failure and retry, shutdown),
+the bulk selection commands, the proxy health probe against a real loopback listener,
+keyboard navigation, drag-and-drop, the adaptive polling policy, network reachability with a
+fake HTTP loader and command routing. A 300-torrent benchmark guards the snapshot cache
+(local p95 ≈ 1.2 ms). A loopback leak test starts a direct tracker stub and a SOCKS5 stub
+and asserts that with the proxy enabled the tracker receives exactly zero connections, while
+the proxy is contacted (and the inverse without a proxy, so the assertion cannot be
+vacuous). Loopback integration tests exercise v1/v2 transfers, resume reload, file
+priorities, removal and failure paths without external trackers. SwiftUI views and modal
+variants are rendered off-screen with `ImageRenderer`; the UPnP/NAT-PMP smoke test runs only
+with `VERTEX_TEST_UPNP=1` in CI.
 
 DEBUG builds provide demo data, window capture and a sample actionable toast
 (`VERTEX_DEMO=1`, `VERTEX_SNAPSHOT=/path/image.png`, `VERTEX_DEMO_TOAST=1`).
