@@ -22,6 +22,21 @@ source "$ROOT/Scripts/app.env"
 # shellcheck source=Scripts/deps.env
 source "$ROOT/Scripts/deps.env"
 
+# HANDOFF.txt is a local-only document (excluded from Git on purpose): the
+# checks that read it still run on a developer machine and are skipped in CI.
+HANDOFF="HANDOFF.txt"
+if [ ! -f "$HANDOFF" ]; then
+    HANDOFF=""
+fi
+
+DOC_FILES=(README.md README.it.md)
+if [ -n "$HANDOFF" ]; then
+    DOC_FILES+=("$HANDOFF")
+fi
+for extra in docs/*.md docs/adr/*.md; do
+    [ -f "$extra" ] && DOC_FILES+=("$extra")
+done
+
 FAILURES=0
 
 fail() {
@@ -140,7 +155,9 @@ FORMAT_LENGTH="$(python3 -c 'import json;print(json.load(open(".swift-format"))[
 FORMAT_SPACES="$(python3 -c 'import json;print(json.load(open(".swift-format"))["indentation"]["spaces"])' 2>/dev/null || true)"
 if [ -z "$FORMAT_LENGTH" ] || [ -z "$FORMAT_SPACES" ]; then
     fail ".swift-format: impossibile leggere lineLength/indentation"
-elif ! grep -q "${FORMAT_SPACES} spazi e ${FORMAT_LENGTH} colonne" HANDOFF.txt; then
+elif [ -z "$HANDOFF" ]; then
+    ok "HANDOFF.txt assente (documento locale): controllo del formato citato saltato"
+elif ! grep -q "${FORMAT_SPACES} spazi e ${FORMAT_LENGTH} colonne" "$HANDOFF"; then
     fail "HANDOFF.txt: non cita il formato reale (${FORMAT_SPACES} spazi e ${FORMAT_LENGTH} colonne)"
 else
     ok "HANDOFF.txt: formato ${FORMAT_SPACES} spazi / ${FORMAT_LENGTH} colonne"
@@ -207,7 +224,7 @@ while read -r cited; do
     fi
 done < <(
     grep -ohE '(build\.sh|Scripts/[a-z0-9./-]+\.(sh|py))' \
-        README.md README.it.md HANDOFF.txt docs/*.md 2>/dev/null | sort -u
+        "${DOC_FILES[@]}" 2>/dev/null | sort -u
 )
 [ "$SCRIPT_FAILURES" -eq 0 ] && ok "script citati dalla documentazione presenti ed eseguibili"
 
@@ -227,7 +244,7 @@ while read -r cited; do
     fi
 done < <(
     grep -ohE '(Sources|Tests|Scripts|docs|Resources)/[A-Za-z0-9_./-]+' \
-        README.md README.it.md HANDOFF.txt docs/*.md docs/adr/*.md 2>/dev/null | sort -u
+        "${DOC_FILES[@]}" 2>/dev/null | sort -u
 )
 [ "$PATH_FAILURES" -eq 0 ] && ok "percorsi del repository citati dalla documentazione presenti"
 
@@ -240,7 +257,7 @@ while read -r symbol; do
         SYMBOL_FAILURES=$((SYMBOL_FAILURES + 1))
     fi
 done < <(
-    grep -ohE 'vt_[a-z0-9_]{3,}' README.md README.it.md HANDOFF.txt docs/*.md docs/adr/*.md 2>/dev/null | sort -u
+    grep -ohE 'vt_[a-z0-9_]{3,}' "${DOC_FILES[@]}" 2>/dev/null | sort -u
 )
 [ "$SYMBOL_FAILURES" -eq 0 ] && ok "simboli vt_* citati dalla documentazione presenti nel bridge"
 
