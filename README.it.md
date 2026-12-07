@@ -376,6 +376,7 @@ solo arm64; una release universale richiede dipendenze per entrambe le architett
 ```bash
 ./Scripts/check-toolchain.sh --warn  # toolchain locale non canonico ammesso
 ./Scripts/check-format.sh            # baseline swift-format
+./Scripts/check-docs.sh              # fatti dichiarati nei documenti vs repository
 ./build.sh debug
 ./build.sh test
 ./Scripts/run-sanitizers.sh thread   # suite sotto ThreadSanitizer

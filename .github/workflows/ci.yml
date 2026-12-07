@@ -171,6 +171,12 @@ jobs:
       - name: Verify localization parity
         run: ./Scripts/check-localization.sh
 
+      - name: Check documentation alignment
+        # Version, test count, coverage floor, dependency versions, supported
+        # platform, relative links and the scripts the docs tell people to run:
+        # all facts that already drifted once while every other gate was green.
+        run: ./Scripts/check-docs.sh
+
       - name: Lint scripts and property lists
         run: |
           for script in build.sh Scripts/*.sh Scripts/lib/*.sh; do bash -n "$script"; done

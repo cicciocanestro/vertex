@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased]
+
+### English
+- **Documentation gate**: `Scripts/check-docs.sh` verifies the facts the documentation states about the repository — the version in `Resources/Info.plist` against the bridge fallback and the newest changelog section, the test count in both READMEs against the `TestRunner.run` calls in the suite, the coverage floor against `Scripts/run-tests.sh`, the pinned dependency versions against `THIRD_PARTY_NOTICES.md`, the supported platform against `Scripts/app.env`, the formatting rules cited in `HANDOFF.txt` against `.swift-format`, every relative link, every repository path and every `vt_*` symbol the docs name, and every script they tell people to run. Historical documents (past release sections, `docs/adr/`, `TEST_RETE.md`) are excluded on purpose: their numbers describe the release they belong to. CI runs it next to the localization gate. Validated against seven deliberate mutations (old test count, old coverage floor, mismatched version, broken relative link, nonexistent repository path, renamed bridge symbol, nonexistent script), all detected.
+- **README alignment**: both READMEs still claimed 144 tests and did not name the coverage floor; they now state 185 tests, the 70% floor and the areas the new suites cover. 1.21.0 and 1.21.1 never touched those files because they changed nothing the README documents — this one number slipped through.
+
+### Italiano
+- **Gate della documentazione**: `Scripts/check-docs.sh` verifica i fatti che i documenti dichiarano sul repository — la versione in `Resources/Info.plist` contro il fallback del bridge e la sezione più recente del changelog, il numero di test nei due README contro le chiamate `TestRunner.run` della suite, la soglia di copertura contro `Scripts/run-tests.sh`, le versioni fissate delle dipendenze contro `THIRD_PARTY_NOTICES.md`, la piattaforma supportata contro `Scripts/app.env`, le regole di formattazione citate in `HANDOFF.txt` contro `.swift-format`, ogni link relativo, ogni percorso del repository e ogni simbolo `vt_*` che i documenti nominano, e ogni script che dicono di eseguire. I documenti storici (sezioni delle release passate, `docs/adr/`, `TEST_RETE.md`) sono esclusi di proposito: i loro numeri descrivono la release a cui appartengono. La CI lo esegue accanto al gate di localizzazione. Validato contro sette mutazioni deliberate (conteggio test vecchio, soglia vecchia, versione disallineata, link relativo rotto, percorso inesistente, simbolo del bridge rinominato, script inesistente), tutte rilevate.
+- **Allineamento dei README**: entrambi i README dichiaravano ancora 144 test e non citavano la soglia di copertura; ora dicono 185 test, la soglia del 70% e le aree coperte dalle nuove suite. Le release 1.21.0 e 1.21.1 non avevano mai toccato quei file perché non cambiavano nulla di ciò che il README descrive — è stato questo numero a sfuggire.
+
 ## [1.21.2] — 2026-12-07
 
 ### English
