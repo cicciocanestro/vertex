@@ -1384,7 +1384,7 @@ vt_session* vt_session_create_configured_v4(const char* download_dir,
             }
         }
 
-        std::string const version_str = (app_version && *app_version) ? app_version : "1.21.1";
+        std::string const version_str = (app_version && *app_version) ? app_version : "1.21.2";
         lt::settings_pack settings;
         settings.set_str(lt::settings_pack::user_agent,
                          "Vertex/" + version_str + " libtorrent/" LIBTORRENT_VERSION);
