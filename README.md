@@ -390,7 +390,7 @@ before it can block a release (`VERTEX_WARNINGS_AS_ERRORS=0` opts out on a local
 CI uploads both, treats every compiler warning as an error, enforces a coverage floor (70%
 of regions, raised as the suite grows), runs the suite under ThreadSanitizer and
 AddressSanitizer, and fuzzes the JSON escaping and UTF-8 validation used by the snapshot on
-every non-tag build. The suite (191 tests) covers formatters, snapshot JSON decoding,
+every non-tag build. The suite (198 tests) covers formatters, snapshot JSON decoding,
 models, preferences, the SOCKS5 password storage (both the Keychain and the `0600` file
 backend, against a fake keychain), watch-folder Trash isolation, menu-bar controller state,
 reduced-speed limits, per-torrent speed limits and session statistics counters, the offline

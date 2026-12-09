@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+
+### English
+- **Watch Folder under test, with the race windows forced open**: `WatchFolderMonitor` went from 67% to 82% of regions by driving the monitor directly with injected import and trash handlers instead of waiting for a real race. The suite proves the invariants the hardening exists for: a file replaced between the scan and the trash (same path, different inode) never reaches the trash and the attacker's file is left untouched; a trash that throws keeps the file and does not turn into a retry loop, while a genuine modification (atomic write, as a browser download does) makes it a candidate again; `.keepSourceAndIgnoreUntilModified` holds until the file changes; symlinks, directories, empty files, files over the 10 MiB ceiling and non-`.torrent` names are never imported; the trash verification restores an unexpected replacement instead of losing it, and two files with the same name land as `name.torrent` and `name-2.torrent`; disabling, re-configuring with the same values, `stop()` and a watched folder that disappears and comes back are all covered. The only branch left uncovered on purpose is the real `FileManager.trashItem` call, because it would write to the user's own Trash. 198 tests (was 191).
+
+### Italiano
+- **Watch Folder sotto test, con le finestre di race aperte a forza**: `WatchFolderMonitor` passa dal 67% all'82% delle regioni pilotando il monitor direttamente con handler di import e Cestino iniettati, invece di aspettare una race reale. La suite dimostra gli invarianti per cui esiste l'indurimento: un file sostituito tra la scansione e il Cestino (stesso percorso, inode diverso) non raggiunge mai il Cestino e il file dell'attaccante resta intatto; un Cestino che lancia conserva il file e non diventa un loop di tentativi, mentre una modifica reale (scrittura atomica, come fa un browser) lo rende di nuovo candidato; `.keepSourceAndIgnoreUntilModified` tiene finché il file non cambia; symlink, cartelle, file vuoti, file oltre il tetto di 10 MiB e nomi che non sono `.torrent` non vengono mai importati; la verifica del Cestino ripristina una sostituzione imprevista invece di perderla, e due file con lo stesso nome finiscono come `name.torrent` e `name-2.torrent`; disattivazione, riconfigurazione con gli stessi valori, `stop()` e una cartella monitorata che sparisce e ritorna sono tutte coperte. L'unico ramo lasciato scoperto di proposito è la vera chiamata `FileManager.trashItem`, perché scriverebbe nel Cestino personale dell'utente. 198 test (erano 191).
+
 ## [1.22.0] — 2026-12-09
 
 ### English
