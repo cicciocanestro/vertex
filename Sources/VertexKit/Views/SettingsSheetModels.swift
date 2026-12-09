@@ -88,6 +88,7 @@ struct SettingsSheetChangeHandlers: ViewModifier {
     @AppStorage(PrefKey.watchFolderPath) var watchFolderPath = PrefDefault.watchFolderPath
     @AppStorage(PrefKey.listenPort) var listenPort = PrefDefault.listenPort
     @AppStorage(PrefKey.maxActiveTorrents) var maxActiveTorrents = PrefDefault.maxActiveTorrents
+    @AppStorage(PrefKey.connectionsLimit) var connectionsLimit = PrefDefault.connectionsLimit
     @AppStorage(PrefKey.bindAddress) var bindAddress = PrefDefault.bindAddress
     @AppStorage(PrefKey.dhtEnabled) var dhtEnabled = PrefDefault.dhtEnabled
     @AppStorage(PrefKey.pexEnabled) var pexEnabled = PrefDefault.pexEnabled
@@ -116,6 +117,7 @@ struct SettingsSheetChangeHandlers: ViewModifier {
             .onChange(of: watchFolderPath) { engine.applySettingsNow() }
             .onChange(of: listenPort) { engine.applySettingsSoon() }
             .onChange(of: maxActiveTorrents) { engine.applySettingsSoon() }
+            .onChange(of: connectionsLimit) { engine.applySettingsSoon() }
             .onChange(of: bindAddress) { engine.applySettingsNow() }
             .onChange(of: dhtEnabled) { engine.applySettingsSoon() }
 

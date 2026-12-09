@@ -44,6 +44,9 @@ package enum RuntimeErrorLocalizer {
         if lower.contains("file too short") {
             return L("File incompleto o modificato esternamente.")
         }
+        if value == "Impossibile salvare i dati di ripresa." {
+            return L("Impossibile salvare i dati di ripresa.")
+        }
         return value
     }
 

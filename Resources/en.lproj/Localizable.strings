@@ -257,6 +257,7 @@
 "Conflitto di file con un altro torrent." = "File conflict with another torrent.";
 "Verifica dati non riuscita (pezzi corrotti)." = "Data verification failed (corrupt pieces).";
 "File incompleto o modificato esternamente." = "File incomplete or modified externally.";
+"Impossibile salvare i dati di ripresa." = "Could not save resume data.";
 "Errore sconosciuto." = "Unknown error.";
 "Errore sconosciuto" = "Unknown error";
 "Torrent non trovato" = "Torrent not found";

@@ -637,6 +637,20 @@ enum ModelsTests {
                 natpmpAuth.localizedError,
                 "NAT-PMP: " + L("non autorizzato (abilita NAT-PMP sul router)")
             )
+            try TestRunner.assertEqual(
+                RuntimeErrorLocalizer.torrent("Impossibile salvare i dati di ripresa."),
+                L("Impossibile salvare i dati di ripresa.")
+            )
+        }
+
+        TestRunner.run("SessionController: errori di decoding osservabili") {
+            let snapshot = SessionController.decodeSnapshot(Data("{}".utf8))
+            try TestRunner.assertNil(snapshot.snapshot)
+            try TestRunner.assertNotNil(snapshot.problem)
+
+            let detail = SessionController.decodeDetail(Data("not-json".utf8))
+            try TestRunner.assertNil(detail.detail)
+            try TestRunner.assertNotNil(detail.problem)
         }
 
         TestRunner.run("TorrentListSelection: clic singolo, Cmd-clic, Shift-clic e Cmd-A") {

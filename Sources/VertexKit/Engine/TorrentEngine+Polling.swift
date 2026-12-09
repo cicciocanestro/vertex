@@ -626,9 +626,9 @@ extension TorrentEngine {
                     return (snapshot, detail)
                 })
             else { return }
-            finishPoll(polled.0, generation: generation)
+            finishPoll(polled.0.snapshot, generation: generation)
             if let selected {
-                applyDetail(polled.1, id: selected, generation: generation)
+                applyDetail(polled.1?.detail, id: selected, generation: generation)
             }
         }
 

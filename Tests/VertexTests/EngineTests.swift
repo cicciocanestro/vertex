@@ -833,7 +833,9 @@
                     engine.configurationOverride = nil
                     engine.applySettings()
                 }
-                try TestRunner.assertEqual(onMain { engine.toast?.text ?? "" }, L("Porta non valida"))
+                try waitUntil("validazione asincrona della porta") {
+                    onMain { engine.toast?.text == L("Porta non valida") }
+                }
                 try waitFor(engine) {
                     onMain {
                         !engine.isApplyingSettings
@@ -997,6 +999,69 @@
                 }
             }
 
+            TestRunner.run("Engine: limite connessioni applicato dalle preferenze a runtime") {
+                let suiteName = "app.vertex.torrent.tests.connections.\(UUID().uuidString)"
+                let prevSuite = getenv("VERTEX_DEFAULTS_SUITE").map { String(cString: $0) }
+                setenv("VERTEX_DEFAULTS_SUITE", suiteName, 1)
+                defer {
+                    if let prevSuite {
+                        setenv("VERTEX_DEFAULTS_SUITE", prevSuite, 1)
+                    } else {
+                        unsetenv("VERTEX_DEFAULTS_SUITE")
+                    }
+                    UserDefaults.standard.removePersistentDomain(forName: suiteName)
+                }
+
+                let defaults = Preferences.userDefaults
+                Preferences.registerDefaults()
+                let workspace = try IntegrationWorkspace()
+                defer { workspace.cleanup() }
+                let download = try workspace.directory("connections-download")
+                let resume = try workspace.directory("connections-resume")
+                let port = try TestsSupport.freeTCPPort()
+                defaults.set(download.path, forKey: PrefKey.downloadPath)
+                defaults.set(port, forKey: PrefKey.listenPort)
+
+                let engine = onMain {
+                    TorrentEngine(
+                        configuration: SessionConfiguration(
+                            downloadPath: download.path,
+                            resumePath: resume.path,
+                            port: Int32(port)
+                        )
+                    )
+                }
+                defer { shutdown(engine) }
+
+                defaults.set(750, forKey: PrefKey.connectionsLimit)
+                onMain {
+                    engine.configurationOverride = nil
+                    engine.applySettings()
+                }
+                try waitFor(engine) {
+                    onMain {
+                        !engine.isApplyingSettings && engine.lastAppliedConfiguration?.connectionsLimit == 750
+                    }
+                }
+
+                defaults.set(900, forKey: PrefKey.connectionsLimit)
+                onMain { engine.applySettings() }
+                try waitFor(engine) {
+                    onMain {
+                        !engine.isApplyingSettings && engine.lastAppliedConfiguration?.connectionsLimit == 900
+                    }
+                }
+
+                var descriptorLimit = rlimit()
+                try TestRunner.assertEqual(getrlimit(RLIMIT_NOFILE, &descriptorLimit), 0)
+                let requested = rlim_t(900) + FileDescriptorLimit.extraDescriptors
+                let expected = min(requested, descriptorLimit.rlim_max)
+                try TestRunner.assertTrue(
+                    descriptorLimit.rlim_cur >= expected,
+                    "Aumentare il tetto a runtime deve aggiornare anche RLIMIT_NOFILE"
+                )
+            }
+
             TestRunner.run("Engine: Watch Folder importa .torrent, sposta nel Cestino e ignora symlink") {
                 let workspace = try IntegrationWorkspace()
                 var ownedSuiteName: String?
@@ -1117,6 +1182,135 @@
                     trashedEntries.contains { $0.hasPrefix("valid-v1") },
                     "Il .torrent importato deve risultare spostato nel Cestino isolato"
                 )
+            }
+
+            TestRunner.run("Engine: Watch Folder resiste alla sostituzione dopo la lettura") {
+                let workspace = try IntegrationWorkspace()
+                let engine = try makeEngine(in: workspace, name: "watch-race")
+                let watchDir = try workspace.directory("watch-race-inbox")
+                let source = watchDir.appendingPathComponent("candidate.torrent")
+                try FileManager.default.copyItem(at: IntegrationFixture.v1.torrentURL, to: source)
+                let trashRoot = Preferences.appSupportDirectory.appendingPathComponent(".Trash", isDirectory: true)
+                try? FileManager.default.removeItem(at: trashRoot)
+
+                let completionBox = onMain { AsyncBox<WatchImportDisposition>() }
+                let replacementError = onMain { AsyncBox<Error>() }
+                let monitor = onMain {
+                    WatchFolderMonitor(settleInterval: 0.02, retryInterval: 0.1) { url, contents, completion in
+                        do {
+                            try FileManager.default.removeItem(at: url)
+                            try FileManager.default.createSymbolicLink(
+                                at: url,
+                                withDestinationURL: IntegrationFixture.v2.torrentURL
+                            )
+                        } catch {
+                            replacementError.value = error
+                            completionBox.value = .keepSourceAndIgnoreUntilModified
+                            completionBox.isDone = true
+                            completion(.keepSourceAndIgnoreUntilModified)
+                            return
+                        }
+                        engine.importWatchedTorrentFile(url, contents: contents) { disposition in
+                            completionBox.value = disposition
+                            completionBox.isDone = true
+                            completion(disposition)
+                        }
+                    }
+                }
+                defer {
+                    onMain { monitor.stop() }
+                    shutdown(engine)
+                    try? FileManager.default.removeItem(at: trashRoot)
+                    workspace.cleanup()
+                }
+
+                onMain { monitor.configure(enabled: true, path: watchDir.path) }
+                try waitUntil("import prima della sostituzione del candidato") {
+                    onMain { completionBox.isDone }
+                }
+                if let error = onMain({ replacementError.value }) { throw error }
+                try TestRunner.assertEqual(onMain { completionBox.value }, .trashSource)
+                try waitFor(engine) {
+                    onMain {
+                        engine.torrents.count == 1 && engine.torrents.first?.name == IntegrationFixture.v1.rootName
+                    }
+                }
+                try TestsSupport.waitUntilStable(
+                    "il symlink sostitutivo non deve essere importato né cestinato",
+                    duration: 0.5
+                ) {
+                    var linkStat = stat()
+                    let isSymlink =
+                        Darwin.lstat(source.path, &linkStat) == 0
+                        && (linkStat.st_mode & S_IFMT) == S_IFLNK
+                    let trashed = (try? FileManager.default.contentsOfDirectory(atPath: trashRoot.path)) ?? []
+                    return isSymlink && trashed.isEmpty
+                }
+            }
+
+            TestRunner.run("Engine: Watch Folder ripristina una sorgente sostituita prima del trash") {
+                let workspace = try IntegrationWorkspace()
+                let engine = try makeEngine(in: workspace, name: "trash-race")
+                let watchDir = try workspace.directory("trash-race-inbox")
+                let source = watchDir.appendingPathComponent("candidate.torrent")
+                try FileManager.default.copyItem(at: IntegrationFixture.v1.torrentURL, to: source)
+                let trashRoot = Preferences.appSupportDirectory.appendingPathComponent(".Trash", isDirectory: true)
+                try? FileManager.default.removeItem(at: trashRoot)
+
+                let completionBox = onMain { AsyncBox<WatchImportDisposition>() }
+                let monitor = onMain {
+                    WatchFolderMonitor(
+                        settleInterval: 0.02,
+                        retryInterval: 0.1,
+                        importHandler: { url, contents, completion in
+                            engine.importWatchedTorrentFile(url, contents: contents) { disposition in
+                                completionBox.value = disposition
+                                completionBox.isDone = true
+                                completion(disposition)
+                            }
+                        },
+                        trashHandler: { url, signature, contents in
+                            try FileManager.default.removeItem(at: url)
+                            try FileManager.default.createSymbolicLink(
+                                at: url,
+                                withDestinationURL: IntegrationFixture.v2.torrentURL
+                            )
+                            try WatchFolderMonitor.defaultTrashFile(
+                                at: url,
+                                expectedSignature: signature,
+                                expectedContents: contents
+                            )
+                        }
+                    )
+                }
+                defer {
+                    onMain { monitor.stop() }
+                    shutdown(engine)
+                    try? FileManager.default.removeItem(at: trashRoot)
+                    workspace.cleanup()
+                }
+
+                onMain { monitor.configure(enabled: true, path: watchDir.path) }
+                try waitUntil("import prima della sostituzione nel trash") {
+                    onMain { completionBox.isDone }
+                }
+                try TestRunner.assertEqual(onMain { completionBox.value }, .trashSource)
+                try waitFor(engine) {
+                    onMain {
+                        engine.torrents.count == 1 && engine.torrents.first?.name == IntegrationFixture.v1.rootName
+                    }
+                }
+                try TestsSupport.waitUntilStable(
+                    "il file sostituito durante il trash deve essere ripristinato",
+                    duration: 0.5
+                ) {
+                    var linkStat = stat()
+                    let isSymlink =
+                        Darwin.lstat(source.path, &linkStat) == 0
+                        && (linkStat.st_mode & S_IFMT) == S_IFLNK
+                    let trashed = (try? FileManager.default.contentsOfDirectory(atPath: trashRoot.path)) ?? []
+                    return isSymlink && trashed.isEmpty
+                }
             }
 
             TestRunner.run("Engine: modalità velocità ridotta e pausa/riprendi tutti") {

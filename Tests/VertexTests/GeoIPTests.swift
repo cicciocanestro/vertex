@@ -14,6 +14,15 @@ enum GeoIPTests {
             try TestRunner.assertNil(GeoIP.flag(for: "ITA"), "Un codice di tre caratteri non è valido")
         }
 
+        TestRunner.run("GeoIP: precaricamento idempotente senza bundle") {
+            GeoIP.prewarm()
+            GeoIP.prewarm()
+            try TestRunner.assertNil(
+                GeoIP.countryCode(forEndpoint: "8.8.8.8:6881"),
+                "Il runner senza risorse bundle non deve produrre lookup GeoIP impliciti"
+            )
+        }
+
         TestRunner.run("GeoIP: parsing dell'endpoint") {
             try TestRunner.assertEqual(GeoIP.ipv4Address(fromEndpoint: "8.8.8.8:6881"), 0x0808_0808)
             try TestRunner.assertEqual(GeoIP.ipv4Address(fromEndpoint: "1.2.3.4"), 0x0102_0304)

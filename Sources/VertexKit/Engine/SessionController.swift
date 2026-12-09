@@ -60,6 +60,8 @@ package struct SessionOperationOutcome: Sendable {
 
 package actor SessionController {
     private var pointer: OpaquePointer?
+    private var lastSnapshotProblem: String?
+    private var detailProblems: [String: String] = [:]
 
     #if DEBUG
         /// Read-only alias for the synchronous test helpers.
@@ -141,12 +143,36 @@ package actor SessionController {
 
     package func poll() -> VertexSnapshot? {
         guard let pointer else { return nil }
-        return Self.readSnapshot(pointer)
+        let outcome = Self.readSnapshot(pointer)
+        if let problem = outcome.problem {
+            if lastSnapshotProblem != problem {
+                Log.session.error("snapshot JSON unavailable: \(problem, privacy: .private)")
+                lastSnapshotProblem = problem
+            }
+        } else if lastSnapshotProblem != nil {
+            lastSnapshotProblem = nil
+            Log.session.notice("snapshot JSON recovered")
+        }
+        return outcome.snapshot
     }
 
     package func detail(id: String) -> TorrentDetail? {
         guard let pointer else { return nil }
-        return Self.readDetail(pointer, id: id)
+        let outcome = Self.readDetail(pointer, id: id)
+        if let problem = outcome.problem {
+            if detailProblems[id] != problem {
+                if detailProblems.count >= 16, let oldest = detailProblems.keys.first {
+                    detailProblems.removeValue(forKey: oldest)
+                }
+                detailProblems[id] = problem
+                Log.session.error(
+                    "detail JSON unavailable for \(id, privacy: .private): \(problem, privacy: .private)"
+                )
+            }
+        } else if detailProblems.removeValue(forKey: id) != nil {
+            Log.session.notice("detail JSON recovered")
+        }
+        return outcome.detail
     }
 
     package func perform(
@@ -177,21 +203,49 @@ package actor SessionController {
         return (code, String(cString: pointer))
     }
 
-    nonisolated static func readSnapshot(_ session: OpaquePointer) -> VertexSnapshot? {
+    nonisolated static func readSnapshot(
+        _ session: OpaquePointer
+    ) -> (snapshot: VertexSnapshot?, problem: String?) {
         vt_session_poll(session)
-        guard let pointer = vt_snapshot_json(session) else { return nil }
+        guard let pointer = vt_snapshot_json(session) else {
+            return (nil, "vt_snapshot_json returned null")
+        }
         let json = String(cString: pointer)
         vt_free_string(pointer)
-        guard let data = json.data(using: .utf8) else { return nil }
-        return try? JSONDecoder().decode(VertexSnapshot.self, from: data)
+        return decodeSnapshot(Data(json.utf8))
     }
 
-    nonisolated static func readDetail(_ session: OpaquePointer, id: String) -> TorrentDetail? {
+    package nonisolated static func decodeSnapshot(
+        _ data: Data
+    ) -> (snapshot: VertexSnapshot?, problem: String?) {
+        do {
+            return (try JSONDecoder().decode(VertexSnapshot.self, from: data), nil)
+        } catch {
+            return (nil, String(describing: error))
+        }
+    }
+
+    nonisolated static func readDetail(
+        _ session: OpaquePointer,
+        id: String
+    ) -> (detail: TorrentDetail?, problem: String?) {
         let pointer = id.withCString { vt_detail_json(session, $0) }
-        guard let pointer else { return nil }
-        defer { vt_free_string(pointer) }
-        let data = Data(String(cString: pointer).utf8)
-        return try? JSONDecoder().decode(TorrentDetail.self, from: data)
+        guard let pointer else {
+            return (nil, "vt_detail_json returned null")
+        }
+        let json = String(cString: pointer)
+        vt_free_string(pointer)
+        return decodeDetail(Data(json.utf8))
+    }
+
+    package nonisolated static func decodeDetail(
+        _ data: Data
+    ) -> (detail: TorrentDetail?, problem: String?) {
+        do {
+            return (try JSONDecoder().decode(TorrentDetail.self, from: data), nil)
+        } catch {
+            return (nil, String(describing: error))
+        }
     }
 
     nonisolated static func makeSession(

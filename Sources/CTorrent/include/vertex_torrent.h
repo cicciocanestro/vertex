@@ -229,6 +229,13 @@ int vt_add_torrent_file(vt_session* session,
                         int paused,
                         int sequential);
 
+int vt_add_torrent_buffer(vt_session* session,
+                          const char* data,
+                          int length,
+                          const char* save_path,
+                          int paused,
+                          int sequential);
+
 /* Connect an already-added torrent to an explicit peer. This is used by the
    deterministic loopback integration tests and can also be useful for
    diagnostics; it does not enable any external discovery service. */

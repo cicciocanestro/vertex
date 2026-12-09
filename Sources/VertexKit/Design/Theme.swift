@@ -41,11 +41,11 @@ struct Palette {
     // themes above ~4.5:1 on the card backgrounds, which the previous 0.34 /
     // 0.38 alpha values did not.
     var secondary: Color {
-        isDark ? Color.white.opacity(0.60) : Color(hex: 0x11131A).opacity(0.68)
+        isDark ? Color.white.opacity(0.72) : Color(hex: 0x4A5261)
     }
 
     var tertiary: Color {
-        isDark ? Color.white.opacity(0.46) : Color(hex: 0x11131A).opacity(0.58)
+        isDark ? Color.white.opacity(0.58) : Color(hex: 0x626A78)
     }
 
     /// Muted but still readable text, used by the paused state. The previous

@@ -1,11 +1,18 @@
 import Darwin
 import Foundation
 
+private enum WatchFolderTrashError: Error {
+    case sourceChanged
+}
+
 enum WatchImportDisposition: Sendable, Equatable {
     case trashSource
     case keepSourceAndIgnoreUntilModified
     case deferUntilReady
 }
+
+typealias WatchFolderImportHandler =
+    @MainActor (URL, Data, @escaping @MainActor (WatchImportDisposition) -> Void) -> Void
 
 /// Monitors a user-selected directory for `.torrent` files using macOS
 /// `DispatchSourceFileSystemObject`. File inspection and trashing run on a
@@ -13,7 +20,7 @@ enum WatchImportDisposition: Sendable, Equatable {
 /// `@MainActor`.
 @MainActor
 final class WatchFolderMonitor {
-    private struct FileSignature: Equatable, Sendable {
+    struct FileSignature: Equatable, Sendable {
         let dev: dev_t
         let ino: ino_t
         let size: Int64
@@ -27,8 +34,8 @@ final class WatchFolderMonitor {
         let queue = DispatchQueue(label: "app.vertex.torrent.watchfolder", qos: .utility)
         let settleInterval: TimeInterval
         let retryInterval: TimeInterval
-        let importHandler: @MainActor (URL, @escaping @MainActor (WatchImportDisposition) -> Void) -> Void
-        let trashHandler: @Sendable (URL) throws -> Void
+        let importHandler: WatchFolderImportHandler
+        let trashHandler: @Sendable (URL, FileSignature, Data) throws -> Void
 
         var currentPath = ""
         var isEnabled = false
@@ -42,8 +49,8 @@ final class WatchFolderMonitor {
         init(
             settleInterval: TimeInterval,
             retryInterval: TimeInterval,
-            importHandler: @escaping @MainActor (URL, @escaping @MainActor (WatchImportDisposition) -> Void) -> Void,
-            trashHandler: @escaping @Sendable (URL) throws -> Void
+            importHandler: @escaping WatchFolderImportHandler,
+            trashHandler: @escaping @Sendable (URL, FileSignature, Data) throws -> Void
         ) {
             self.settleInterval = settleInterval
             self.retryInterval = retryInterval
@@ -190,17 +197,17 @@ final class WatchFolderMonitor {
             let existingSet = Set(names.map { directoryURL.appendingPathComponent($0).path })
             failedSignatures = failedSignatures.filter { existingSet.contains($0.key) }
 
-            var candidates: [(url: URL, signature: FileSignature)] = []
+            var candidates: [(url: URL, signature: FileSignature, contents: Data)] = []
             for name in names {
                 guard !name.hasPrefix(".") else { continue }
                 let fileURL = directoryURL.appendingPathComponent(name)
                 guard fileURL.pathExtension.lowercased() == "torrent" else { continue }
 
-                guard let signature = regularTorrentSignature(path: fileURL.path) else { continue }
+                guard let snapshot = readTorrentCandidate(path: fileURL.path) else { continue }
                 if inFlightPaths.contains(fileURL.path) { continue }
-                if failedSignatures[fileURL.path] == signature { continue }
+                if failedSignatures[fileURL.path] == snapshot.signature { continue }
 
-                candidates.append((fileURL, signature))
+                candidates.append((fileURL, snapshot.signature, snapshot.contents))
             }
 
             for candidate in candidates {
@@ -210,11 +217,12 @@ final class WatchFolderMonitor {
                 let handler = importHandler
 
                 Task { @MainActor [weak self] in
-                    handler(candidate.url) { [weak self] disposition in
+                    handler(candidate.url, candidate.contents) { [weak self] disposition in
                         guard let self else { return }
                         self.completeImport(
                             url: candidate.url,
                             expectedSignature: fileSig,
+                            expectedContents: candidate.contents,
                             expectedGeneration: expectedGeneration,
                             disposition: disposition
                         )
@@ -226,6 +234,7 @@ final class WatchFolderMonitor {
         func completeImport(
             url: URL,
             expectedSignature: FileSignature,
+            expectedContents: Data,
             expectedGeneration: UInt64,
             disposition: WatchImportDisposition
         ) {
@@ -244,7 +253,7 @@ final class WatchFolderMonitor {
                         return
                     }
                     do {
-                        try trashHandler(url)
+                        try trashHandler(url, expectedSignature, expectedContents)
                         failedSignatures.removeValue(forKey: url.path)
                     } catch {
                         failedSignatures[url.path] = currentSig
@@ -261,18 +270,71 @@ final class WatchFolderMonitor {
         }
 
         private func regularTorrentSignature(path: String) -> FileSignature? {
+            guard let opened = openRegularTorrent(path: path) else { return nil }
+            defer { Darwin.close(opened.fd) }
+            return opened.signature
+        }
+
+        private func readTorrentCandidate(path: String) -> (signature: FileSignature, contents: Data)? {
+            guard let opened = openRegularTorrent(path: path) else { return nil }
+            defer { Darwin.close(opened.fd) }
+
+            var contents = Data(count: Int(opened.signature.size))
+            let bytesRead = contents.withUnsafeMutableBytes { buffer -> Int in
+                guard let baseAddress = buffer.baseAddress else { return -1 }
+                var total = 0
+                while total < buffer.count {
+                    let count = Darwin.read(
+                        opened.fd,
+                        baseAddress.advanced(by: total),
+                        buffer.count - total
+                    )
+                    if count < 0, errno == EINTR { continue }
+                    if count <= 0 { return -1 }
+                    total += count
+                }
+                return total
+            }
+            guard bytesRead == contents.count else { return nil }
+
+            var finalStat = stat()
+            guard Darwin.fstat(opened.fd, &finalStat) == 0 else { return nil }
+            let finalSignature = FileSignature(
+                dev: finalStat.st_dev,
+                ino: finalStat.st_ino,
+                size: Int64(finalStat.st_size),
+                mtimeSec: Int(finalStat.st_mtimespec.tv_sec),
+                mtimeNsec: Int(finalStat.st_mtimespec.tv_nsec)
+            )
+            guard finalSignature == opened.signature else { return nil }
+            return (opened.signature, contents)
+        }
+
+        private func openRegularTorrent(path: String) -> (fd: Int32, signature: FileSignature)? {
+            let fd = Darwin.open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
+            guard fd >= 0 else { return nil }
             var fileStat = stat()
-            guard Darwin.lstat(path, &fileStat) == 0 else { return nil }
-            guard (fileStat.st_mode & S_IFMT) == S_IFREG else { return nil }
+            guard Darwin.fstat(fd, &fileStat) == 0 else {
+                Darwin.close(fd)
+                return nil
+            }
+            guard (fileStat.st_mode & S_IFMT) == S_IFREG else {
+                Darwin.close(fd)
+                return nil
+            }
             let size = Int64(fileStat.st_size)
-            guard size > 0, size <= Self.maxTorrentBytes else { return nil }
-            return FileSignature(
+            guard size > 0, size <= Self.maxTorrentBytes else {
+                Darwin.close(fd)
+                return nil
+            }
+            let signature = FileSignature(
                 dev: fileStat.st_dev,
                 ino: fileStat.st_ino,
                 size: size,
                 mtimeSec: Int(fileStat.st_mtimespec.tv_sec),
                 mtimeNsec: Int(fileStat.st_mtimespec.tv_nsec)
             )
+            return (fd, signature)
         }
     }
 
@@ -281,9 +343,13 @@ final class WatchFolderMonitor {
     init(
         settleInterval: TimeInterval = 0.35,
         retryInterval: TimeInterval = 5.0,
-        importHandler: @escaping @MainActor (URL, @escaping @MainActor (WatchImportDisposition) -> Void) -> Void,
-        trashHandler: @escaping @Sendable (URL) throws -> Void = { url in
-            try WatchFolderMonitor.defaultTrashFile(at: url)
+        importHandler: @escaping WatchFolderImportHandler,
+        trashHandler: @escaping @Sendable (URL, FileSignature, Data) throws -> Void = { url, signature, contents in
+            try WatchFolderMonitor.defaultTrashFile(
+                at: url,
+                expectedSignature: signature,
+                expectedContents: contents
+            )
         }
     ) {
         self.worker = Worker(
@@ -310,7 +376,11 @@ final class WatchFolderMonitor {
         worker.stop()
     }
 
-    nonisolated static func defaultTrashFile(at url: URL) throws {
+    nonisolated static func defaultTrashFile(
+        at url: URL,
+        expectedSignature: FileSignature,
+        expectedContents: Data
+    ) throws {
         // When hermetic environment variables isolate Vertex (tests / check-launch),
         // move imported `.torrent` files into `$VERTEX_DATA_DIR/.Trash` instead of
         // the user's real `~/.Trash`.
@@ -332,9 +402,55 @@ final class WatchFolderMonitor {
                 counter += 1
             }
             try fileManager.moveItem(at: url, to: candidate)
+            try verifyTrashedFile(
+                at: candidate,
+                source: url,
+                expectedSignature: expectedSignature,
+                expectedContents: expectedContents
+            )
             return
         }
 
-        try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+        var trashedURL: NSURL?
+        try FileManager.default.trashItem(at: url, resultingItemURL: &trashedURL)
+        if let trashedURL {
+            try verifyTrashedFile(
+                at: trashedURL as URL,
+                source: url,
+                expectedSignature: expectedSignature,
+                expectedContents: expectedContents
+            )
+        }
+    }
+
+    private nonisolated static func verifyTrashedFile(
+        at trashedURL: URL,
+        source: URL,
+        expectedSignature: FileSignature,
+        expectedContents: Data
+    ) throws {
+        let fd = Darwin.open(trashedURL.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
+        var fileStat = stat()
+        let valid = fd >= 0 && Darwin.fstat(fd, &fileStat) == 0
+        if valid {
+            let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+            let contents = try? handle.readToEnd()
+            let identityMatches = fileStat.st_dev != expectedSignature.dev || fileStat.st_ino == expectedSignature.ino
+            if (fileStat.st_mode & S_IFMT) == S_IFREG,
+                Int64(fileStat.st_size) == expectedSignature.size,
+                identityMatches,
+                contents == expectedContents
+            {
+                return
+            }
+        } else if fd >= 0 {
+            Darwin.close(fd)
+        }
+
+        let fileManager = FileManager.default
+        if !fileManager.fileExists(atPath: source.path) {
+            try? fileManager.moveItem(at: trashedURL, to: source)
+        }
+        throw WatchFolderTrashError.sourceChanged
     }
 }

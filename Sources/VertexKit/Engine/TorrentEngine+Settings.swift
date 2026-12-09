@@ -48,6 +48,26 @@ extension TorrentEngine {
     func applySettings() {
         guard !isShuttingDown, !isRestartingSession, hasSession else { return }
 
+        if configurationOverride == nil {
+            let rawDownload = Preferences.userDefaults.string(forKey: PrefKey.downloadPath)
+            if rawDownload != cachedRawDownloadPath || cachedResolvedDownloadPath == nil {
+                downloadPathResolutionGeneration &+= 1
+                let generation = downloadPathResolutionGeneration
+                DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                    let resolved = Preferences.resolvedDownloadPath(rawDownload)
+                    DispatchQueue.main.async {
+                        guard let self, self.downloadPathResolutionGeneration == generation,
+                            !self.isShuttingDown
+                        else { return }
+                        self.cachedRawDownloadPath = rawDownload
+                        self.cachedResolvedDownloadPath = resolved
+                        self.applySettings()
+                    }
+                }
+                return
+            }
+        }
+
         syncWatchFolder()
 
         let fallback = lastAppliedConfiguration
@@ -134,6 +154,19 @@ extension TorrentEngine {
                 maxActive = fallback?.maxActive ?? Int32(PrefDefault.maxActiveTorrents)
             }
 
+            let rawConnectionsLimit = defaults.integer(forKey: PrefKey.connectionsLimit)
+            let connectionsLimit: Int32
+            if Preferences.isValidConnectionsLimit(rawConnectionsLimit) {
+                connectionsLimit = Int32(rawConnectionsLimit)
+            } else {
+                showToast(
+                    L("Parametri non validi."),
+                    kind: .error,
+                    detail: LF("Inserisci un valore tra 1 e %ld.", Preferences.maximumConnections)
+                )
+                connectionsLimit = fallback?.connectionsLimit ?? Int32(PrefDefault.connectionsLimit)
+            }
+
             let rawSeedRatio = defaults.double(forKey: PrefKey.seedRatioLimit)
             let seedRatioLimit: Double
             if Preferences.isValidSeedRatio(rawSeedRatio) {
@@ -186,21 +219,13 @@ extension TorrentEngine {
                 proxyPort = Int32(PrefDefault.proxyPort)
             }
 
-            let rawDownload = defaults.string(forKey: PrefKey.downloadPath)
-            let resolvedDownload: String
-            if rawDownload == cachedRawDownloadPath, let cachedResolvedDownloadPath {
-                resolvedDownload = cachedResolvedDownloadPath
-            } else {
-                resolvedDownload = Preferences.resolvedDownloadPath(rawDownload)
-                cachedRawDownloadPath = rawDownload
-                cachedResolvedDownloadPath = resolvedDownload
-            }
-
+            guard let resolvedDownload = cachedResolvedDownloadPath else { return }
             configuration = SessionConfiguration(
                 downloadPath: resolvedDownload,
                 resumePath: Preferences.resumeDirectory.path,
                 port: port,
                 maxActive: maxActive,
+                connectionsLimit: connectionsLimit,
                 downloadLimit: downloadLimit,
                 uploadLimit: uploadLimit,
                 seedRatioLimit: seedRatioLimit,
@@ -401,6 +426,7 @@ extension TorrentEngine {
                 }
 
                 if needsConnectionsApply {
+                    FileDescriptorLimit.raise(desiredDescriptors: Int(configuration.connectionsLimit))
                     let result = vt_set_connections_limit(session, configuration.connectionsLimit)
                     if result == 0 {
                         outcomeBox.connectionsSucceeded = true
@@ -481,6 +507,9 @@ extension TorrentEngine {
                     if outcomeBox.queueSucceeded {
                         updated.maxActive = configuration.maxActive
                     }
+                    if outcomeBox.connectionsSucceeded {
+                        updated.connectionsLimit = configuration.connectionsLimit
+                    }
                     if outcomeBox.downloadPathSucceeded {
                         updated.downloadPath = configuration.downloadPath
                     }
@@ -492,6 +521,7 @@ extension TorrentEngine {
                     || outcomeBox.networkSucceeded
                     || outcomeBox.utpSucceeded
                     || outcomeBox.queueSucceeded
+                    || outcomeBox.connectionsSucceeded
                     || outcomeBox.downloadPathSucceeded
                 if anyApplied {
                     self.poll()
@@ -532,12 +562,12 @@ extension TorrentEngine {
             #else
                 let settle: TimeInterval = 0.35
             #endif
-            watchFolderMonitor = WatchFolderMonitor(settleInterval: settle) { [weak self] url, completion in
+            watchFolderMonitor = WatchFolderMonitor(settleInterval: settle) { [weak self] url, contents, completion in
                 guard let self else {
                     completion(.deferUntilReady)
                     return
                 }
-                self.importWatchedTorrentFile(url, completion: completion)
+                self.importWatchedTorrentFile(url, contents: contents, completion: completion)
             }
         }
         watchFolderMonitor?.configure(enabled: true, path: path)

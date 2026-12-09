@@ -619,6 +619,46 @@ enum CTorrentBridgeTests {
             )
         }
 
+        TestRunner.run("Resume: un salvataggio fallito produce un solo alert") {
+            let port = Int32(try TestsSupport.freeTCPPort())
+            try withRawSession(port: port) { session, _, download, resume in
+                let added = IntegrationFixture.v1.torrentURL.path.withCString { pathPtr in
+                    download.path.withCString { downloadPtr in
+                        vt_add_torrent_file(session, pathPtr, downloadPtr, 1, 0)
+                    }
+                }
+                try TestRunner.assertEqual(added, 0)
+                let torrent = try TestRunner.assertNotNil(try sessionSnapshot(of: session).torrents.first)
+                try TestRunner.assertEqual(torrent.id.count, 40)
+
+                try FileManager.default.removeItem(at: resume)
+                try Data("resume-path-is-a-file".utf8).write(to: resume)
+
+                let priority = torrent.id.withCString {
+                    vt_set_file_priority(session, $0, 0, 7)
+                }
+                try TestRunner.assertEqual(priority, 0)
+
+                var alertHits = 0
+                try TestsSupport.waitFor("alert del salvataggio resume fallito", timeout: 5) {
+                    guard let snapshot = try? sessionSnapshot(of: session) else { return false }
+                    alertHits +=
+                        snapshot.alertErrors.filter {
+                            $0 == "Impossibile salvare i dati di ripresa."
+                        }.count
+                    return alertHits > 0
+                }
+                for _ in 0..<5 {
+                    guard let snapshot = try? sessionSnapshot(of: session) else { continue }
+                    alertHits +=
+                        snapshot.alertErrors.filter {
+                            $0 == "Impossibile salvare i dati di ripresa."
+                        }.count
+                }
+                try TestRunner.assertEqual(alertHits, 1, "Il fallimento persistente non deve generare spam")
+            }
+        }
+
         TestRunner.run("Session: smoke UPnP/NAT-PMP (solo con VERTEX_TEST_UPNP=1)") {
             try upnpSmoke()
         }

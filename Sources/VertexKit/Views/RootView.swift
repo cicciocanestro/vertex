@@ -647,16 +647,24 @@ package struct RootView: View {
     /// model stays a pure value and can be tested without AppKit.
     private func handleToastAction(_ action: ToastMessage.Action) {
         engine.dismissToast()
-        let route = RootActionFactory.toastActionRoute(action) {
-            FileManager.default.fileExists(atPath: $0)
-        }
-        switch route {
-        case .revealExisting(let path):
-            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
-        case .revealParent(let path):
-            NSWorkspace.shared.open(URL(fileURLWithPath: path).deletingLastPathComponent())
-        case .openFolder(let path):
+        if case .openFolder(let path) = action {
             NSWorkspace.shared.open(URL(fileURLWithPath: path))
+            return
+        }
+        guard case .reveal(let path) = action else { return }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let exists = FileManager.default.fileExists(atPath: path)
+            DispatchQueue.main.async {
+                let route = RootActionFactory.toastActionRoute(.reveal(path: path)) { _ in exists }
+                switch route {
+                case .revealExisting(let path):
+                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+                case .revealParent(let path):
+                    NSWorkspace.shared.open(URL(fileURLWithPath: path).deletingLastPathComponent())
+                case .openFolder:
+                    break
+                }
+            }
         }
     }
 

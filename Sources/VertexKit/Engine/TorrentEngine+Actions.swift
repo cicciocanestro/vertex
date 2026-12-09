@@ -188,6 +188,7 @@ extension TorrentEngine {
 
     func importWatchedTorrentFile(
         _ url: URL,
+        contents: Data,
         completion: @escaping @MainActor (WatchImportDisposition) -> Void
     ) {
         guard !isShuttingDown, !isRestartingSession, hasSession else {
@@ -200,7 +201,6 @@ extension TorrentEngine {
         }
         let paused = Preferences.startPaused
         let sequential = Preferences.sequentialDefault
-        let filePath = url.path
         let detail = url.deletingPathExtension().lastPathComponent
         let generation = sessionGeneration
         let fallbackDestination = defaultDestinationFallback
@@ -225,11 +225,14 @@ extension TorrentEngine {
             }
 
             let outcome = await self.sessionController.perform { session in
-                filePath.withCString { filePointer in
-                    path.withCString { pathPointer in
-                        vt_add_torrent_file(
+                path.withCString { pathPointer in
+                    contents.withUnsafeBytes { buffer in
+                        guard let baseAddress = buffer.baseAddress else { return -1 }
+                        let dataPointer = baseAddress.assumingMemoryBound(to: CChar.self)
+                        return vt_add_torrent_buffer(
                             session,
-                            filePointer,
+                            dataPointer,
+                            Int32(contents.count),
                             pathPointer,
                             paused ? 1 : 0,
                             sequential ? 1 : 0
@@ -849,12 +852,17 @@ extension TorrentEngine {
     }
 
     func reveal(_ torrent: Torrent) {
-        if let direct = Self.safeTorrentChildURL(savePath: torrent.savePath, name: torrent.name),
-            FileManager.default.fileExists(atPath: direct.path)
-        {
-            NSWorkspace.shared.activateFileViewerSelecting([direct])
-        } else {
-            NSWorkspace.shared.open(URL(fileURLWithPath: torrent.savePath))
+        let direct = Self.safeTorrentChildURL(savePath: torrent.savePath, name: torrent.name)
+        let savePath = URL(fileURLWithPath: torrent.savePath)
+        DispatchQueue.global(qos: .userInitiated).async {
+            let revealDirect = direct.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+            DispatchQueue.main.async {
+                if revealDirect, let direct {
+                    NSWorkspace.shared.activateFileViewerSelecting([direct])
+                } else {
+                    NSWorkspace.shared.open(savePath)
+                }
+            }
         }
     }
 

@@ -49,6 +49,7 @@ package final class TorrentEngine: ObservableObject {
     var pendingOpenURLs: [URL] = []
     var cachedRawDownloadPath: String?
     var cachedResolvedDownloadPath: String?
+    var downloadPathResolutionGeneration: UInt64 = 0
     var unfinishedIDs: Set<String> = []
     /// Finished torrents that have already been auto-paused by the seed ratio
     /// limit (or manually resumed by the user while already >= the limit), so
@@ -429,6 +430,7 @@ package final class TorrentEngine: ObservableObject {
         toastTask?.cancel()
         settingsApplyTask?.cancel()
         settingsApplyTask = nil
+        downloadPathResolutionGeneration &+= 1
         watchFolderMonitor?.stop()
         watchFolderMonitor = nil
 

@@ -12,6 +12,9 @@ struct VertexApp: App {
         // sockets on session creation, and the inherited soft limit (256 on a
         // stock macOS) is lower than the connection ceiling the user can set.
         Preferences.raiseFileDescriptorLimit()
+        DispatchQueue.global(qos: .utility).async {
+            GeoIP.prewarm()
+        }
     }
 
     var body: some Scene {

@@ -460,6 +460,7 @@ struct vt_session
     std::unordered_set<std::string> removed_ids_set;
     std::chrono::steady_clock::time_point last_stats;
     std::chrono::steady_clock::time_point last_resume_save;
+    bool resume_save_failed = false;
     // Last known status per torrent, refreshed by state_update_alert. The
     // snapshot reads this cache instead of calling status() on every handle:
     // with a large library that per-handle query dominates the poll.
@@ -599,6 +600,18 @@ void push_alert_error(vt_session* session, std::string const& message)
     session->alert_errors.push_back(message);
     while (session->alert_errors.size() > vt_session::max_alert_errors)
         session->alert_errors.pop_front();
+}
+
+void record_resume_save_result(vt_session* session, bool saved)
+{
+    if (!session)
+        return;
+    bool const failed = !saved;
+    if (session->resume_save_failed == failed)
+        return;
+    session->resume_save_failed = failed;
+    if (failed)
+        push_alert_error(session, "Impossibile salvare i dati di ripresa.");
 }
 
 void unmark_removed(vt_session* session, std::string const& id)
@@ -1149,12 +1162,11 @@ bool write_resume_impl(std::string const& resume_dir, lt::add_torrent_params con
         // Persist the directory entry too, so the new name survives a crash,
         // and keep the directory forced to 0700 without following symlinks.
         unique_fd dir_fd(::open(resume_dir.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
-        if (dir_fd)
-        {
-            ::fchmod(dir_fd.get(), 0700);
-            ::fsync(dir_fd.get());
-        }
-        return true;
+        if (!dir_fd)
+            return false;
+        if (::fchmod(dir_fd.get(), 0700) != 0)
+            return false;
+        return ::fsync(dir_fd.get()) == 0;
     }
     catch (...)
     {
@@ -1793,7 +1805,8 @@ void vt_session_destroy(vt_session* session)
                 {
                     auto const id = to_hex(saved->params.info_hashes.get_best());
                     if (!id.empty() && !is_removed(session, id) && saved->handle.is_valid())
-                        write_resume_impl(session->resume_dir, saved->params);
+                        record_resume_save_result(
+                            session, write_resume_impl(session->resume_dir, saved->params));
                     if (requested_ids.erase(id) > 0 && pending_counter)
                         --(*pending_counter);
                 }
@@ -1916,7 +1929,8 @@ void vt_session_destroy(vt_session* session)
                 {
                     auto const id = to_hex(saved->params.info_hashes.get_best());
                     if (!id.empty() && !is_removed(session, id) && saved->handle.is_valid())
-                        write_resume_impl(session->resume_dir, saved->params);
+                        record_resume_save_result(
+                            session, write_resume_impl(session->resume_dir, saved->params));
                     if (requested_ids.erase(id) > 0)
                         --pending;
                 }
@@ -2038,7 +2052,8 @@ void vt_session_poll(vt_session* session)
             {
                 auto const id = to_hex(saved->params.info_hashes.get_best());
                 if (!is_removed(session, id) && saved->handle.is_valid())
-                    write_resume_impl(session->resume_dir, saved->params);
+                    record_resume_save_result(
+                        session, write_resume_impl(session->resume_dir, saved->params));
             }
             else if (auto* moved = lt::alert_cast<lt::storage_moved_alert>(alert))
             {
@@ -2923,6 +2938,44 @@ int vt_add_torrent_file(vt_session* session,
 
         lt::error_code ec;
         auto params = lt::load_torrent_file(path, ec, lt::load_torrent_limits{});
+        if (ec)
+        {
+            set_last_error(session, VT_ERR_NONE, ec.message());
+            return -1;
+        }
+
+        return add_torrent_common(session, params, save_path, paused, sequential);
+    }
+    VT_CATCH_ALL(session, -1)
+}
+
+int vt_add_torrent_buffer(vt_session* session,
+                          const char* data,
+                          int length,
+                          const char* save_path,
+                          int paused,
+                          int sequential)
+{
+    if (!session)
+        return -1;
+    VT_LOCK_SESSION(session);
+    if (!data || length <= 0)
+    {
+        set_last_error(session, VT_ERR_INVALID_PARAMS, "Parametri non validi");
+        return -1;
+    }
+    constexpr int MAX_TORRENT_FILE = 10 * 1024 * 1024;
+    if (length > MAX_TORRENT_FILE)
+    {
+        set_last_error(session, VT_ERR_TORRENT_FILE_TOO_LARGE, "Torrent file exceeds maximum size");
+        return -1;
+    }
+
+    try
+    {
+        lt::error_code ec;
+        auto params = lt::load_torrent_buffer(
+            lt::span<char const>(data, length), ec, lt::load_torrent_limits{});
         if (ec)
         {
             set_last_error(session, VT_ERR_NONE, ec.message());

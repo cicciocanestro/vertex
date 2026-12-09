@@ -449,7 +449,7 @@
                 try Data("ciao".utf8).write(to: notATorrent)
                 let rejectedBox = onMain { ActionBox<WatchImportDisposition>() }
                 onMain {
-                    engine.importWatchedTorrentFile(notATorrent) { disposition in
+                    engine.importWatchedTorrentFile(notATorrent, contents: Data("ciao".utf8)) { disposition in
                         rejectedBox.value = disposition
                         rejectedBox.isDone = true
                     }
@@ -463,8 +463,11 @@
 
                 // A good import is trashed; so is a duplicate, with an informational toast.
                 let importedBox = onMain { ActionBox<WatchImportDisposition>() }
-                onMain {
-                    engine.importWatchedTorrentFile(IntegrationFixture.v1.torrentURL) { disposition in
+                try onMain {
+                    engine.importWatchedTorrentFile(
+                        IntegrationFixture.v1.torrentURL,
+                        contents: try Data(contentsOf: IntegrationFixture.v1.torrentURL)
+                    ) { disposition in
                         importedBox.value = disposition
                         importedBox.isDone = true
                     }
@@ -475,8 +478,11 @@
 
                 onMain { engine.dismissToast() }
                 let duplicateBox = onMain { ActionBox<WatchImportDisposition>() }
-                onMain {
-                    engine.importWatchedTorrentFile(IntegrationFixture.v1.torrentURL) { disposition in
+                try onMain {
+                    engine.importWatchedTorrentFile(
+                        IntegrationFixture.v1.torrentURL,
+                        contents: try Data(contentsOf: IntegrationFixture.v1.torrentURL)
+                    ) { disposition in
                         duplicateBox.value = disposition
                         duplicateBox.isDone = true
                     }
@@ -551,8 +557,11 @@
                 // deferred, so the file is imported later instead of being lost.
                 onMain { engine.isRestartingSession = true }
                 let deferredBox = onMain { ActionBox<WatchImportDisposition>() }
-                onMain {
-                    engine.importWatchedTorrentFile(IntegrationFixture.v2.torrentURL) { disposition in
+                try onMain {
+                    engine.importWatchedTorrentFile(
+                        IntegrationFixture.v2.torrentURL,
+                        contents: try Data(contentsOf: IntegrationFixture.v2.torrentURL)
+                    ) { disposition in
                         deferredBox.value = disposition
                         deferredBox.isDone = true
                     }
