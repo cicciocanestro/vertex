@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.22.1] — 2026-12-09
 
 ### English
 - **Watch Folder under test, with the race windows forced open**: `WatchFolderMonitor` went from 67% to 82% of regions by driving the monitor directly with injected import and trash handlers instead of waiting for a real race. The suite proves the invariants the hardening exists for: a file replaced between the scan and the trash (same path, different inode) never reaches the trash and the attacker's file is left untouched; a trash that throws keeps the file and does not turn into a retry loop, while a genuine modification (atomic write, as a browser download does) makes it a candidate again; `.keepSourceAndIgnoreUntilModified` holds until the file changes; symlinks, directories, empty files, files over the 10 MiB ceiling and non-`.torrent` names are never imported; the trash verification restores an unexpected replacement instead of losing it, and two files with the same name land as `name.torrent` and `name-2.torrent`; disabling, re-configuring with the same values, `stop()` and a watched folder that disappears and comes back are all covered. The only branch left uncovered on purpose is the real `FileManager.trashItem` call, because it would write to the user's own Trash. 198 tests (was 191).
