@@ -107,7 +107,7 @@ if [ -n "${ImageVersion:-}" ]; then
         # Same reasoning as CMake: the runner image is assigned by GitHub and is
         # not pinnable, so the accepted window is declared here and printed.
         case "$ImageVersion" in
-            20261118.*|20261123.*)
+            20261118.*|20261123.*|20261130.*|20261207.*)
                 printf '  ✓ %-20s %s (compatibile, non canonica)\n' "Immagine runner" "$ImageVersion"
                 ;;
             *)
