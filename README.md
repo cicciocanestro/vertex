@@ -75,6 +75,12 @@ The workflow imports the certificate in a temporary keychain and removes it at t
 Gatekeeper still warns because Apple does not trust the certificate: removing that warning
 requires a Developer ID and notarization.
 
+> **Release provenance:** tagged builds attach a GitHub build-provenance
+> attestation to the DMG, the release job verifies it before publishing, and
+> the Homebrew tap promotes a release only after a 24-hour cooldown. Releases
+> are intended to be immutable once published; enable them under repository
+> Settings \u2192 General \u2192 Immutable releases (the CLI cannot toggle this).
+
 ### Requirements
 
 - **macOS 15.0 (Sequoia)** or later.

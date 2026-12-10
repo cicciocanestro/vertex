@@ -190,7 +190,7 @@ enum CTorrentBridgeTests {
             var errorPointer: UnsafeMutablePointer<CChar>?
             let session = invalidDownload.path.withCString { downloadPath in
                 resume.path.withCString { resumePath in
-                    vt_session_create_full(
+                    vt_session_create_configured_v4(
                         downloadPath,
                         resumePath,
                         port,
@@ -200,6 +200,16 @@ enum CTorrentBridgeTests {
                         0,
                         0,
                         0,
+                        1,
+                        nil,
+                        0,
+                        nil,
+                        0,
+                        nil,
+                        nil,
+                        0,
+                        0,
+                        400,
                         nil,
                         &errorPointer
                     )
@@ -208,11 +218,11 @@ enum CTorrentBridgeTests {
 
             try TestRunner.assertNil(
                 session,
-                "vt_session_create_full deve fallire se la cartella è un file"
+                "vt_session_create_configured_v4 deve fallire se la cartella è un file"
             )
             guard let errorPointer else {
                 throw TestFailure(
-                    message: "vt_session_create_full deve restituire il messaggio d'errore",
+                    message: "vt_session_create_configured_v4 deve restituire il messaggio d'errore",
                     file: #file,
                     line: #line
                 )
@@ -497,9 +507,28 @@ enum CTorrentBridgeTests {
                         "user".withCString { userPtr in
                             "pass".withCString { passPtr in
                                 "1.14.2".withCString { verPtr in
-                                    vt_session_create_configured(
-                                        dlPath, resPath, port, 0, 0, 0, 0, 0, 1, nil,
-                                        1, hostPtr, 9050, userPtr, passPtr, verPtr, nil
+                                    vt_session_create_configured_v4(
+                                        dlPath,
+                                        resPath,
+                                        port,
+                                        0,
+                                        0,
+                                        0,
+                                        0,
+                                        0,
+                                        1,
+                                        1,
+                                        nil,
+                                        1,
+                                        hostPtr,
+                                        9050,
+                                        userPtr,
+                                        passPtr,
+                                        0,
+                                        0,
+                                        400,
+                                        verPtr,
+                                        nil
                                     )
                                 }
                             }
@@ -531,7 +560,29 @@ enum CTorrentBridgeTests {
             // Second session: priority change followed immediately by destroy (no poll!)
             let second = download.path.withCString { dlPath in
                 resume.path.withCString { resPath in
-                    vt_session_create_full(dlPath, resPath, port, 0, 0, 0, 0, 0, 0, nil, nil)
+                    vt_session_create_configured_v4(
+                        dlPath,
+                        resPath,
+                        port,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        1,
+                        nil,
+                        0,
+                        nil,
+                        0,
+                        nil,
+                        nil,
+                        0,
+                        0,
+                        400,
+                        nil,
+                        nil
+                    )
                 }
             }
             let validSecond = try TestRunner.assertNotNil(second)
@@ -547,7 +598,29 @@ enum CTorrentBridgeTests {
             // Third session: verify priority 0 was persisted despite no poll before destroy
             let third = download.path.withCString { dlPath in
                 resume.path.withCString { resPath in
-                    vt_session_create_full(dlPath, resPath, port, 0, 0, 0, 0, 0, 0, nil, nil)
+                    vt_session_create_configured_v4(
+                        dlPath,
+                        resPath,
+                        port,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        1,
+                        nil,
+                        0,
+                        nil,
+                        0,
+                        nil,
+                        nil,
+                        0,
+                        0,
+                        400,
+                        nil,
+                        nil
+                    )
                 }
             }
             let validThird = try TestRunner.assertNotNil(third)
@@ -577,7 +650,29 @@ enum CTorrentBridgeTests {
             func openSession() -> OpaquePointer? {
                 download.path.withCString { dlPath in
                     resume.path.withCString { resPath in
-                        vt_session_create_full(dlPath, resPath, port, 0, 0, 0, 0, 0, 0, nil, nil)
+                        vt_session_create_configured_v4(
+                            dlPath,
+                            resPath,
+                            port,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            1,
+                            nil,
+                            0,
+                            nil,
+                            0,
+                            nil,
+                            nil,
+                            0,
+                            0,
+                            400,
+                            nil,
+                            nil
+                        )
                     }
                 }
             }
@@ -679,7 +774,7 @@ enum CTorrentBridgeTests {
             try bridgeSecurityAndBoundsGuards()
         }
 
-        TestRunner.run("Bridge: vt_fail_close_proxy, vt_session_create_configured_ex e validazioni confine C") {
+        TestRunner.run("Bridge: vt_fail_close_proxy, vt_session_create_configured_v4 e validazioni confine C") {
             try failCloseProxyAndBoundaryValidations()
         }
 
@@ -687,7 +782,7 @@ enum CTorrentBridgeTests {
             try allSkippedCacheInvalidationAndReadd()
         }
 
-        TestRunner.run("Bridge: vt_session_create_configured_v2, vt_set_utp_enabled e rate_limit_ip_overhead") {
+        TestRunner.run("Bridge: vt_session_create_configured_v4, vt_set_utp_enabled e rate_limit_ip_overhead") {
             try utpTransportConfiguration()
         }
 
@@ -1203,7 +1298,29 @@ enum CTorrentBridgeTests {
         let port = Int32(try TestsSupport.freeTCPPort())
         let session = download.path.withCString { dlPath in
             resume.path.withCString { resPath in
-                vt_session_create_full(dlPath, resPath, port, 0, 0, 0, 0, 0, 0, nil, nil)
+                vt_session_create_configured_v4(
+                    dlPath,
+                    resPath,
+                    port,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    nil,
+                    0,
+                    nil,
+                    0,
+                    nil,
+                    nil,
+                    0,
+                    0,
+                    400,
+                    nil,
+                    nil
+                )
             }
         }
         guard let session else {
@@ -1384,19 +1501,59 @@ enum CTorrentBridgeTests {
             resume.path.withCString { resPath in
                 if let bindAddress {
                     return bindAddress.withCString { bindPath in
-                        vt_session_create_full(
-                            dlPath, resPath, port, 0, 0, 0, 0, 0,
-                            upnp ? 1 : 0, bindPath, nil)
+                        vt_session_create_configured_v4(
+                            dlPath,
+                            resPath,
+                            port,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            upnp ? 1 : 0,
+                            1,
+                            bindPath,
+                            0,
+                            nil,
+                            0,
+                            nil,
+                            nil,
+                            0,
+                            0,
+                            400,
+                            nil,
+                            nil
+                        )
                     }
                 }
-                return vt_session_create_full(
-                    dlPath, resPath, port, 0, 0, 0, 0, 0,
-                    upnp ? 1 : 0, nil, nil)
+                return vt_session_create_configured_v4(
+                    dlPath,
+                    resPath,
+                    port,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    upnp ? 1 : 0,
+                    1,
+                    nil,
+                    0,
+                    nil,
+                    0,
+                    nil,
+                    nil,
+                    0,
+                    0,
+                    400,
+                    nil,
+                    nil
+                )
             }
         }
         guard let session else {
             throw TestFailure(
-                message: "vt_session_create_full deve restituire un puntatore valido",
+                message: "vt_session_create_configured_v4 deve restituire un puntatore valido",
                 file: #file,
                 line: #line
             )
@@ -1460,7 +1617,29 @@ enum CTorrentBridgeTests {
         var roError: UnsafeMutablePointer<CChar>?
         let roSession = readonlyDownload.path.withCString { dlPath in
             resume.path.withCString { resPath in
-                vt_session_create_full(dlPath, resPath, port, 0, 0, 0, 0, 0, 0, nil, &roError)
+                vt_session_create_configured_v4(
+                    dlPath,
+                    resPath,
+                    port,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    nil,
+                    0,
+                    nil,
+                    0,
+                    nil,
+                    nil,
+                    0,
+                    0,
+                    400,
+                    nil,
+                    &roError
+                )
             }
         }
         if let roError { vt_free_string(roError) }
@@ -1472,9 +1651,28 @@ enum CTorrentBridgeTests {
         let badProxySession = download.path.withCString { dlPath in
             resume.path.withCString { resPath in
                 "127.0.0.1".withCString { host in
-                    vt_session_create_configured_ex(
-                        dlPath, resPath, port, 0, 0, 0, 0, 0, 0, nil,
-                        2, host, 1080, nil, nil, 1, "1.17.15", &badProxyTypeError
+                    vt_session_create_configured_v4(
+                        dlPath,
+                        resPath,
+                        port,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        1,
+                        nil,
+                        2,
+                        host,
+                        1080,
+                        nil,
+                        nil,
+                        0,
+                        1,
+                        400,
+                        "1.17.15",
+                        &badProxyTypeError
                     )
                 }
             }
@@ -1487,9 +1685,28 @@ enum CTorrentBridgeTests {
         let badPortSession = download.path.withCString { dlPath in
             resume.path.withCString { resPath in
                 "127.0.0.1".withCString { host in
-                    vt_session_create_configured_ex(
-                        dlPath, resPath, port, 0, 0, 0, 0, 0, 0, nil,
-                        1, host, 70_000, nil, nil, 1, "1.17.15", &badProxyPortError
+                    vt_session_create_configured_v4(
+                        dlPath,
+                        resPath,
+                        port,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        1,
+                        nil,
+                        1,
+                        host,
+                        70_000,
+                        nil,
+                        nil,
+                        0,
+                        1,
+                        400,
+                        "1.17.15",
+                        &badProxyPortError
                     )
                 }
             }
@@ -1506,9 +1723,28 @@ enum CTorrentBridgeTests {
         let emptyHostSession = download.path.withCString { dlPath in
             resume.path.withCString { resPath in
                 "".withCString { emptyHost in
-                    vt_session_create_configured_v3(
-                        dlPath, resPath, port, 0, 0, 0, 0, 0, 0, 1, nil,
-                        1, emptyHost, 1080, nil, nil, 0, 1, "1.20.0", &emptyHostError
+                    vt_session_create_configured_v4(
+                        dlPath,
+                        resPath,
+                        port,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        1,
+                        nil,
+                        1,
+                        emptyHost,
+                        1080,
+                        nil,
+                        nil,
+                        0,
+                        1,
+                        400,
+                        "1.20.0",
+                        &emptyHostError
                     )
                 }
             }
@@ -1521,12 +1757,31 @@ enum CTorrentBridgeTests {
         try TestRunner.assertNil(emptyHostSession, "proxy attivo con host vuoto deve fallire in creazione")
         try TestRunner.assertEqual(emptyHostMessage, "Host proxy non valido")
 
-        // Create session via vt_session_create_configured_ex with max_active = 1 and check 0700 on resume_dir.
+        // Create session via vt_session_create_configured_v4 with max_active = 1 and check 0700 on resume_dir.
         let created = download.path.withCString { dlPath in
             resume.path.withCString { resPath in
-                vt_session_create_configured_ex(
-                    dlPath, resPath, port, 0, 0, 1, 0, 0, 0, nil,
-                    0, nil, 0, nil, nil, 1, "1.17.15", nil
+                vt_session_create_configured_v4(
+                    dlPath,
+                    resPath,
+                    port,
+                    0,
+                    0,
+                    1,
+                    0,
+                    0,
+                    0,
+                    1,
+                    nil,
+                    0,
+                    nil,
+                    0,
+                    nil,
+                    nil,
+                    0,
+                    1,
+                    400,
+                    "1.17.15",
+                    nil
                 )
             }
         }
@@ -1626,7 +1881,29 @@ enum CTorrentBridgeTests {
         func openSession() throws -> OpaquePointer {
             let ptr = download.path.withCString { dlPath in
                 resume.path.withCString { resPath in
-                    vt_session_create_full(dlPath, resPath, port, 0, 0, 0, 0, 0, 0, nil, nil)
+                    vt_session_create_configured_v4(
+                        dlPath,
+                        resPath,
+                        port,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        1,
+                        nil,
+                        0,
+                        nil,
+                        0,
+                        nil,
+                        nil,
+                        0,
+                        0,
+                        400,
+                        nil,
+                        nil
+                    )
                 }
             }
             return try TestRunner.assertNotNil(ptr)
@@ -1755,9 +2032,28 @@ enum CTorrentBridgeTests {
         var errPtr: UnsafeMutablePointer<CChar>?
         let created = download.path.withCString { dlPath in
             resume.path.withCString { resPath in
-                vt_session_create_configured_v2(
-                    dlPath, resPath, port, 0, 0, 0, 0, 0, 0, 0, nil,
-                    0, nil, 0, nil, nil, 0, "1.17.15", &errPtr
+                vt_session_create_configured_v4(
+                    dlPath,
+                    resPath,
+                    port,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    nil,
+                    0,
+                    nil,
+                    0,
+                    nil,
+                    nil,
+                    0,
+                    0,
+                    400,
+                    "1.17.15",
+                    &errPtr
                 )
             }
         }
@@ -1785,9 +2081,28 @@ enum CTorrentBridgeTests {
         let createdProxy = download.path.withCString { dlPath in
             resume.path.withCString { resPath in
                 "127.0.0.1".withCString { proxyHost in
-                    vt_session_create_configured_v3(
-                        dlPath, resPath, dhtProxyPort, 0, 0, 1, 0, 0, 0, 1, nil,
-                        1, proxyHost, 9050, nil, nil, 0, 0, "1.20.0", &errPtr
+                    vt_session_create_configured_v4(
+                        dlPath,
+                        resPath,
+                        dhtProxyPort,
+                        0,
+                        0,
+                        1,
+                        0,
+                        0,
+                        0,
+                        1,
+                        nil,
+                        1,
+                        proxyHost,
+                        9050,
+                        nil,
+                        nil,
+                        0,
+                        0,
+                        400,
+                        "1.20.0",
+                        &errPtr
                     )
                 }
             }
@@ -1836,9 +2151,28 @@ enum CTorrentBridgeTests {
         let createdColdDHT = download.path.withCString { dlPath in
             resume.path.withCString { resPath in
                 "127.0.0.1".withCString { proxyHost in
-                    vt_session_create_configured_v3(
-                        dlPath, resPath, dhtStartPort, 0, 0, 1, 0, 0, 0, 1, nil,
-                        1, proxyHost, 9050, nil, nil, 1, 0, "1.20.0", &errPtr
+                    vt_session_create_configured_v4(
+                        dlPath,
+                        resPath,
+                        dhtStartPort,
+                        0,
+                        0,
+                        1,
+                        0,
+                        0,
+                        0,
+                        1,
+                        nil,
+                        1,
+                        proxyHost,
+                        9050,
+                        nil,
+                        nil,
+                        1,
+                        0,
+                        400,
+                        "1.20.0",
+                        &errPtr
                     )
                 }
             }
@@ -1848,7 +2182,7 @@ enum CTorrentBridgeTests {
         defer { vt_session_destroy(coldDHTSession) }
         try TestRunner.assertEqual(
             vt_dht_enabled(coldDHTSession), 1,
-            "vt_session_create_configured_v3 deve avviare il DHT quando enable_proxy_dht=1"
+            "vt_session_create_configured_v4 deve avviare il DHT quando enable_proxy_dht=1"
         )
     }
 }

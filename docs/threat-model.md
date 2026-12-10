@@ -56,5 +56,5 @@ Questo documento elenca cosa protegge, da chi e cosa resta fuori perimetro.
 - Il test `Bridge: chiamate concorrenti sulla stessa sessione` garantisce che
   due thread non producano uno snapshot corrotto.
 - I test `SOCKS5 Proxy live: routing fail-closed con proxy non raggiungibile` e
-  `Bridge: vt_fail_close_proxy, vt_session_create_configured_ex e validazioni confine C`
+  `Bridge: vt_fail_close_proxy, vt_session_create_configured_v4 e validazioni confine C`
   garantiscono il comportamento fail-closed e il rifiuto di proxy senza host valido in creazione e a runtime.

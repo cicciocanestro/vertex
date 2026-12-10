@@ -398,21 +398,30 @@ enum NetworkLeakTests {
                     "".withCString { userPointer in
                         "".withCString { passPointer in
                             "test".withCString { versionPointer in
-                                vt_session_create_configured(
+                                vt_session_create_configured_v4(
                                     downloadPath,
                                     resumePath,
                                     Int32(port),
-                                    0, 0,
-                                    0,  // DHT
-                                    0,  // PEX
-                                    0,  // LSD
-                                    0,  // UPnP
+                                    0,
+                                    0,
+                                    0,
+                                    // DHT
+                                    0,
+                                    // PEX
+                                    0,
+                                    // LSD
+                                    0,
+                                    1,
+                                    // UPnP
                                     "",
                                     proxyPort == nil ? 0 : 1,
                                     hostPointer,
                                     Int32(proxyPort ?? 0),
                                     userPointer,
                                     passPointer,
+                                    0,
+                                    0,
+                                    400,
                                     versionPointer,
                                     &errorPointer
                                 )

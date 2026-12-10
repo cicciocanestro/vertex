@@ -75,6 +75,13 @@ Il workflow importa il certificato in un keychain temporaneo e lo rimuove alla f
 Gatekeeper continua a mostrare l'avviso perché Apple non si fida del certificato: per
 eliminarlo servono Developer ID e notarizzazione.
 
+> **Provenienza della release:** le build da tag allegano un'attestazione di
+> provenienza GitHub alla DMG, il job di release la verifica prima della
+> pubblicazione e il tap Homebrew promuove una release solo dopo 24 ore di
+> cooldown. Le release devono essere immutabili dopo la pubblicazione;
+> abilitalo in Impostazioni repository \u2192 General \u2192 Immutable releases
+> (la CLI non può attivarlo).
+
 ### Requisiti
 
 - **macOS 15.0 (Sequoia)** o successivo.

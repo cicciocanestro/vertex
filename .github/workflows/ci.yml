@@ -127,6 +127,8 @@ jobs:
     timeout-minutes: 90
     permissions:
       contents: read
+      id-token: write
+      attestations: write
     env:
       # Tagged builds are the canonical release builds and must use the exact
       # toolchain recorded in Scripts/toolchain.env. Branches may use a newer
@@ -309,6 +311,12 @@ jobs:
           cd dist
           shasum -a 256 -c "${VERTEX_APP_NAME}-"*.dmg.sha256
 
+      - name: Attest build provenance
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: 'dist/Vertex-*.dmg'
+
       - name: Verify tag matches app version
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
@@ -357,6 +365,17 @@ jobs:
         run: |
           cd dist
           shasum -a 256 -c Vertex-*.dmg.sha256
+
+      - name: Verify build attestation
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          shopt -s nullglob
+          dmg=(dist/Vertex-*.dmg)
+          test ${#dmg[@]} -eq 1 || { echo "::error::Atteso esattamente un DMG, trovati ${#dmg[@]}"; exit 1; }
+          gh attestation verify "${dmg[0]}" --repo cicciocanestro/vertex \
+            --signer-workflow cicciocanestro/vertex/.github/workflows/ci.yml \
+            --source-ref "refs/tags/${GITHUB_REF_NAME}"
 
       - name: Create or update GitHub Release
         env:

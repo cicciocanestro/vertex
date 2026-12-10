@@ -45,126 +45,6 @@ enum {
     VT_ERR_PROXY_PORT_INVALID
 };
 
-/* Creates the session without a proxy. PEX is a session-level plugin in
-   libtorrent, so changing it requires recreating the session. LSD, DHT and
-   UPnP/NAT-PMP are runtime session settings updated via vt_apply_settings_ex.
-   Prefer vt_session_create_configured when proxy or version configuration is
-   needed at startup.
-
-   bind_address optionally pins the session to one local address (typically a
-   VPN tunnel address such as the WireGuard interface). It sets both
-   listen_interfaces and outgoing_interfaces, so the listening socket and every
-   outgoing connection use that address only; libtorrent rejects incoming
-   traffic on any other local interface. NULL or "" listens on every interface,
-   which is the default. The C bridge validates literal IPv4/IPv6 addresses (not
-   device names); the Swift preferences layer further restricts UI input to
-   canonical unicast IPv4 addresses.
-
-   On failure returns NULL and, when error_message is not NULL, stores a
-   malloc'd description of the failure to free with vt_free_string. */
-vt_session* vt_session_create_full(const char* download_dir,
-                                   const char* resume_dir,
-                                   int listen_port,
-                                   int download_limit_bytes,
-                                   int upload_limit_bytes,
-                                   int enable_dht,
-                                   int enable_pex,
-                                   int enable_lsd,
-                                   int enable_upnp,
-                                   const char* bind_address,
-                                   char** error_message);
-
-/* Creates the session with optional SOCKS5 proxy settings applied to the
-   initial settings_pack BEFORE the network thread starts and before resume
-   files are loaded, preventing any startup clearnet leak window. `app_version`
-   sets the Vertex/<version> User-Agent string dynamically and derives the
-   `-VT…-` peer fingerprint from the same version, so the two never drift. */
-vt_session* vt_session_create_configured(const char* download_dir,
-                                         const char* resume_dir,
-                                         int listen_port,
-                                         int download_limit_bytes,
-                                         int upload_limit_bytes,
-                                         int enable_dht,
-                                         int enable_pex,
-                                         int enable_lsd,
-                                         int enable_upnp,
-                                         const char* bind_address,
-                                         int proxy_type,
-                                         const char* proxy_host,
-                                         int proxy_port,
-                                         const char* proxy_user,
-                                         const char* proxy_password,
-                                         const char* app_version,
-                                         char** error_message);
-
-/* Extended startup entry point that also applies `max_active` (<= 0 means
-   unlimited) in the initial settings_pack BEFORE resume files are loaded, so
-   queued torrents cannot spike above the active limit during startup. */
-vt_session* vt_session_create_configured_ex(const char* download_dir,
-                                            const char* resume_dir,
-                                            int listen_port,
-                                            int download_limit_bytes,
-                                            int upload_limit_bytes,
-                                            int enable_dht,
-                                            int enable_pex,
-                                            int enable_lsd,
-                                            int enable_upnp,
-                                            const char* bind_address,
-                                            int proxy_type,
-                                            const char* proxy_host,
-                                            int proxy_port,
-                                            const char* proxy_user,
-                                            const char* proxy_password,
-                                            int max_active,
-                                            const char* app_version,
-                                            char** error_message);
-
-/* Extended startup entry point that also configures initial uTP (BEP 29) peer
-   transport while always setting mixed_mode_algorithm = prefer_tcp. */
-vt_session* vt_session_create_configured_v2(const char* download_dir,
-                                            const char* resume_dir,
-                                            int listen_port,
-                                            int download_limit_bytes,
-                                            int upload_limit_bytes,
-                                            int enable_dht,
-                                            int enable_pex,
-                                            int enable_lsd,
-                                            int enable_upnp,
-                                            int enable_utp,
-                                            const char* bind_address,
-                                            int proxy_type,
-                                            const char* proxy_host,
-                                            int proxy_port,
-                                            const char* proxy_user,
-                                            const char* proxy_password,
-                                            int max_active,
-                                            const char* app_version,
-                                            char** error_message);
-
-/* Extended startup entry point that also configures whether DHT is allowed
-   while a SOCKS5 proxy is active (`enable_proxy_dht`, default 0 = disabled
-   to prevent bootstrap DNS leaks). */
-vt_session* vt_session_create_configured_v3(const char* download_dir,
-                                            const char* resume_dir,
-                                            int listen_port,
-                                            int download_limit_bytes,
-                                            int upload_limit_bytes,
-                                            int enable_dht,
-                                            int enable_pex,
-                                            int enable_lsd,
-                                            int enable_upnp,
-                                            int enable_utp,
-                                            const char* bind_address,
-                                            int proxy_type,
-                                            const char* proxy_host,
-                                            int proxy_port,
-                                            const char* proxy_user,
-                                            const char* proxy_password,
-                                            int enable_proxy_dht,
-                                            int max_active,
-                                            const char* app_version,
-                                            char** error_message);
-
 /* v4 adds `connections_limit` to the initial settings_pack: the ceiling on
    simultaneous peer connections. Values <= 0 fall back to 400. A process whose
    file-descriptor limit is lower than this can still hit EMFILE, so the caller
@@ -279,7 +159,7 @@ int vt_set_torrent_limits(vt_session* session,
    on libtorrent's disk thread and updates the resume data when completed. */
 int vt_move_storage(vt_session* session, const char* torrent_id, const char* save_path);
 /* Runtime settings update. Returns 0 on success. bind_address follows the same
-   rules as vt_session_create_full: NULL or "" restores listening on every
+   rules as vt_session_create_configured_v4: NULL or "" restores listening on every
    interface. Changing it rebinds the sockets and resets the UPnP/NAT-PMP state,
    because a mapping belongs to the address that requested it. */
 int vt_apply_settings_ex(vt_session* session,

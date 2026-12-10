@@ -48,13 +48,45 @@ trap cleanup EXIT
 trap 'cleanup; exit 130' INT
 trap 'cleanup; exit 143' TERM
 
+# Cooldown: the hourly tap workflow alone is not the only entry point (this
+# script also runs from the release job), so the delay lives here where every
+# promoted update passes through it. VERTEX_TAP_SKIP_COOLDOWN=1 is the manual
+# urgent-patch escape hatch; it never bypasses the attestation check below.
+COOLDOWN_SECONDS="${VERTEX_TAP_COOLDOWN_SECONDS:-86400}"
+if [ "${VERTEX_TAP_SKIP_COOLDOWN:-0}" != "1" ] && [[ "$COOLDOWN_SECONDS" =~ ^[0-9]+$ ]] && [ "$COOLDOWN_SECONDS" -gt 0 ]; then
+    PUBLISHED_AT="$(gh api "repos/cicciocanestro/vertex/releases/tags/${TAG}" --jq .published_at)"
+    if [ -n "$PUBLISHED_AT" ] && [ "$PUBLISHED_AT" != "null" ]; then
+        PUBLISHED_EPOCH="$(date -j -f "%Y-%m-%dT%H:%M:%SZ" "$PUBLISHED_AT" +%s 2>/dev/null || date -d "$PUBLISHED_AT" +%s)"
+        NOW_EPOCH="$(date +%s)"
+        AGE_SECONDS=$((NOW_EPOCH - PUBLISHED_EPOCH))
+        if [ "$AGE_SECONDS" -lt "$COOLDOWN_SECONDS" ]; then
+            echo "· Release ${TAG} di ${AGE_SECONDS}s (< cooldown ${COOLDOWN_SECONDS}s): aggiornamento tap rimandato."
+            exit 0
+        fi
+    fi
+fi
+
 echo "→ Recupero checksum canonico per ${TAG} (${DMG_NAME})…"
 if [ "${GITHUB_ACTIONS:-}" = "true" ] && [ -f "dist/${SHA_FILE}" ]; then
     SHA256="$(awk '{print $1}' "dist/${SHA_FILE}")"
+    DMG_LOCAL="dist/${DMG_NAME}"
 else
-    gh release download "$TAG" --repo "cicciocanestro/vertex" --pattern "$SHA_FILE" --dir "$TMP_DIR"
+    gh release download "$TAG" --repo "cicciocanestro/vertex" --pattern "$SHA_FILE" --pattern "$DMG_NAME" --dir "$TMP_DIR"
     SHA256="$(awk '{print $1}' "$TMP_DIR/$SHA_FILE")"
+    DMG_LOCAL="$TMP_DIR/$DMG_NAME"
 fi
+
+# The .sha256 above shares a channel with the DMG, so it only detects
+# corruption. Require build provenance from the canonical CI workflow and
+# this exact tag before promoting either checksum or DMG to the tap.
+if [ ! -f "$DMG_LOCAL" ]; then
+    echo "✗ DMG non disponibile per la verifica di attestazione: $DMG_LOCAL" >&2
+    exit 1
+fi
+echo "→ Verifica attestazione di provenienza per ${DMG_NAME}…"
+gh attestation verify "$DMG_LOCAL" --repo cicciocanestro/vertex \
+    --signer-workflow cicciocanestro/vertex/.github/workflows/ci.yml \
+    --source-ref "refs/tags/${TAG}"
 
 if [[ ! "$SHA256" =~ ^[0-9a-f]{64}$ ]]; then
     echo "✗ SHA-256 non valido: ${SHA256:-vuoto}" >&2

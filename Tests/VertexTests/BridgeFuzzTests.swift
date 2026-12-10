@@ -18,9 +18,28 @@ enum BridgeFuzzTests {
             let port = Int32(try TestsSupport.freeTCPPort())
             let session = download.path.withCString { downloadPath in
                 resume.path.withCString { resumePath in
-                    vt_session_create_full(
-                        downloadPath, resumePath, port,
-                        0, 0, 0, 0, 0, 0, nil, nil
+                    vt_session_create_configured_v4(
+                        downloadPath,
+                        resumePath,
+                        port,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        1,
+                        nil,
+                        0,
+                        nil,
+                        0,
+                        nil,
+                        nil,
+                        0,
+                        0,
+                        400,
+                        nil,
+                        nil
                     )
                 }
             }

@@ -16,7 +16,7 @@ era leggibile da qualunque contesto.
 Il puntatore appartiene a `SessionController`, un `actor`:
 
 - `create(configuration:)` valida le preferenze, costruisce la configurazione e
-  chiama `vt_session_create_configured_v3` sul proprio executor;
+  chiama `vt_session_create_configured_v4` sul proprio executor;
 - `destroy`, `poll`, `detail` e `perform` sono le uniche porte verso il bridge;
 - l'engine conserva solo stato UI e uno specchio sincrono `hasSession` per
   decidere subito se un comando è accettabile.

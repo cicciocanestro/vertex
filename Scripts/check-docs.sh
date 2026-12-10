@@ -65,8 +65,7 @@ echo "→ Controllo allineamento della documentazione…"
 VERSION_PLIST="$(plist_value CFBundleShortVersionString)"
 VERSION_BUILD="$(plist_value CFBundleVersion)"
 VERSION_BRIDGE="$(
-    sed -n 's/.*app_version && \*app_version) ? app_version : "\([0-9][0-9.]*\)".*/\1/p' \
-        Sources/CTorrent/vertex_torrent.cpp | head -1
+    grep -h -o 'app_version && \*app_version) ? app_version : "[0-9][0-9.]*"' Sources/CTorrent/*.cpp | head -1 | sed -E 's/.*: "([0-9][0-9.]*)"/\1/'
 )"
 VERSION_CHANGELOG="$(
     # The newest *released* section, skipping an optional leading [Unreleased].
@@ -79,7 +78,7 @@ if [ -z "$VERSION_PLIST" ]; then
 elif ! [[ "$VERSION_BUILD" =~ ^[0-9]+$ ]]; then
     fail "Resources/Info.plist: CFBundleVersion non numerico ('${VERSION_BUILD}')"
 elif [ "$VERSION_PLIST" != "$VERSION_BRIDGE" ]; then
-    fail "versione disallineata: Info.plist ${VERSION_PLIST} ≠ fallback del bridge ${VERSION_BRIDGE} (Sources/CTorrent/vertex_torrent.cpp)"
+    fail "versione disallineata: Info.plist ${VERSION_PLIST} ≠ fallback del bridge ${VERSION_BRIDGE} (Sources/CTorrent/*.cpp)"
 elif [ "$VERSION_PLIST" != "$VERSION_CHANGELOG" ]; then
     fail "versione disallineata: Info.plist ${VERSION_PLIST} ≠ prima sezione di CHANGELOG.md ${VERSION_CHANGELOG}"
 else

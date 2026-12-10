@@ -245,7 +245,7 @@ final class BridgeSession {
             resumeDirectory.path.withCString { resumePath in
                 if let bindAddress {
                     return bindAddress.withCString { bindPointer in
-                        vt_session_create_full(
+                        vt_session_create_configured_v4(
                             downloadPath,
                             resumePath,
                             Int32(port),
@@ -255,12 +255,22 @@ final class BridgeSession {
                             enablePEX ? 1 : 0,
                             enableLSD ? 1 : 0,
                             0,
+                            1,
                             bindPointer,
+                            0,
+                            nil,
+                            0,
+                            nil,
+                            nil,
+                            0,
+                            0,
+                            400,
+                            nil,
                             nil
                         )
                     }
                 }
-                return vt_session_create_full(
+                return vt_session_create_configured_v4(
                     downloadPath,
                     resumePath,
                     Int32(port),
@@ -270,13 +280,23 @@ final class BridgeSession {
                     enablePEX ? 1 : 0,
                     enableLSD ? 1 : 0,
                     0,
+                    1,
+                    nil,
+                    0,
+                    nil,
+                    0,
+                    nil,
+                    nil,
+                    0,
+                    0,
+                    400,
                     nil,
                     nil
                 )
             }
         }
         guard let created else {
-            throw IntegrationTestError.bridge("vt_session_create_full ha restituito nil")
+            throw IntegrationTestError.bridge("vt_session_create_configured_v4 ha restituito nil")
         }
         self.pointer = created
 

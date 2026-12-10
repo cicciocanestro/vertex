@@ -57,7 +57,7 @@ TERNARY_CALLS = re.compile(
 TITLE_KEY_BLOCK = re.compile(r'var\s+titleKey\s*:\s*String\s*\{([^}]*)\}', re.DOTALL)
 
 HEADER_PATH = os.path.join(root, "Sources/CTorrent/include/vertex_torrent.h")
-BRIDGE_PATH = os.path.join(root, "Sources/CTorrent/vertex_torrent.cpp")
+BRIDGE_DIR = os.path.join(root, "Sources/CTorrent")
 BRIDGE_ENUM = re.compile(r'enum\s*\{(.*?)\};', re.DOTALL)
 BRIDGE_CASE = re.compile(r'case\s+(VT_ERR_[A-Z_]+)\s*:\s*message\s*=\s*"((?:[^"\\]|\\.)*)"')
 BRIDGE_SET_CALL = re.compile(
@@ -233,7 +233,10 @@ try:
         for token in re.findall(r'(VT_ERR_[A-Z_]+)', enum_match.group(1)):
             if token not in bridge_codes:
                 bridge_codes.append(token)
-    bridge_text = strip_comments(open(BRIDGE_PATH, encoding="utf-8").read())
+    bridge_text = ""
+    for _name in sorted(os.listdir(BRIDGE_DIR)):
+        if _name.endswith(".cpp"):
+            bridge_text += strip_comments(open(os.path.join(BRIDGE_DIR, _name), encoding="utf-8").read()) + "\n"
 except OSError as error:
     print(f"✗ Impossibile leggere il bridge C++: {error}", file=sys.stderr)
     sys.exit(1)
