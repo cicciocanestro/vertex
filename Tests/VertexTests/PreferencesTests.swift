@@ -74,18 +74,33 @@ enum PreferencesTests {
         }
 
         TestRunner.run("BindAddress: solo indirizzi IPv4 letterali") {
-            try TestRunner.assertEqual(Preferences.normalizedBindAddress(nil), "")
-            try TestRunner.assertEqual(Preferences.normalizedBindAddress(""), "")
-            try TestRunner.assertEqual(Preferences.normalizedBindAddress("   "), "")
-            try TestRunner.assertEqual(Preferences.normalizedBindAddress("10.8.0.2"), "10.8.0.2")
-            try TestRunner.assertEqual(Preferences.normalizedBindAddress(" 10.8.0.2 "), "10.8.0.2")
             // Nomi di interfaccia, hostname e IPv6 non sono accettati: il
             // bridge riceve il valore così com'è e solo un indirizzo letterale
             // vincola sia il socket in ascolto sia la sorgente in uscita.
-            try TestRunner.assertEqual(Preferences.normalizedBindAddress("utun3"), "")
-            try TestRunner.assertEqual(Preferences.normalizedBindAddress("localhost"), "")
-            try TestRunner.assertEqual(Preferences.normalizedBindAddress("::1"), "")
-            try TestRunner.assertEqual(Preferences.normalizedBindAddress("10.8.0.256"), "")
+            // Startup must fail closed on a persisted invalid value: map it
+            // to an intentionally unavailable address (bridge guard pauses
+            // the session) instead of "" (every interface).
+            try TestRunner.assertEqual(Preferences.startupBindAddress(nil), "")
+            try TestRunner.assertEqual(Preferences.startupBindAddress(""), "")
+            try TestRunner.assertEqual(Preferences.startupBindAddress("   "), "")
+            try TestRunner.assertEqual(Preferences.startupBindAddress("10.8.0.2"), "10.8.0.2")
+            try TestRunner.assertEqual(Preferences.startupBindAddress(" 10.8.0.2 "), "10.8.0.2")
+            try TestRunner.assertEqual(
+                Preferences.startupBindAddress("utun3"),
+                Preferences.unavailableBindAddress
+            )
+            try TestRunner.assertEqual(
+                Preferences.startupBindAddress("localhost"),
+                Preferences.unavailableBindAddress
+            )
+            try TestRunner.assertEqual(
+                Preferences.startupBindAddress("::1"),
+                Preferences.unavailableBindAddress
+            )
+            try TestRunner.assertEqual(
+                Preferences.startupBindAddress("10.8.0.256"),
+                Preferences.unavailableBindAddress
+            )
 
             try TestRunner.assertTrue(Preferences.isValidIPv4("192.168.1.10"))
             try TestRunner.assertFalse(Preferences.isValidIPv4("0.0.0.0"))  // rejected: not a usable bind address
@@ -234,7 +249,9 @@ enum PreferencesTests {
                 defaults.integer(forKey: PrefKey.uploadLimitKB),
                 Preferences.maximumLimitKB
             )
-            try TestRunner.assertEqual(defaults.string(forKey: PrefKey.bindAddress), "")
+            // An invalid bind value is preserved (fixable in Settings), not
+            // erased to "" (all interfaces); startupBindAddress fails closed.
+            try TestRunner.assertEqual(defaults.string(forKey: PrefKey.bindAddress), "utun3")
             try TestRunner.assertEqual(
                 defaults.string(forKey: PrefKey.appearance),
                 PrefDefault.appearance

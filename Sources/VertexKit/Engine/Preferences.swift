@@ -249,10 +249,23 @@ package enum Preferences {
     /// Normalizes the interface-binding preference. Anything that is not a
     /// literal IPv4 address falls back to an empty string, which means "bind to
     /// every interface".
-    package static func normalizedBindAddress(_ raw: String?) -> String {
+    /// Address of a bound interface that is intentionally unavailable
+    /// (RFC 5737 TEST-NET-3): binding to it makes the bridge's guard pause
+    /// the session and report listening as unavailable, instead of silently
+    /// degrading to every interface.
+    package static let unavailableBindAddress = "203.0.113.9"
+
+    /// Bind address for a freshly created session. A persisted value that
+    /// is not a literal IPv4 address (hand-edited or corrupt defaults) must
+    /// fail closed: map it to `unavailableBindAddress` rather than to ""
+    /// (all interfaces), mirroring the runtime rule that an invalid edit
+    /// keeps the previous binding instead of unbinding.
+    package static func startupBindAddress(_ raw: String?) -> String {
         let value = (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard isValidIPv4(value) else { return "" }
-        return value
+        if value.isEmpty {
+            return ""
+        }
+        return isValidIPv4(value) ? value : unavailableBindAddress
     }
 
     package static var downloadPath: String {
@@ -692,11 +705,14 @@ extension TorrentEngine {
             defaults.set(Preferences.clampedSeedRatio(rawSeedRatio), forKey: PrefKey.seedRatioLimit)
         }
 
-        // bind address
+        // bind address: persist only the trimmed valid form. An invalid
+        // non-empty value is preserved as-is (visible and fixable in
+        // Settings); startupBindAddress maps it to an unavailable address
+        // so startup fails closed instead of binding every interface.
         let rawBind = defaults.string(forKey: PrefKey.bindAddress)
-        let bindAddress = Preferences.normalizedBindAddress(rawBind)
-        if rawBind != bindAddress {
-            defaults.set(bindAddress, forKey: PrefKey.bindAddress)
+        let trimmedBind = (rawBind ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedBind.isEmpty, Preferences.isValidIPv4(trimmedBind), rawBind != trimmedBind {
+            defaults.set(trimmedBind, forKey: PrefKey.bindAddress)
         }
 
         // appearance: must be one of the known options
@@ -809,7 +825,7 @@ extension TorrentEngine {
             lsd: defaults.bool(forKey: PrefKey.lsdEnabled),
             upnp: defaults.bool(forKey: PrefKey.upnpEnabled),
             utp: defaults.bool(forKey: PrefKey.utpEnabled),
-            bindAddress: Preferences.normalizedBindAddress(defaults.string(forKey: PrefKey.bindAddress)),
+            bindAddress: Preferences.startupBindAddress(defaults.string(forKey: PrefKey.bindAddress)),
             proxyEnabled: proxyEnabled,
             proxyHost: proxyHost,
             proxyPort: proxyPort,

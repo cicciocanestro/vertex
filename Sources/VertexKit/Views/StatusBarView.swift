@@ -25,18 +25,22 @@ struct StatusBarView: View {
         let palette = Palette(scheme: scheme)
 
         HStack(spacing: 13) {
-            HStack(spacing: 7) {
-                PulsingDot(color: isDHTActive ? Theme.green : palette.tertiary, active: isDHTActive)
-                Text(dhtLabel)
-                    .font(Typography.smallMediumText)
-                    .foregroundStyle(palette.secondary)
-                    .lineLimit(1)
+            // A real Button (not onTapGesture): focusable and operable via
+            // Full Keyboard Access, with the button trait for free.
+            Button {
+                showDHTPopover.value.toggle()
+            } label: {
+                HStack(spacing: 7) {
+                    PulsingDot(color: isDHTActive ? Theme.green : palette.tertiary, active: isDHTActive)
+                    Text(dhtLabel)
+                        .font(Typography.smallMediumText)
+                        .foregroundStyle(palette.secondary)
+                        .lineLimit(1)
+                }
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
             .fixedSize(horizontal: true, vertical: false)
-            // The label already carried a tooltip only: making it a button turns
-            // the same information into the place where the DHT is managed.
-            .contentShape(Rectangle())
-            .onTapGesture { showDHTPopover.value.toggle() }
             .popover(isPresented: $showDHTPopover.value, arrowEdge: .bottom) {
                 DHTPopover(
                     engine: engine,
@@ -54,7 +58,6 @@ struct StatusBarView: View {
                         : L("Disattivato dal proxy SOCKS5 per prevenire leak."))
                     : L("Gestisci DHT")
             )
-            .accessibilityAddTraits(.isButton)
 
             Hairline(palette: palette, axis: .vertical).frame(height: 14)
 
@@ -110,6 +113,8 @@ struct StatusBarView: View {
                         ? L("Disattiva modalità velocità ridotta")
                         : L("Attiva modalità velocità ridotta")
                 )
+                .accessibilityLabel(Text(L("Modalità velocità ridotta")))
+                .accessibilityAddTraits(altSpeedEnabled ? .isSelected : [])
 
                 Text(
                     engine.stats.active == 1

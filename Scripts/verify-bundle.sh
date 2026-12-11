@@ -25,6 +25,15 @@ source "$SCRIPT_DIR/app.env"
 # shellcheck source=Scripts/lib/macho.sh
 source "$SCRIPT_DIR/lib/macho.sh"
 
+resolve_physical() {
+    if command -v realpath >/dev/null 2>&1; then
+        realpath "$1" 2>/dev/null && return 0
+    fi
+    local dir
+    dir="$(cd "$(dirname "$1")" 2>/dev/null && pwd -P)" || return 1
+    printf '%s/%s\n' "$dir" "$(basename "$1")"
+}
+
 APP="${1:-dist/${VERTEX_APP_NAME}.app}"
 EXPECTED_MIN="${2:-$VERTEX_MIN_MACOS}"
 EXPECTED_ARCH="${3:-$VERTEX_ARCH}"
@@ -35,6 +44,7 @@ if [ ! -d "$APP" ]; then
     echo "✗ Bundle non trovato: $APP" >&2
     exit 1
 fi
+APP_REAL="$(resolve_physical "$APP")"
 if [ ! -f "$INFO" ] || [ ! -f "$BIN" ]; then
     echo "✗ Bundle incompleto: $APP" >&2
     exit 1
@@ -59,10 +69,13 @@ fi
 
 MACHOS=()
 while IFS= read -r -d '' file; do
-    if file -b "$file" 2>/dev/null | grep -q 'Mach-O'; then
+    # -L follows symlinks, so a symlinked Mach-O cannot escape the checks
+    # below. Capture first: pipefail + `grep -q` can race on SIGPIPE.
+    file_type="$(file -bL "$file" 2>/dev/null || true)"
+    if grep -q 'Mach-O' <<<"$file_type"; then
         MACHOS+=("$file")
     fi
-done < <(find "$APP/Contents" -type f -print0)
+done < <(find "$APP/Contents" \( -type f -o -type l \) -print0)
 
 if [ "${#MACHOS[@]}" -eq 0 ]; then
     echo "✗ Nessun file Mach-O trovato in $APP" >&2
@@ -98,20 +111,13 @@ for file in "${MACHOS[@]}"; do
 
     while IFS= read -r dependency; do
         [ -n "$dependency" ] || continue
+        dependency_path=""
         case "$dependency" in
             @executable_path/*)
                 dependency_path="${dependency/@executable_path/$(dirname "$BIN")}"
-                if [ ! -f "$dependency_path" ]; then
-                    echo "✗ Dipendenza inclusa mancante in $rel: $dependency" >&2
-                    exit 1
-                fi
                 ;;
             @loader_path/*)
                 dependency_path="${dependency/@loader_path/$(dirname "$file")}"
-                if [ ! -f "$dependency_path" ]; then
-                    echo "✗ Dipendenza inclusa mancante in $rel: $dependency" >&2
-                    exit 1
-                fi
                 ;;
             /usr/lib/*|/System/Library/*|/Library/Apple/*)
                 ;;
@@ -120,6 +126,24 @@ for file in "${MACHOS[@]}"; do
                 exit 1
                 ;;
         esac
+        if [ -n "$dependency_path" ]; then
+            if [ ! -f "$dependency_path" ]; then
+                echo "✗ Dipendenza inclusa mancante in $rel: $dependency" >&2
+                exit 1
+            fi
+            # Existence alone is not enough: an @loader_path/../.. escape
+            # (or a symlink component) must not smuggle a library from
+            # outside the bundle past verification.
+            resolved_dependency="$(resolve_physical "$dependency_path")" || resolved_dependency="$dependency_path"
+            case "$resolved_dependency" in
+                "$APP_REAL"/*)
+                    ;;
+                *)
+                    echo "✗ Dipendenza inclusa fuori dal bundle in $rel: $dependency" >&2
+                    exit 1
+                    ;;
+            esac
+        fi
     done < <(macho_dependencies "$file")
 
     while IFS= read -r rpath; do

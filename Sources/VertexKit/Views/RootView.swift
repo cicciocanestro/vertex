@@ -264,15 +264,18 @@ package struct RootView: View {
             }
         } else if case .limits(let ids) = activeModal.value {
             let targets = ids.compactMap { engine.torrent(withID: $0) }
-            if !targets.isEmpty {
-                modalBackdrop {
-                    TorrentLimitsSheet(
-                        engine: engine,
-                        torrents: targets,
-                        onClose: { activeModal.value = nil }
-                    )
-                    .onExitCommand { activeModal.value = nil }
-                }
+            // Always mount the sheet, even with no surviving targets: gating
+            // on `!targets.isEmpty` would unmount it while `activeModal`
+            // stays set, leaving an invisible modal with the main column
+            // disabled and no Esc handler. The sheet itself disables its
+            // actions when the target list is empty.
+            modalBackdrop {
+                TorrentLimitsSheet(
+                    engine: engine,
+                    torrents: targets,
+                    onClose: { activeModal.value = nil }
+                )
+                .onExitCommand { activeModal.value = nil }
             }
         }
     }
@@ -610,6 +613,17 @@ package struct RootView: View {
                 setModal: { nextModal in
                     guard !showDeleteConfirmation.value else { return }
                     if case .add = nextModal, hasModalOverlay {
+                        return
+                    }
+                    // The Add and Limits sheets own per-sheet draft state:
+                    // replacing them from a shortcut (Cmd+, / Cmd+Shift+D)
+                    // would destroy it. The intentional Settings <->
+                    // Diagnostics switch goes through the sheets' own
+                    // onOpenSettings/onOpenDiagnostics closures, not here.
+                    if case .add = activeModal.value {
+                        return
+                    }
+                    if case .limits = activeModal.value {
                         return
                     }
                     activeModal.value = nextModal

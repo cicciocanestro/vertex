@@ -24,7 +24,8 @@ struct HeaderBar: View {
                         .font(Typography.captionTinyMonoText)
                         .foregroundStyle(palette.tertiary)
                 }
-                Text(verbatim: "TORRENT CLIENT")
+                Text(L("Client torrent"))
+                    .textCase(.uppercase)
                     .font(Typography.badgeText)
                     .tracking(1.6)
                     .foregroundStyle(palette.tertiary)

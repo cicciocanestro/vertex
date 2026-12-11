@@ -22,58 +22,87 @@ TIMESTAMP="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 OUT="${1:-$ROOT/dist/sbom.cdx.json}"
 mkdir -p "$(dirname "$OUT")"
 
-cat >"$OUT" <<EOF
-{
-  "bomFormat": "CycloneDX",
-  "specVersion": "1.5",
-  "version": 1,
-  "metadata": {
-    "timestamp": "$TIMESTAMP",
-    "tools": [{ "vendor": "Vertex", "name": "generate-sbom.sh", "version": "1" }],
-    "component": {
-      "type": "application",
-      "name": "Vertex",
-      "version": "$VERSION",
-      "properties": [
-        { "name": "vertex:build", "value": "$BUILD" },
-        { "name": "vertex:commit", "value": "$COMMIT" },
-        { "name": "vertex:minimum_macos", "value": "$VERTEX_MIN_MACOS" },
-        { "name": "vertex:architecture", "value": "$VERTEX_ARCH" }
-      ]
+# Render through Python's json module: interpolating values into a heredoc
+# would produce malformed/injected JSON for any value containing a quote
+# or a control character.
+export VERSION BUILD COMMIT TIMESTAMP
+export LIBTORRENT_VERSION LIBTORRENT_SHA256 LIBTORRENT_URL
+export OPENSSL_VERSION OPENSSL_SHA256 OPENSSL_URL
+export BOOST_VERSION BOOST_SHA256 BOOST_URL
+export GEOIP_VERSION GEOIP_SHA256 GEOIP_URL
+export VERTEX_MIN_MACOS VERTEX_ARCH
+python3 - "$OUT" <<'PYEOF'
+import json
+import os
+import sys
+
+
+def env(name):
+    return os.environ[name]
+
+
+def library(name, version, sha256, url):
+    return {
+        "type": "library",
+        "name": name,
+        "version": version,
+        "hashes": [{"alg": "SHA-256", "content": sha256}],
+        "externalReferences": [{"type": "distribution", "url": url}],
     }
-  },
-  "components": [
-    {
-      "type": "library",
-      "name": "libtorrent-rasterbar",
-      "version": "$LIBTORRENT_VERSION",
-      "hashes": [{ "alg": "SHA-256", "content": "$LIBTORRENT_SHA256" }],
-      "externalReferences": [{ "type": "distribution", "url": "$LIBTORRENT_URL" }]
+
+
+bom = {
+    "bomFormat": "CycloneDX",
+    "specVersion": "1.5",
+    "version": 1,
+    "metadata": {
+        "timestamp": env("TIMESTAMP"),
+        "tools": [{"vendor": "Vertex", "name": "generate-sbom.sh", "version": "1"}],
+        "component": {
+            "type": "application",
+            "name": "Vertex",
+            "version": env("VERSION"),
+            "properties": [
+                {"name": "vertex:build", "value": env("BUILD")},
+                {"name": "vertex:commit", "value": env("COMMIT")},
+                {"name": "vertex:minimum_macos", "value": env("VERTEX_MIN_MACOS")},
+                {"name": "vertex:architecture", "value": env("VERTEX_ARCH")},
+            ],
+        },
     },
-    {
-      "type": "library",
-      "name": "openssl",
-      "version": "$OPENSSL_VERSION",
-      "hashes": [{ "alg": "SHA-256", "content": "$OPENSSL_SHA256" }],
-      "externalReferences": [{ "type": "distribution", "url": "$OPENSSL_URL" }]
-    },
-    {
-      "type": "library",
-      "name": "boost",
-      "version": "$BOOST_VERSION",
-      "hashes": [{ "alg": "SHA-256", "content": "$BOOST_SHA256" }],
-      "externalReferences": [{ "type": "distribution", "url": "$BOOST_URL" }]
-    },
-    {
-      "type": "data",
-      "name": "dbip-country-lite",
-      "version": "$GEOIP_VERSION",
-      "licenses": [{ "license": { "id": "CC-BY-4.0" } }],
-      "hashes": [{ "alg": "SHA-256", "content": "$GEOIP_SHA256" }],
-      "externalReferences": [{ "type": "distribution", "url": "$GEOIP_URL" }]
-    }
-  ]
+    "components": [
+        library(
+            "libtorrent-rasterbar",
+            env("LIBTORRENT_VERSION"),
+            env("LIBTORRENT_SHA256"),
+            env("LIBTORRENT_URL"),
+        ),
+        library(
+            "openssl",
+            env("OPENSSL_VERSION"),
+            env("OPENSSL_SHA256"),
+            env("OPENSSL_URL"),
+        ),
+        library(
+            "boost",
+            env("BOOST_VERSION"),
+            env("BOOST_SHA256"),
+            env("BOOST_URL"),
+        ),
+        {
+            "type": "data",
+            "name": "dbip-country-lite",
+            "version": env("GEOIP_VERSION"),
+            "licenses": [{"license": {"id": "CC-BY-4.0"}}],
+            "hashes": [{"alg": "SHA-256", "content": env("GEOIP_SHA256")}],
+            "externalReferences": [{"type": "distribution", "url": env("GEOIP_URL")}],
+        },
+    ],
 }
-EOF
+
+with open(sys.argv[1], "w", encoding="utf-8") as fh:
+    json.dump(bom, fh, indent=2)
+    fh.write("\n")
+PYEOF
 
 echo "✓ SBOM: $OUT"

@@ -8,6 +8,14 @@ private final class StringBox: @unchecked Sendable {
     var value = ""
 }
 
+/// Per-item outcome of a batch removal: written on the session actor, read
+/// on the main actor after completion (like StringBox).
+private final class BatchRemovalBox: @unchecked Sendable {
+    var succeededIDs: [String] = []
+    var firstErrorCode = 0
+    var firstErrorMessage = ""
+}
+
 extension TorrentEngine {
     /// Adds a magnet link.
     ///
@@ -47,7 +55,12 @@ extension TorrentEngine {
             let prepared = await Task.detached(priority: .userInitiated) {
                 Self.preparedDestination(destination, fallbackDownloadPath: fallbackDestination)
             }.value
-            guard let self else { return }
+            guard let self else {
+                // Always answer: a dropped completion leaves the caller waiting
+                // forever (the add sheet never closes).
+                completion?(L("Motore non disponibile."))
+                return
+            }
             guard !self.isShuttingDown, self.sessionGeneration == generation else {
                 // Always answer: a dropped completion leaves the caller waiting
                 // forever (the add sheet never closes).
@@ -129,7 +142,12 @@ extension TorrentEngine {
             let prepared = await Task.detached(priority: .userInitiated) {
                 Self.preparedDestination(destination, fallbackDownloadPath: fallbackDestination)
             }.value
-            guard let self else { return }
+            guard let self else {
+                // Always answer: a dropped completion leaves the caller waiting
+                // forever (the add sheet never closes).
+                completion?(L("Motore non disponibile."))
+                return
+            }
             guard !self.isShuttingDown, self.sessionGeneration == generation else {
                 // Always answer: a dropped completion leaves the caller waiting
                 // forever (the add sheet never closes).
@@ -336,17 +354,30 @@ extension TorrentEngine {
 
         let ids = list.map(\.id)
         let action = deleteFiles ? "remove_files" : "remove"
-        let queued = enqueueSessionOperation(
-            errorTitle: L("Alcuni torrent non sono stati rimossi")
-        ) { session in
-            var failures: Int32 = 0
+        let outcomeBox = BatchRemovalBox()
+        let queued = enqueueSessionOperation { session in
+            var failures = 0
             for id in ids {
                 let code = id.withCString { idPointer in
                     action.withCString { actionPointer in
                         vt_control(session, idPointer, actionPointer)
                     }
                 }
-                if code != 0 { failures += 1 }
+                if code == 0 {
+                    outcomeBox.succeededIDs.append(id)
+                } else {
+                    failures += 1
+                    // Capture the FIRST failure verbatim: the bridge keeps
+                    // only the last error, which may describe a later item
+                    // (or be stale if a later item succeeded).
+                    if outcomeBox.firstErrorMessage.isEmpty {
+                        outcomeBox.firstErrorCode = Int(vt_last_error_code(session))
+                        if let pointer = vt_last_error(session) {
+                            outcomeBox.firstErrorMessage = String(cString: pointer)
+                            vt_free_string(pointer)
+                        }
+                    }
+                }
             }
             return failures == 0 ? 0 : -1
         } onSuccess: { [weak self] in
@@ -355,6 +386,9 @@ extension TorrentEngine {
                 Preferences.setTorrentLimit(nil, keyedBy: id)
                 self.appliedTorrentLimitIDs.remove(id)
             }
+            Preferences.pruneTorrentLimits(
+                keeping: Set(self.torrents.map(\.id)).subtracting(ids)
+            )
             let remaining = self.selectedIDs.subtracting(ids)
             self.setSelection(TorrentListSelection.State(selectedIDs: remaining, anchorID: remaining.first))
             self.showToast(
@@ -362,6 +396,32 @@ extension TorrentEngine {
                     ? LF("%ld torrent e file rimossi", ids.count)
                     : LF("%ld torrent rimossi", ids.count),
                 kind: .info
+            )
+            self.poll()
+        } onFailure: { [weak self] _ in
+            guard let self else { return }
+            // Partial removal: drop persisted caps only for the torrents
+            // actually gone and report the first failure, not whatever
+            // error state the last operation left behind.
+            for id in outcomeBox.succeededIDs {
+                Preferences.setTorrentLimit(nil, keyedBy: id)
+                self.appliedTorrentLimitIDs.remove(id)
+            }
+            if !outcomeBox.succeededIDs.isEmpty {
+                Preferences.pruneTorrentLimits(
+                    keeping: Set(self.torrents.map(\.id)).subtracting(outcomeBox.succeededIDs)
+                )
+                let remaining = self.selectedIDs.subtracting(outcomeBox.succeededIDs)
+                self.setSelection(TorrentListSelection.State(selectedIDs: remaining, anchorID: remaining.first))
+            }
+            let detail =
+                outcomeBox.firstErrorMessage.isEmpty
+                ? nil
+                : self.localizedError(outcomeBox.firstErrorCode, outcomeBox.firstErrorMessage)
+            self.showToast(
+                L("Alcuni torrent non sono stati rimossi"),
+                kind: .error,
+                detail: detail
             )
             self.poll()
         }
@@ -930,7 +990,10 @@ extension TorrentEngine {
             let prepared = await Task.detached(priority: .userInitiated) {
                 Self.preparedDestination(destination, fallbackDownloadPath: fallbackDestination)
             }.value
-            guard let self else { return }
+            guard let self else {
+                completion?(L("Motore non disponibile."))
+                return
+            }
             guard !self.isShuttingDown, self.sessionGeneration == generation else {
                 completion?(L("Motore non disponibile."))
                 return

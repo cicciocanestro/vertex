@@ -449,7 +449,12 @@ final class WatchFolderMonitor {
 
         let fileManager = FileManager.default
         if !fileManager.fileExists(atPath: source.path) {
-            try? fileManager.moveItem(at: trashedURL, to: source)
+            // Best-effort restore: move, else copy, so a verification
+            // mismatch does not strand the import in the Trash when the
+            // move itself is what fails.
+            if (try? fileManager.moveItem(at: trashedURL, to: source)) == nil {
+                try? fileManager.copyItem(at: trashedURL, to: source)
+            }
         }
         throw WatchFolderTrashError.sourceChanged
     }

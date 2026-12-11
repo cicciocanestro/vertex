@@ -501,6 +501,30 @@ enum ProxyPasswordStorageTests {
                 }
             }
 
+            TestRunner.run("ProxyPassword: migrazione Portachiavi → file fallisce se la cancellazione fallisce") {
+                let fake = FakeKeychainBackend()
+                fake.stored = Data("from-keychain".utf8)
+                fake.deleteOutcome = .failure(-1)
+                Keychain.useBackendForTesting(fake.backend)
+                Keychain.setEnabledForTesting(true)
+                defer {
+                    Keychain.useBackendForTesting(nil)
+                    Keychain.setEnabledForTesting(nil)
+                }
+
+                try withTemporaryPasswordFile { file, _ in
+                    Preferences.resetProxyPasswordCacheForTesting()
+                    // The file copy is written, but reporting success while
+                    // the Keychain source survives would resurrect the
+                    // password on the next toggle back.
+                    try TestRunner.assertFalse(
+                        Preferences.migrateProxyPasswordStorage(toFile: true, value: "")
+                    )
+                    try TestRunner.assertEqual(try String(contentsOf: file, encoding: .utf8), "from-keychain")
+                    try TestRunner.assertNotNil(fake.stored)
+                }
+            }
+
             TestRunner.run("ProxyPassword: migrazione da Portachiavi vuoto non crea file") {
                 let fake = FakeKeychainBackend()
                 fake.stored = nil

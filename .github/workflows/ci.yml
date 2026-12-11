@@ -257,10 +257,20 @@ jobs:
         run: |
           source Scripts/app.env
           if [ "${VERTEX_SIGNING_EXPECTED:-}" != "1" ]; then
+            case "$GITHUB_REF_NAME" in
+              refs/tags/*)
+                # A tagged release must never silently ship ad-hoc: the
+                # canonical DMG carries the stable self-signed identity so
+                # Keychain access does not re-prompt on every update.
+                echo "::error::Build da tag senza certificato di firma configurato: rifiuto la firma ad-hoc per la release."
+                exit 1
+                ;;
+            esac
             echo "· Firma ad-hoc: nessun certificato configurato."
             exit 0
           fi
-          if codesign -dv --verbose=2 "dist/${VERTEX_APP_NAME}.app" 2>&1 | grep -q "Signature=adhoc"; then
+          signing_info="$(codesign -dv --verbose=2 "dist/${VERTEX_APP_NAME}.app" 2>&1 || true)"
+          if grep -q "Signature=adhoc" <<<"$signing_info"; then
             echo "::error::Il certificato è stato importato ma il bundle è ancora ad-hoc"
             exit 1
           fi
@@ -286,7 +296,8 @@ jobs:
             echo "::error::VERTEX_REQUIRE_RELEASE_SIGNING=1 ma il secret VERTEX_SIGN_IDENTITY è vuoto"
             exit 1
           fi
-          if codesign -dv --verbose=2 "dist/${VERTEX_APP_NAME}.app" 2>&1 | grep -q "Signature=adhoc"; then
+          signing_info="$(codesign -dv --verbose=2 "dist/${VERTEX_APP_NAME}.app" 2>&1 || true)"
+          if grep -q "Signature=adhoc" <<<"$signing_info"; then
             echo "::error::Il bundle pubblicato è firmato ad-hoc"
             exit 1
           fi

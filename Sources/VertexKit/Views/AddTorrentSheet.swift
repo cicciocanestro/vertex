@@ -61,7 +61,7 @@ struct AddTorrentSheet: View {
                 title: "Aggiungi torrent",
                 subtitle: "Un link magnet o un file .torrent",
                 iconSize: 38,
-                onClose: onClose
+                onClose: { requestClose() }
             )
 
             VStack(spacing: 15) {
@@ -90,9 +90,10 @@ struct AddTorrentSheet: View {
                 EmptyView()
             } trailing: {
                 Button(L("Annulla")) {
-                    onClose()
+                    requestClose()
                 }
                 .buttonStyle(SecondaryButtonStyle())
+                .disabled(isSubmitting.value)
                 .keyboardShortcut(.cancelAction)
 
                 Button(L("Aggiungi")) {
@@ -169,6 +170,7 @@ struct AddTorrentSheet: View {
                 ZStack(alignment: .topLeading) {
                     TextEditor(text: $magnet.value)
                         .focused($magnetFocused)
+                        .accessibilityLabel(Text(L("Magnet")))
                         .font(Typography.smallMonoText)
                         .foregroundStyle(palette.text)
                         .scrollContentBackground(.hidden)
@@ -196,6 +198,7 @@ struct AddTorrentSheet: View {
                             .padding(.horizontal, 13)
                             .padding(.vertical, 12)
                             .allowsHitTesting(false)
+                            .accessibilityHidden(true)
                     }
 
                     if !magnet.value.isEmpty {
@@ -386,6 +389,16 @@ struct AddTorrentSheet: View {
                 completion: finishAdd
             )
         }
+    }
+
+    /// Cancel is inert while a submission is in flight: the engine
+    /// operation cannot be aborted, so closing early would hide its
+    /// outcome (a failure would be written into an already-dismissed
+    /// sheet). `finishAdd` re-enables closing on failure and closes on
+    /// success.
+    private func requestClose() {
+        guard !isSubmitting.value else { return }
+        onClose()
     }
 
     /// Closes the sheet only when the engine actually accepted the torrent.

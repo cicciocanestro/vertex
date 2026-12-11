@@ -105,7 +105,21 @@ package enum ProxyPasswordStore {
 
             if toFile {
                 guard writeFile(effectiveValue) else { return false }
-                _ = Keychain.deleteProxyPassword()
+                // Never report a migration whose source copy survives: it
+                // would resurrect if storage is toggled back to Keychain.
+                // A failed delete only matters when an item is actually
+                // still there; with the backend disabled there is no copy
+                // that could come back.
+                if !Keychain.deleteProxyPassword() {
+                    switch Keychain.readProxyPassword() {
+                    case .success(let remaining) where remaining == nil:
+                        break
+                    case .failure(.disabled):
+                        break
+                    default:
+                        return false
+                    }
+                }
             } else {
                 if effectiveValue.isEmpty {
                     guard Keychain.deleteProxyPassword() else { return false }
@@ -120,8 +134,15 @@ package enum ProxyPasswordStore {
         }
     }
 
-    private static func removeFile() {
-        try? FileManager.default.removeItem(at: fileURL)
+    @discardableResult
+    private static func removeFile() -> Bool {
+        do {
+            try FileManager.default.removeItem(at: fileURL)
+            return true
+        } catch {
+            // A missing file (ENOENT) also counts as removed.
+            return !FileManager.default.fileExists(atPath: fileURL.path)
+        }
     }
 
     private static func readFile() -> Result<String?, ReadError> {
@@ -173,8 +194,9 @@ package enum ProxyPasswordStore {
 
     private static func writeFile(_ value: String) -> Bool {
         if value.isEmpty {
-            removeFile()
-            return true
+            // Clearing must not report success while the old password
+            // file is still on disk to be read back next launch.
+            return removeFile()
         }
         let url = fileURL
         let folder = url.deletingLastPathComponent()

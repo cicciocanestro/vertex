@@ -47,8 +47,11 @@ void vt_session_destroy(vt_session* session)
                         try
                         {
                             auto const hashes = meta->handle.info_hashes();
-                            unmark_removed_hashes(session, hashes);
                             auto const id = to_hex(hashes.get_best());
+                            // Never unmark a removed torrent here: a stale
+                            // metadata alert would resurrect its resume file.
+                            // Re-adding a torrent already clears the removed
+                            // mark in add_torrent_common.
                             if (!id.empty() && !is_removed(session, id))
                             {
                                 meta->handle.save_resume_data(lt::torrent_handle::save_info_dict);
@@ -137,8 +140,20 @@ void vt_session_destroy(vt_session* session)
         int pending = int(requested_ids.size());
         drain_ready_resume_alerts(&pending);
         auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
-        while (pending > 0)
+        bool final_drain_done = false;
+        while (pending > 0 || !final_drain_done)
         {
+            if (pending == 0)
+            {
+                // The drain after the wait can itself discover late
+                // completions (metadata, priorities, storage moves) and
+                // request new saves; loop back and wait for those instead
+                // of destroying the session with saves still in flight.
+                drain_ready_resume_alerts(&pending);
+                final_drain_done = true;
+                continue;
+            }
+
             auto now = std::chrono::steady_clock::now();
             if (now >= deadline)
                 break;
@@ -214,9 +229,68 @@ void vt_session_destroy(vt_session* session)
                     // resume data of the torrents that were actually requested.
                     // The deadline below bounds the pathological case instead.
                 }
+                else if (auto* meta = lt::alert_cast<lt::metadata_received_alert>(alert))
+                {
+                    // A completion arriving during the wait must request a
+                    // fresh save (and extend `pending`), or the resume on
+                    // disk keeps the pre-metadata state.
+                    if (meta->handle.is_valid())
+                    {
+                        try
+                        {
+                            auto const id = to_hex(meta->handle.info_hashes().get_best());
+                            if (!id.empty() && !is_removed(session, id))
+                            {
+                                meta->handle.save_resume_data(lt::torrent_handle::save_info_dict);
+                                if (requested_ids.insert(id).second)
+                                    ++pending;
+                            }
+                        }
+                        catch (...)
+                        {
+                        }
+                    }
+                }
+                else if (auto* prio = lt::alert_cast<lt::file_prio_alert>(alert))
+                {
+                    if (prio->handle.is_valid())
+                    {
+                        try
+                        {
+                            auto const id = to_hex(prio->handle.info_hashes().get_best());
+                            if (!id.empty() && !is_removed(session, id))
+                            {
+                                prio->handle.save_resume_data(lt::torrent_handle::save_info_dict);
+                                if (requested_ids.insert(id).second)
+                                    ++pending;
+                            }
+                        }
+                        catch (...)
+                        {
+                        }
+                    }
+                }
+                else if (auto* moved = lt::alert_cast<lt::storage_moved_alert>(alert))
+                {
+                    if (moved->handle.is_valid())
+                    {
+                        try
+                        {
+                            auto const id = to_hex(moved->handle.info_hashes().get_best());
+                            if (!id.empty() && !is_removed(session, id))
+                            {
+                                moved->handle.save_resume_data(lt::torrent_handle::save_info_dict);
+                                if (requested_ids.insert(id).second)
+                                    ++pending;
+                            }
+                        }
+                        catch (...)
+                        {
+                        }
+                    }
+                }
             }
         }
-        drain_ready_resume_alerts(nullptr);
     }
     catch (...)
     {
@@ -292,7 +366,9 @@ void vt_session_poll(vt_session* session)
                 {
                     try
                     {
-                        moved->handle.save_resume_data(lt::torrent_handle::save_info_dict);
+                        auto const id = to_hex(moved->handle.info_hashes().get_best());
+                        if (!id.empty() && !is_removed(session, id))
+                            moved->handle.save_resume_data(lt::torrent_handle::save_info_dict);
                     }
                     catch (...)
                     {
@@ -306,9 +382,17 @@ void vt_session_poll(vt_session* session)
                     try
                     {
                         auto const hashes = meta->handle.info_hashes();
-                        unmark_removed_hashes(session, hashes);
-                        invalidate_status_cache(session, meta->handle);
-                        meta->handle.save_resume_data(lt::torrent_handle::save_info_dict);
+                        auto const id = to_hex(hashes.get_best());
+                        // Never unmark a removed torrent here: a stale
+                        // metadata alert would otherwise resurrect its
+                        // resume file at the next save. Re-adding a torrent
+                        // already clears the removed mark in
+                        // add_torrent_common.
+                        if (!id.empty() && !is_removed(session, id))
+                        {
+                            invalidate_status_cache(session, meta->handle);
+                            meta->handle.save_resume_data(lt::torrent_handle::save_info_dict);
+                        }
                     }
                     catch (...)
                     {
@@ -321,7 +405,9 @@ void vt_session_poll(vt_session* session)
                 {
                     try
                     {
-                        prio->handle.save_resume_data(lt::torrent_handle::save_info_dict);
+                        auto const id = to_hex(prio->handle.info_hashes().get_best());
+                        if (!id.empty() && !is_removed(session, id))
+                            prio->handle.save_resume_data(lt::torrent_handle::save_info_dict);
                     }
                     catch (...)
                     {
@@ -505,7 +591,8 @@ void vt_session_poll(vt_session* session)
                     try
                     {
                         auto const id = to_hex(status.info_hashes.get_best());
-                        if (session->invalidated_status_ids.count(id) == 0)
+                        if (!is_removed(session, id)
+                            && session->invalidated_status_ids.count(id) == 0)
                             session->status_cache[id] = status;
                     }
                     catch (...)

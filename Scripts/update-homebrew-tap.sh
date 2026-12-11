@@ -125,6 +125,17 @@ else
     esac
 fi
 
+# The symbol is interpolated into the Ruby cask below: whitelist it so an
+# env-provided value cannot inject Ruby syntax through the heredoc.
+case "$MACOS_SYMBOL" in
+    ventura|sonoma|sequoia|tahoe)
+        ;;
+    *)
+        echo "✗ Simbolo macOS non valido per il Cask: '$MACOS_SYMBOL' (atteso: ventura, sonoma, sequoia, tahoe)" >&2
+        exit 1
+        ;;
+esac
+
 mkdir -p "$TAP_CLONE/Casks"
 cat > "$TAP_CLONE/Casks/vertex.rb" <<RUBY
 cask "vertex" do

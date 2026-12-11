@@ -304,6 +304,7 @@ std::string torrent_id(lt::torrent_status const& status);
 double sanitize_unit_interval(double value) noexcept;
 bool ensure_private_resume_dir(std::string const& path, std::string* error_out = nullptr);
 bool is_usable_directory(std::string const& path);
+void set_unusable_destination_error(vt_session* session, std::string const& destination);
 std::string prepared_save_path(std::string const& requested, std::string const& fallback);
 bool has_flag(lt::torrent_flags_t flags, lt::torrent_flags_t flag);
 std::string portmap_transport_string(lt::portmap_transport transport);

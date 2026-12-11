@@ -10,12 +10,13 @@ char* vt_snapshot_json(vt_session* session)
         return nullptr;
     VT_LOCK_SESSION(session);
 
+    // Declared outside the try so the catch can restore undelivered alerts.
+    std::deque<std::string> alert_errors;
     try
     {
         std::ostringstream out;
         out.imbue(std::locale::classic());
 
-        std::deque<std::string> alert_errors;
         alert_errors.swap(session->alert_errors);
 
         std::int64_t download_rate = 0;
@@ -219,6 +220,13 @@ char* vt_snapshot_json(vt_session* session)
     }
     catch (...)
     {
+        // The build failed after swapping alert_errors out: put the
+        // undelivered alerts back at the front (preserving order) so the
+        // next snapshot still surfaces them instead of losing them.
+        session->alert_errors.insert(
+            session->alert_errors.begin(), alert_errors.begin(), alert_errors.end());
+        while (session->alert_errors.size() > vt_session::max_alert_errors)
+            session->alert_errors.pop_front();
         return nullptr;
     }
 }
@@ -327,8 +335,12 @@ char* vt_detail_json(vt_session* session, const char* torrent_id_value)
                 bool const curr_msg = !current.message.empty() || bool(current.last_error);
                 if (cand_msg != curr_msg)
                     return cand_msg;
-                return (candidate.scrape_complete + candidate.scrape_incomplete)
-                       > (current.scrape_complete + current.scrape_incomplete);
+                // Widen before adding: scrape counts are tracker-supplied
+                // ints, and INT_MAX + INT_MAX would be signed overflow.
+                return (static_cast<std::int64_t>(candidate.scrape_complete)
+                        + candidate.scrape_incomplete)
+                       > (static_cast<std::int64_t>(current.scrape_complete)
+                          + current.scrape_incomplete);
             };
 
             bool first = true;

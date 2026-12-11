@@ -15,6 +15,34 @@ int vt_apply_proxy_settings(vt_session* session,
         return -1;
     VT_LOCK_SESSION(session);
 
+    // configure_proxy_pack mutates the proxy mirror fields before
+    // libtorrent applies them; snapshot them so a failure below can roll
+    // the mirror back instead of reporting a proxy libtorrent never got.
+    // (The portmap reset inside configure_proxy_pack is not restored: the
+    // next successful apply recreates the mapping state.)
+    int const previous_proxy_type = session->proxy_type;
+    std::string const previous_host = session->proxy_host;
+    int const previous_port = session->proxy_port;
+    std::string const previous_user = session->proxy_user;
+    std::string const previous_password = session->proxy_password;
+    bool const previous_auth = session->proxy_auth;
+    bool const previous_guard_paused = session->proxy_config_guard_paused;
+    std::string const previous_error = session->proxy_error;
+    int const previous_error_code = session->proxy_error_code;
+    int const previous_dht_nodes = session->dht_nodes;
+    auto rollback_proxy_mirror = [&]() {
+        session->proxy_type = previous_proxy_type;
+        session->proxy_host = previous_host;
+        session->proxy_port = previous_port;
+        session->proxy_user = previous_user;
+        session->proxy_password = previous_password;
+        session->proxy_auth = previous_auth;
+        session->proxy_config_guard_paused = previous_guard_paused;
+        session->proxy_error = previous_error;
+        session->proxy_error_code = previous_error_code;
+        session->dht_nodes = previous_dht_nodes;
+    };
+
     try
     {
         if (proxy_type != 0 && proxy_type != 1)
@@ -34,8 +62,19 @@ int vt_apply_proxy_settings(vt_session* session,
         lt::settings_pack settings;
         const char* proxy_config_error = nullptr;
         int proxy_config_code = VT_ERR_NONE;
-        if (!configure_proxy_pack(session, settings, proxy_type, hostname, port, username, password,
-                                  &proxy_config_error, &proxy_config_code))
+        bool configured = false;
+        try
+        {
+            configured = configure_proxy_pack(session, settings, proxy_type, hostname, port,
+                                              username, password, &proxy_config_error,
+                                              &proxy_config_code);
+        }
+        catch (...)
+        {
+            rollback_proxy_mirror();
+            throw;
+        }
+        if (!configured)
         {
             set_last_error(
                 session,
@@ -50,9 +89,25 @@ int vt_apply_proxy_settings(vt_session* session,
         if (session->proxy_type == 1 && !session->bind_address.empty()
             && !is_local_address_present(session->bind_address))
         {
-            enforce_bound_proxy_guard(session);
+            try
+            {
+                enforce_bound_proxy_guard(session);
+            }
+            catch (...)
+            {
+                rollback_proxy_mirror();
+                throw;
+            }
         }
-        session->session->apply_settings(settings);
+        try
+        {
+            session->session->apply_settings(settings);
+        }
+        catch (...)
+        {
+            rollback_proxy_mirror();
+            throw;
+        }
 
         bool const now_active = session->proxy_type == 1;
         bool const endpoint_changed = was_active != now_active
@@ -63,15 +118,19 @@ int vt_apply_proxy_settings(vt_session* session,
                     || previous_auth != session->proxy_auth
                     || previous_user != session->proxy_user
                     || previous_password != session->proxy_password));
+        // The settings are already applied and mirrors match libtorrent:
+        // a throwing guard must not skip the peer drop below.
+        try
+        {
+            enforce_bound_proxy_guard(session);
+        }
+        catch (...)
+        {
+        }
         if (endpoint_changed)
         {
-            enforce_bound_proxy_guard(session);
             drop_all_peer_connections(session);
             reannounce_active_torrents(session);
-        }
-        else
-        {
-            enforce_bound_proxy_guard(session);
         }
         return 0;
     }
@@ -87,15 +146,33 @@ int vt_set_proxy_allow_dht(vt_session* session, int allow_dht)
     try
     {
         bool const previous_allow = session->proxy_allow_dht;
+        int const previous_dht_nodes = session->dht_nodes;
         session->proxy_allow_dht = (allow_dht != 0);
+        // Same fail-closed guards as vt_dht_announce_active: enabling the
+        // opt-in must not turn DHT on in libtorrent while the session is
+        // guard-paused or the bound interface is absent. The stored opt-in
+        // applies on the next settings pass once the guard clears.
         bool const effective_dht = session->dht_enabled
             && ((session->proxy_type == 0) || session->proxy_allow_dht)
-            && !session->proxy_config_guard_paused;
+            && !session->proxy_config_guard_paused
+            && !session->session_guard_paused
+            && !session->bound_interface_down
+            && (session->bind_address.empty()
+                || is_local_address_present(session->bind_address));
         if (!effective_dht)
             session->dht_nodes = 0;
         lt::settings_pack settings;
         settings.set_bool(lt::settings_pack::enable_dht, effective_dht);
-        session->session->apply_settings(settings);
+        try
+        {
+            session->session->apply_settings(settings);
+        }
+        catch (...)
+        {
+            session->proxy_allow_dht = previous_allow;
+            session->dht_nodes = previous_dht_nodes;
+            throw;
+        }
         if (!previous_allow && effective_dht && session->proxy_type == 1)
             reannounce_active_torrents(session);
         return 0;
@@ -175,6 +252,15 @@ int vt_dht_rebootstrap(vt_session* session)
         if (!dht_active)
             return 1;
 
+        // Same fail-closed guards as vt_dht_announce_active: restarting
+        // the node re-runs bootstrap (system DNS) and must not happen
+        // while guard-paused or pinned to an absent interface.
+        if (session->session_guard_paused
+            || session->bound_interface_down
+            || (!session->bind_address.empty()
+                && !is_local_address_present(session->bind_address)))
+            return 1;
+
         // libtorrent 2.x has no start_dht(): toggling enable_dht off and on
         // recreates the DHT node, which re-runs the bootstrap against
         // settings_pack::dht_bootstrap_nodes without touching the session, the
@@ -208,7 +294,6 @@ void vt_clear_proxy_error(vt_session* session)
     {
         session->proxy_error.clear();
         session->proxy_error_code = VT_ERR_NONE;
-        session->proxy_error_code = VT_ERR_NONE;
     }
 }
 
@@ -234,7 +319,16 @@ static void internal_fail_close_proxy(vt_session* session, int error_code, const
         session->dht_nodes = 0;
         reset_portmap_state(session);
 
-        enforce_bound_proxy_guard(session);
+        // Isolate the guard: if it throws, the clearnet settings below and
+        // the peer drop must still run, or the fail-close stops halfway
+        // (mirror already cleared) while libtorrent keeps the old proxy.
+        try
+        {
+            enforce_bound_proxy_guard(session);
+        }
+        catch (...)
+        {
+        }
 
         lt::settings_pack settings;
         settings.set_int(lt::settings_pack::proxy_type, lt::settings_pack::none);
@@ -260,7 +354,12 @@ void vt_fail_close_proxy_ex(vt_session* session, int error_code, const char* err
     if (!session)
         return;
     VT_LOCK_SESSION(session);
-    internal_fail_close_proxy(session, error_code, error_reason);
+    // Only canonical VT_ERR_* codes may be stored/emitted in snapshots:
+    // an out-of-range caller code degrades to VT_ERR_INVALID_PARAMS.
+    int const sane_code = (error_code > VT_ERR_NONE && error_code <= VT_ERR_PROXY_PORT_INVALID)
+        ? error_code
+        : VT_ERR_INVALID_PARAMS;
+    internal_fail_close_proxy(session, sane_code, error_reason);
 }
 
 void vt_fail_close_proxy(vt_session* session, const char* error_reason)

@@ -8,9 +8,10 @@ struct NetworkDiagnosticsView: View {
 
     @Environment(\.colorScheme) private var scheme
     @StateObject private var tester = PortReachabilityTester()
-    /// Resolved once per presentation instead of re-running `getifaddrs` on
-    /// every render.
-    @StateObject private var localIP = UIState(LocalNetwork.primaryIPv4Address() ?? "—")
+    /// Resolved once per presentation (in `onAppear`) instead of as a
+    /// `@StateObject` default, which would re-run `getifaddrs` on every
+    /// struct construction while this view is alive.
+    @StateObject private var localIP = UIState("—")
     @AppStorage(PrefKey.dhtEnabled) private var dhtEnabled = PrefDefault.dhtEnabled
     @AppStorage(PrefKey.proxyAllowDHT) private var proxyAllowDHT = PrefDefault.proxyAllowDHT
     @AppStorage(PrefKey.upnpEnabled) private var upnpEnabled = PrefDefault.upnpEnabled
@@ -90,8 +91,17 @@ struct NetworkDiagnosticsView: View {
             maxHeight: 650
         )
         .background(AmbientBackground(ignoresSafeArea: false))
+        .onAppear { localIP.value = LocalNetwork.primaryIPv4Address() ?? "—" }
         .onDisappear { tester.cancel() }
-        .onChange(of: testPort) { _, _ in tester.reset() }
+        .onChange(of: testPort) { _, _ in
+            // A poll delivering/changing the UPnP mapping must not cancel
+            // a test already in flight (its result refers to the port it
+            // started with); only discard a completed result if the port
+            // it referred to has since changed.
+            if tester.state != .running {
+                tester.reset()
+            }
+        }
         .onChange(of: engine.stats.isProxyActive) { _, active in
             if active { tester.reset() }
         }

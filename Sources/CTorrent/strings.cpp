@@ -68,7 +68,7 @@ int vt_set_default_save_path(vt_session* session, const char* path)
         fs::create_directories(target, ec);
         if (ec)
         {
-            set_last_error(session, VT_ERR_NONE, ec.message());
+            set_last_error(session, VT_ERR_DESTINATION_NOT_WRITABLE, "La cartella di destinazione non è scrivibile.");
             return -1;
         }
         if (!fs::is_directory(target, ec) || ec)

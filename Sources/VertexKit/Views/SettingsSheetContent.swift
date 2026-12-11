@@ -638,7 +638,13 @@ extension SettingsSheet {
                     .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(Text(L(item.titleKey)))
+                .accessibilityLabel(
+                    Text(
+                        hasIssue
+                            ? L(item.titleKey) + ", " + L("Problema di configurazione")
+                            : L(item.titleKey)
+                    )
+                )
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
             Spacer(minLength: 0)

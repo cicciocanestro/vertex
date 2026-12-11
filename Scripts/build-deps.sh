@@ -29,6 +29,29 @@ resolve_from_root() {
 
 PREFIX="$(resolve_from_root "${VERTEX_DEPS_PREFIX:-$ROOT/.build/vertex-deps}")"
 export VERTEX_DEPS_PREFIX="$PREFIX"
+
+# These paths are rm -rf targets below and partly derive from the
+# environment: refuse anything that could take the repository (or a parent
+# of it, or "/") with it. An explicit prefix outside the checkout is fine.
+guard_destructive_path() {
+    local label="$1" resolved="$2"
+    case "$resolved" in
+        ""|"/")
+            echo "✗ $label rifiutato (pericoloso): '$resolved'" >&2
+            exit 1
+            ;;
+    esac
+    if [ "$resolved" = "$ROOT" ] || { [ -n "${HOME:-}" ] && [ "$resolved" = "$HOME" ]; }; then
+        echo "✗ $label rifiutato (è la root del repository o la home): $resolved" >&2
+        exit 1
+    fi
+    case "$ROOT/" in
+        "$resolved"/*)
+            echo "✗ $label è un antenato della root del repository ($ROOT): rifiutato: $resolved" >&2
+            exit 1
+            ;;
+    esac
+}
 # A rebuild must not discard a working dependency tree: the previous prefix is
 # moved aside (an O(1) rename on the same volume) and restored if the build
 # fails. The path itself never changes, because the dylib install names are
@@ -36,6 +59,13 @@ export VERTEX_DEPS_PREFIX="$PREFIX"
 BACKUP_PREFIX="${PREFIX}.backup"
 SRC="$(resolve_from_root "${VERTEX_DEPS_SRC:-$ROOT/.build/vertex-deps-src}")"
 DOWNLOADS="$(resolve_from_root "${VERTEX_DEPS_DOWNLOADS:-$ROOT/.build/vertex-deps-downloads}")"
+guard_destructive_path "VERTEX_DEPS_PREFIX" "$PREFIX"
+guard_destructive_path "VERTEX_DEPS_SRC" "$SRC"
+guard_destructive_path "VERTEX_DEPS_DOWNLOADS" "$DOWNLOADS"
+if [ "$PREFIX" = "$SRC" ]; then
+    echo "✗ VERTEX_DEPS_PREFIX e VERTEX_DEPS_SRC coincidono: rifiutato" >&2
+    exit 1
+fi
 TARGET="$VERTEX_DEPS_TARGET"
 ARCH="$VERTEX_DEPS_ARCH"
 case "$ARCH" in
@@ -84,10 +114,28 @@ toolchain_fingerprint() {
 TOOLCHAIN_HASH="$(toolchain_fingerprint | shasum -a 256 | awk '{print $1}')"
 LOCK_HASH="$(shasum -a 256 "$ROOT/Scripts/deps.env" | awk '{print $1}')"
 SCRIPT_HASH="$(shasum -a 256 "$SCRIPT_PATH" | awk '{print $1}')"
+MACHO_HASH="$(shasum -a 256 "$ROOT/Scripts/lib/macho.sh" | awk '{print $1}')"
+
+# Content fingerprint of the installed engine libraries: the reuse check
+# below must notice a tampered/swapped dylib even when the stamp text was
+# preserved or forged. Regular files only (! -type l), first sorted match
+# per library, so unversioned symlink aliases cannot make it flaky.
+dylib_fingerprint() {
+    local file
+    for name in 'libtorrent-rasterbar.*.dylib' 'libssl.*.dylib' 'libcrypto.*.dylib'; do
+        file="$(find "$PREFIX/lib" -maxdepth 1 -name "$name" ! -type l -print 2>/dev/null | sort | head -n 1)"
+        if [ -n "$file" ]; then
+            shasum -a 256 "$file" | awk '{print $1}'
+        else
+            echo missing
+        fi
+    done
+}
+DYLIB_HASH="$(dylib_fingerprint | shasum -a 256 | awk '{print $1}')"
 
 if [ "$FORCE" -eq 0 ] && [ -f "$STAMP" ]; then
     CURRENT_STAMP="$(cat "$STAMP")"
-    EXPECTED_STAMP="lock=$LOCK_HASH script=$SCRIPT_HASH toolchain=$TOOLCHAIN_HASH target=$TARGET arch=$ARCH"
+    EXPECTED_STAMP="lock=$LOCK_HASH script=$SCRIPT_HASH macho=$MACHO_HASH dylibs=$DYLIB_HASH toolchain=$TOOLCHAIN_HASH target=$TARGET arch=$ARCH"
     if [ "$CURRENT_STAMP" = "$EXPECTED_STAMP" ] \
         && [ -n "$(find "$PREFIX/lib" -maxdepth 1 -name 'libtorrent-rasterbar*.dylib' -print -quit)" ] \
         && [ -f "$PREFIX/include/boost/version.hpp" ] \
@@ -163,7 +211,7 @@ fetch() {
         rm -f "$part"
         if ! curl --fail --location \
             --proto '=https' --proto-redir '=https' --tlsv1.2 \
-            --retry 3 --connect-timeout 20 --output "$part" "$url"; then
+            --retry 3 --connect-timeout 20 --max-time 600 --output "$part" "$url"; then
             rm -f "$part"
             exit 1
         fi
@@ -184,10 +232,18 @@ fetch() {
 archive_root() {
     # `head -n 1` would close the pipe early: tar takes SIGPIPE, `pipefail`
     # makes the assignment fail and `set -e` aborts the script with no message.
-    local root
+    local root members
     root="$(tar -tf "$1" 2>/dev/null | sed -n '1p' | cut -d/ -f1)" || root=""
     if [ -z "$root" ]; then
         echo "✗ Impossibile leggere l'archivio $1" >&2
+        exit 1
+    fi
+    # Defense in depth (the SHA-256 pin is the primary check): refuse
+    # absolute member paths and '..' escapes before extraction, so even a
+    # re-rolled upstream tarball cannot write outside $SRC.
+    members="$(tar -tf "$1" 2>/dev/null)" || members=""
+    if [ -z "$members" ] || grep -Eq '(^|/)\.\.(/|$)|^/' <<<"$members"; then
+        echo "✗ Archivio $1 con percorsi assoluti o componenti '..': rifiutato" >&2
         exit 1
     fi
     printf '%s\n' "$root"
@@ -310,8 +366,10 @@ for file in "$SSL_LIB" "$CRYPTO_LIB" "$LIBTORRENT_LIB"; do
     done < <(macho_dependencies "$file")
 done
 
-printf 'lock=%s script=%s toolchain=%s target=%s arch=%s\n' \
-    "$LOCK_HASH" "$SCRIPT_HASH" "$TOOLCHAIN_HASH" "$TARGET" "$ARCH" > "$STAMP"
+# Recompute after the build: $DYLIB_HASH above described the previous tree.
+DYLIB_HASH="$(dylib_fingerprint | shasum -a 256 | awk '{print $1}')"
+printf 'lock=%s script=%s macho=%s dylibs=%s toolchain=%s target=%s arch=%s\n' \
+    "$LOCK_HASH" "$SCRIPT_HASH" "$MACHO_HASH" "$DYLIB_HASH" "$TOOLCHAIN_HASH" "$TARGET" "$ARCH" > "$STAMP"
 
 # The new tree is complete and verified: keep it and drop the old one.
 trap - EXIT INT TERM

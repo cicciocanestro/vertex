@@ -110,7 +110,7 @@ struct TorrentLimitsSheet: View {
                 }
                 .buttonStyle(PrimaryButtonStyle())
                 .keyboardShortcut(.defaultAction)
-                .disabled(!isValid)
+                .disabled(!isValid || torrents.isEmpty)
             }
         }
         .frame(width: 460)

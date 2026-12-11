@@ -88,10 +88,19 @@ char* vt_last_error(vt_session* session)
     if (!session)
         return nullptr;
     VT_LOCK_SESSION(session);
-    auto text = session->last_error;
-    session->last_error.clear();
-    session->last_error_code = VT_ERR_NONE;
-    return ::strdup(text.c_str());
+    try
+    {
+        auto text = session->last_error;
+        session->last_error.clear();
+        session->last_error_code = VT_ERR_NONE;
+        return ::strdup(text.c_str());
+    }
+    catch (...)
+    {
+        // No exception may escape across extern "C", not even bad_alloc
+        // from copying the message (strdup failing returns nullptr too).
+        return nullptr;
+    }
 }
 
 }

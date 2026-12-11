@@ -172,7 +172,10 @@ inline std::string peer_fingerprint_from_version(
         unsigned long long value = 0;
         while (i < version.size() && version[i] >= '0' && version[i] <= '9')
         {
-            value = value * 10 + static_cast<unsigned long long>(version[i] - '0');
+            // Saturate instead of wrapping: an absurd component must stay
+            // bounded rather than overflow into a different fingerprint.
+            if (value <= 999999ULL)
+                value = value * 10 + static_cast<unsigned long long>(version[i] - '0');
             ++i;
         }
         components[count++] = value;

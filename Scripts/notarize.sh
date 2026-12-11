@@ -80,7 +80,8 @@ fi
 
 "$ROOT/Scripts/verify-bundle.sh" "$APP_IN_IMAGE" "$VERTEX_MIN_MACOS" "$VERTEX_ARCH"
 
-if ! codesign -dv --verbose=2 "$APP_IN_IMAGE" 2>&1 | grep -q "Authority=Developer ID Application"; then
+signing_info="$(codesign -dv --verbose=2 "$APP_IN_IMAGE" 2>&1 || true)"
+if ! grep -q "Authority=Developer ID Application" <<<"$signing_info"; then
     echo "✗ La notarizzazione richiede un certificato Developer ID." >&2
     echo "  Un certificato self-signed serve solo a rendere stabile l'identità, non è accettato da Apple." >&2
     exit 1
@@ -97,7 +98,7 @@ SUBMIT_STATUS=$?
 set -e
 printf '%s\n' "$SUBMIT_OUTPUT"
 
-if [ "$SUBMIT_STATUS" -ne 0 ] || ! printf '%s\n' "$SUBMIT_OUTPUT" | grep -q "status: Accepted"; then
+if [ "$SUBMIT_STATUS" -ne 0 ] || ! grep -q "status: Accepted" <<<"$SUBMIT_OUTPUT"; then
     SUBMISSION_ID="$(printf '%s\n' "$SUBMIT_OUTPUT" | awk '/^ *id:/ {print $2; exit}')"
     if [ -n "$SUBMISSION_ID" ]; then
         echo "→ Log della submission $SUBMISSION_ID:" >&2

@@ -270,6 +270,7 @@ package final class TorrentEngine: ObservableObject {
         isReady = false
         hasLoadedSnapshot = false
         unfinishedIDs.removeAll()
+        ratioLimitSatisfiedIDs.removeAll()
         pollTask?.cancel()
         pollTask = nil
         detailTask?.cancel()

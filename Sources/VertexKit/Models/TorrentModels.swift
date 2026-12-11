@@ -315,7 +315,9 @@ package struct TorrentTracker: Decodable, Identifiable, Equatable {
         self.message = message
         self.peers = peers
         self.seeds = seeds
-        self.tier = max(tier, 0)
+        // Bounded so disambiguatedTrackers can safely add +1 while
+        // resolving duplicate (tier, url) ids without overflowing Int.
+        self.tier = min(max(tier, 0), 1_000_000)
     }
 
     enum CodingKeys: String, CodingKey {
@@ -330,7 +332,7 @@ package struct TorrentTracker: Decodable, Identifiable, Equatable {
         message = try c.decodeIfPresent(String.self, forKey: .message) ?? ""
         peers = try c.decode(Int.self, forKey: .peers)
         seeds = try c.decode(Int.self, forKey: .seeds)
-        tier = max(try c.decodeIfPresent(Int.self, forKey: .tier) ?? 0, 0)
+        tier = min(max(try c.decodeIfPresent(Int.self, forKey: .tier) ?? 0, 0), 1_000_000)
     }
 }
 

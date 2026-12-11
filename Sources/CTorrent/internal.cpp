@@ -100,6 +100,18 @@ bool is_usable_directory(std::string const& path)
     return !ec && fs::is_directory(path, ec) && !ec && ::access(path.c_str(), W_OK | X_OK) == 0;
 }
 
+void set_unusable_destination_error(vt_session* session, std::string const& destination)
+{
+    // Distinguish "a file stands where the folder should be" from a
+    // merely unwritable/missing folder, so the UI can say which it was.
+    std::error_code ec;
+    if (!destination.empty() && fs::exists(destination, ec) && !ec
+        && !fs::is_directory(destination, ec))
+        set_last_error(session, VT_ERR_DESTINATION_NOT_DIRECTORY, "La destinazione non è una cartella.");
+    else
+        set_last_error(session, VT_ERR_DESTINATION_NOT_WRITABLE, "La cartella di destinazione non è scrivibile.");
+}
+
 std::string prepared_save_path(std::string const& requested, std::string const& fallback)
 {
     std::string candidate = normalized_save_path(requested, fallback);
@@ -307,6 +319,14 @@ void record_resume_save_result(vt_session* session, bool saved)
 {
     if (!session)
         return;
+    if (session->resume_dir.empty())
+    {
+        // An empty resume directory is an explicitly allowed configuration
+        // (session creation accepts it): nothing is persisted, and the
+        // resulting "failure" must not surface as a user-visible alert.
+        session->resume_save_failed = false;
+        return;
+    }
     bool const failed = !saved;
     if (session->resume_save_failed == failed)
         return;
@@ -623,8 +643,17 @@ void drop_all_peer_connections(vt_session* session)
     {
         for (auto handle : session->session->get_torrents())
         {
-            if (handle.is_valid())
-                handle.clear_peers();
+            // Per-handle isolation (like reannounce_active_torrents): one
+            // throwing handle must not leave the later torrents' peers
+            // connected after a fail-close proxy/bind change.
+            try
+            {
+                if (handle.is_valid())
+                    handle.clear_peers();
+            }
+            catch (...)
+            {
+            }
         }
     }
     catch (...)
@@ -732,7 +761,7 @@ int add_torrent_common(vt_session* session,
     std::string const destination = normalized_save_path(requested, session->default_save_path);
     if (!is_usable_directory(destination))
     {
-        set_last_error(session, VT_ERR_DESTINATION_NOT_WRITABLE, "La cartella di destinazione non è scrivibile.");
+        set_unusable_destination_error(session, destination);
         return -1;
     }
     params.save_path = destination;
@@ -862,12 +891,16 @@ bool write_resume_impl(std::string const& resume_dir, lt::add_torrent_params con
 
         // Persist the directory entry too, so the new name survives a crash,
         // and keep the directory forced to 0700 without following symlinks.
+        // Best-effort only: the rename above already landed a fully-synced
+        // file, so a directory-sync failure (e.g. a filesystem without
+        // dir fsync) must not retroactively report this save as failed.
         unique_fd dir_fd(::open(resume_dir.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
-        if (!dir_fd)
-            return false;
-        if (::fchmod(dir_fd.get(), 0700) != 0)
-            return false;
-        return ::fsync(dir_fd.get()) == 0;
+        if (dir_fd)
+        {
+            ::fchmod(dir_fd.get(), 0700);
+            ::fsync(dir_fd.get());
+        }
+        return true;
     }
     catch (...)
     {

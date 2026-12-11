@@ -67,6 +67,10 @@ final class PortReachabilityTester: ObservableObject {
         }
     }
 
+    deinit {
+        task?.cancel()
+    }
+
     func cancel() {
         task?.cancel()
         task = nil

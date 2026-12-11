@@ -26,8 +26,10 @@ WARNING_FLAGS=()
 if [[ "${VERTEX_WARNINGS_AS_ERRORS:-1}" != "0" ]]; then
     WARNING_FLAGS=(-Xswiftc -warnings-as-errors)
 fi
+# "${arr[@]+"${arr[@]}"}" is the bash 3.2-safe expansion of a possibly
+# empty array under `set -u` (a plain "${arr[@]}" crashes there).
 swift build -c debug \
-    "${WARNING_FLAGS[@]}" \
+    "${WARNING_FLAGS[@]+"${WARNING_FLAGS[@]}"}" \
     -Xswiftc -profile-generate \
     -Xswiftc -profile-coverage-mapping
 # `--show-bin-path` only prints the build directory; it does not compile.

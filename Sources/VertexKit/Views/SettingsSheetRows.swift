@@ -261,6 +261,7 @@ extension SettingsSheet {
             Spacer(minLength: 8)
 
             TextField(Self.proxyHostPlaceholder, text: $proxyHost)
+                .accessibilityLabel(Text(L("Host proxy SOCKS5 e porta")))
                 .textFieldStyle(.plain)
                 .font(Typography.captionMonoText)
                 .foregroundStyle(palette.text)
@@ -283,6 +284,7 @@ extension SettingsSheet {
                 .foregroundStyle(palette.tertiary)
 
             TextField(Self.proxyPortPlaceholder, value: $proxyPort, format: .number.grouping(.never))
+                .accessibilityLabel(Text(L("Porta")))
                 .textFieldStyle(.plain)
                 .font(Typography.captionMonoText)
                 .foregroundStyle(palette.text)

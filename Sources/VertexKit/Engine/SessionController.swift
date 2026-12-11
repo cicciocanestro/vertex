@@ -105,6 +105,18 @@ package actor SessionController {
             TorrentEngine.validateAllPreferences()
         }
         let configuration = override ?? TorrentEngine.currentConfiguration()
+        // Destroy any previous session BEFORE creating the new one: two
+        // sessions must never coexist on the same resume directory/listen
+        // port, and a failed creation must not silently keep the old
+        // pointer alive behind a reported failure. Current callers already
+        // destroy first; this makes the precondition self-enforcing.
+        if let pointer {
+            #if DEBUG
+                testPointerBox.set(nil)
+            #endif
+            vt_session_destroy(pointer)
+            self.pointer = nil
+        }
         let creation = Self.makeSession(configuration)
         guard let created = creation.pointer else {
             Log.session.error("session creation failed: \(creation.error ?? "unknown", privacy: .private)")
@@ -113,14 +125,6 @@ package actor SessionController {
                 configuration: configuration,
                 error: creation.error
             )
-        }
-        // A previous session must never leak: create is only called on a
-        // controller whose previous session was destroyed (or never existed).
-        if let pointer {
-            #if DEBUG
-                testPointerBox.set(nil)
-            #endif
-            vt_session_destroy(pointer)
         }
         pointer = created
         #if DEBUG

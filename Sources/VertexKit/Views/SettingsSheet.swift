@@ -57,9 +57,11 @@ struct SettingsSheet: View {
         )
     }
 
-    /// Interfaces are read once per presentation instead of on every render;
-    /// the menu is reopened when the user changes the network.
-    @StateObject var interfaces = UIState(LocalNetwork.ipv4Interfaces())
+    /// Interfaces are read once per presentation (in `handleOnAppear`)
+    /// instead of on every render: a `@StateObject` default expression is
+    /// re-evaluated on every struct construction and would re-run
+    /// `getifaddrs` per body evaluation while the sheet is open.
+    @StateObject var interfaces = UIState<[NetworkInterface]>([])
 
     /// Placeholders for the proxy fields: technical literals, not localized. A
     /// `String` (not a literal) selects the non-localizing TextField overload.

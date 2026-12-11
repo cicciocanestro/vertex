@@ -14,7 +14,10 @@ char* vt_magnet_uri(vt_session* session, const char* torrent_id_value)
     {
         auto handle = find_handle(session, torrent_id_value);
         if (!handle.is_valid())
+        {
+            set_last_error(session, VT_ERR_TORRENT_NOT_FOUND, "Torrent non trovato");
             return ::strdup("");
+        }
 
         // Build only the fields a magnet link needs instead of serializing the
         // whole resume data. The torrent_handle overload of make_magnet_uri is
@@ -97,37 +100,62 @@ int vt_add_torrent_file(vt_session* session,
         return -1;
     }
 
-    // MEDIUM #6: validate torrent file path before loading
-    // - canonicalize
-    // - must be a regular file
-    // - reject if > 10 MiB
-    std::string canonical_path;
+    // Validate and read through a single O_NOFOLLOW descriptor, then parse
+    // from memory. Canonicalizing the path and reopening it by pathname
+    // would let a swap racing the check (symlink, grown file, FIFO
+    // blocking under the session lock) change what gets imported.
     try
     {
-        fs::path canonical = fs::canonical(fs::path(path));
-        std::error_code ec_fs;
-        if (!fs::is_regular_file(canonical, ec_fs))
-        {
-            set_last_error(session, VT_ERR_TORRENT_PATH_NOT_REGULAR, "Torrent path is not a regular file");
-            return -1;
-        }
-        auto file_size = fs::file_size(canonical, ec_fs);
-        if (ec_fs)
+        unique_fd fd(::open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC));
+        if (!fd)
         {
             set_last_error(session, VT_ERR_TORRENT_STAT_FAILED, "Cannot stat torrent file");
             return -1;
         }
-        constexpr std::uintmax_t MAX_TORRENT_FILE = 10 * 1024 * 1024; // 10 MiB
-        if (file_size > MAX_TORRENT_FILE)
+        struct stat file_stat {};
+        if (::fstat(fd.get(), &file_stat) != 0)
+        {
+            set_last_error(session, VT_ERR_TORRENT_STAT_FAILED, "Cannot stat torrent file");
+            return -1;
+        }
+        if (!S_ISREG(file_stat.st_mode))
+        {
+            set_last_error(session, VT_ERR_TORRENT_PATH_NOT_REGULAR, "Torrent path is not a regular file");
+            return -1;
+        }
+        constexpr std::int64_t MAX_TORRENT_FILE = 10 * 1024 * 1024; // 10 MiB
+        if (file_stat.st_size > MAX_TORRENT_FILE)
         {
             set_last_error(session, VT_ERR_TORRENT_FILE_TOO_LARGE, "Torrent file exceeds maximum size");
             return -1;
         }
-        canonical_path = canonical.string();
-        path = canonical_path.c_str();
+
+        std::string contents(static_cast<std::size_t>(file_stat.st_size), '\0');
+        std::size_t offset = 0;
+        while (offset < contents.size())
+        {
+            auto const n = ::read(fd.get(), contents.data() + offset, contents.size() - offset);
+            if (n < 0)
+            {
+                if (errno == EINTR)
+                    continue;
+                set_last_error(session, VT_ERR_TORRENT_STAT_FAILED, "Cannot stat torrent file");
+                return -1;
+            }
+            if (n == 0)
+                break;
+            offset += static_cast<std::size_t>(n);
+        }
+        if (offset != contents.size())
+        {
+            // Truncated or replaced while reading: do not import a prefix.
+            set_last_error(session, VT_ERR_TORRENT_STAT_FAILED, "Cannot stat torrent file");
+            return -1;
+        }
 
         lt::error_code ec;
-        auto params = lt::load_torrent_file(path, ec, lt::load_torrent_limits{});
+        auto params = lt::load_torrent_buffer(
+            lt::span<char const>(contents.data(), contents.size()), ec, lt::load_torrent_limits{});
         if (ec)
         {
             set_last_error(session, VT_ERR_NONE, ec.message());
@@ -589,7 +617,7 @@ int vt_move_storage(vt_session* session, const char* torrent_id_value, const cha
         std::string const destination = normalized_save_path(save_path, "");
         if (destination.empty() || !is_usable_directory(destination))
         {
-            set_last_error(session, VT_ERR_DESTINATION_NOT_WRITABLE, "La cartella di destinazione non è scrivibile.");
+            set_unusable_destination_error(session, destination);
             return -1;
         }
 
@@ -608,7 +636,10 @@ int vt_move_storage(vt_session* session, const char* torrent_id_value, const cha
             for (int i = 0; i < storage.num_files(); ++i)
             {
                 fs::path target_file = fs::path(destination) / storage.file_path(lt::file_index_t(i));
-                if (fs::exists(target_file, ec) && !ec)
+                // symlink_status (not exists): a dangling symlink at the
+                // target must also block the move, not be followed through.
+                auto const target_status = fs::symlink_status(target_file, ec);
+                if (!ec && target_status.type() != fs::file_type::not_found)
                 {
                     set_last_error(session, VT_ERR_FILE_EXISTS_IN_DESTINATION, "Esiste già un file con lo stesso nome nella cartella di destinazione.");
                     return -1;

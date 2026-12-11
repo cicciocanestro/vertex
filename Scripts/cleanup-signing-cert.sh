@@ -22,6 +22,20 @@ if command -v security >/dev/null 2>&1; then
     security delete-keychain "$VERTEX_SIGNING_KEYCHAIN" >/dev/null 2>&1 || true
 fi
 if [ -n "${VERTEX_SIGNING_WORK:-}" ] && [ -d "$VERTEX_SIGNING_WORK" ]; then
-    rm -rf "$VERTEX_SIGNING_WORK"
+    # Only ever delete the mktemp directory import-signing-cert.sh made:
+    # VERTEX_SIGNING_WORK is env-derived, and rm -rf must not follow it to
+    # an arbitrary location.
+    case "$VERTEX_SIGNING_WORK" in
+        "${RUNNER_TEMP:-/nonexistent}/vertex-signing."* \
+        |"${TMPDIR:-/nonexistent}/vertex-signing."* \
+        |/tmp/vertex-signing.* \
+        |/private/tmp/vertex-signing.* \
+        |/var/folders/*/vertex-signing.*)
+            rm -rf "$VERTEX_SIGNING_WORK"
+            ;;
+        *)
+            echo "✗ VERTEX_SIGNING_WORK fuori dall'area temporanea attesa, rimozione rifiutata: $VERTEX_SIGNING_WORK" >&2
+            ;;
+    esac
 fi
 echo "· Keychain di firma temporaneo rimosso."

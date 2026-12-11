@@ -17,6 +17,27 @@ int vt_apply_settings_ex(vt_session* session,
         return -1;
     VT_LOCK_SESSION(session);
 
+    // The listen/bind/DHT/UPnP mirrors are mutated below before
+    // libtorrent applies them; snapshot them so a failure can roll them
+    // back. Without this a retry would compare against the already-mutated
+    // mirror (`bind_changed`) and never resend `listen_interfaces`.
+    // (The portmap reset is not restored: the next successful apply
+    // recreates the mapping state.)
+    int const previous_listen_port = session->listen_port;
+    std::string const previous_bind_address = session->bind_address;
+    bool const previous_dht_enabled = session->dht_enabled;
+    bool const previous_upnp_enabled = session->upnp_enabled;
+    std::string const previous_listen_error = session->listen_error;
+    int const previous_dht_nodes = session->dht_nodes;
+    auto rollback_settings_mirror = [&]() {
+        session->listen_port = previous_listen_port;
+        session->bind_address = previous_bind_address;
+        session->dht_enabled = previous_dht_enabled;
+        session->upnp_enabled = previous_upnp_enabled;
+        session->listen_error = previous_listen_error;
+        session->dht_nodes = previous_dht_nodes;
+    };
+
     try
     {
         std::string requested_bind;
@@ -25,7 +46,7 @@ int vt_apply_settings_ex(vt_session* session,
             set_last_error(session, VT_ERR_INVALID_PARAMS, "Parametri non validi");
             return -1;
         }
-        if (listen_port > 65535)
+        if (listen_port < 0 || listen_port > 65535)
         {
             set_last_error(session, VT_ERR_INVALID_PARAMS, "Parametri non validi");
             return -1;
@@ -62,20 +83,36 @@ int vt_apply_settings_ex(vt_session* session,
             && !session->proxy_config_guard_paused;
         if (!effective_dht)
             session->dht_nodes = 0;
-        apply_link_settings(settings, download_limit_bytes, upload_limit_bytes,
-                            effective_dht ? 1 : 0, effective_upnp ? 1 : 0, enable_lsd);
+        try
+        {
+            apply_link_settings(settings, download_limit_bytes, upload_limit_bytes,
+                                effective_dht ? 1 : 0, effective_upnp ? 1 : 0, enable_lsd);
 
-        // Enforce fail-closed pause BEFORE applying settings when pinned to an
-        // absent local interface with a proxy active, closing the race window
-        // before session->pause() takes effect.
-        if (((session->proxy_type == 1) || session->proxy_config_guard_paused)
-            && !session->bind_address.empty()
-            && !is_local_address_present(session->bind_address))
+            // Enforce fail-closed pause BEFORE applying settings when pinned to an
+            // absent local interface with a proxy active, closing the race window
+            // before session->pause() takes effect.
+            if (((session->proxy_type == 1) || session->proxy_config_guard_paused)
+                && !session->bind_address.empty()
+                && !is_local_address_present(session->bind_address))
+            {
+                enforce_bound_proxy_guard(session);
+            }
+            session->session->apply_settings(settings);
+        }
+        catch (...)
+        {
+            rollback_settings_mirror();
+            throw;
+        }
+        // Already applied: a throwing guard must not undo the success or
+        // skip the peer drop for a changed bind below.
+        try
         {
             enforce_bound_proxy_guard(session);
         }
-        session->session->apply_settings(settings);
-        enforce_bound_proxy_guard(session);
+        catch (...)
+        {
+        }
         if (bind_changed)
         {
             drop_all_peer_connections(session);
@@ -95,12 +132,21 @@ int vt_set_utp_enabled(vt_session* session, int enable_utp)
     try
     {
         bool const enabled = (enable_utp != 0);
+        bool const previous_enabled = session->utp_enabled;
         session->utp_enabled = enabled;
         lt::settings_pack settings;
         settings.set_bool(lt::settings_pack::enable_outgoing_utp, enabled);
         settings.set_bool(lt::settings_pack::enable_incoming_utp, enabled);
         settings.set_int(lt::settings_pack::mixed_mode_algorithm, lt::settings_pack::prefer_tcp);
-        session->session->apply_settings(settings);
+        try
+        {
+            session->session->apply_settings(settings);
+        }
+        catch (...)
+        {
+            session->utp_enabled = previous_enabled;
+            throw;
+        }
         return 0;
     }
     VT_CATCH_ALL(session, -1)
@@ -179,10 +225,19 @@ int vt_set_connections_limit(vt_session* session, int connections_limit)
     try
     {
         int const value = connections_limit > 0 ? connections_limit : 400;
+        int const previous_limit = session->connections_limit;
         session->connections_limit = value;
         lt::settings_pack settings;
         settings.set_int(lt::settings_pack::connections_limit, value);
-        session->session->apply_settings(settings);
+        try
+        {
+            session->session->apply_settings(settings);
+        }
+        catch (...)
+        {
+            session->connections_limit = previous_limit;
+            throw;
+        }
         return 0;
     }
     VT_CATCH_ALL(session, -1)

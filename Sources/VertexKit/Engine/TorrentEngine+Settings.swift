@@ -24,6 +24,25 @@ extension TorrentEngine {
             : VT_ERR_PROXY_HOST_INVALID
     }
 
+    /// The fail-close reason implied by the persisted proxy preferences
+    /// alone (no path resolution, no session work): non-nil when SOCKS5 is
+    /// enabled with an empty host or an out-of-range port. The strings are
+    /// the bridge's canonical messages for VT_ERR_PROXY_HOST_INVALID /
+    /// VT_ERR_PROXY_PORT_INVALID.
+    nonisolated static func pendingProxyFailCloseReason() -> String? {
+        let defaults = Preferences.userDefaults
+        guard defaults.bool(forKey: PrefKey.proxyEnabled) else { return nil }
+        let host = (defaults.string(forKey: PrefKey.proxyHost) ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if host.isEmpty {
+            return "Host proxy non valido"
+        }
+        if !Preferences.isValidPort(defaults.integer(forKey: PrefKey.proxyPort)) {
+            return "Porta proxy fuori intervallo (1–65535)."
+        }
+        return nil
+    }
+
     /// Coalesces the edits of a settings field: applying on every keystroke
     /// rebinds the listening port (and resets the port mapping) for partial
     /// values like `6` or `68`. Closing the sheet still flushes immediately.
@@ -51,6 +70,27 @@ extension TorrentEngine {
         if configurationOverride == nil {
             let rawDownload = Preferences.userDefaults.string(forKey: PrefKey.downloadPath)
             if rawDownload != cachedRawDownloadPath || cachedResolvedDownloadPath == nil {
+                // Fail-closed must not wait for the path resolution below
+                // (a stat on a hung mount can block indefinitely): if this
+                // same edit enabled an invalid SOCKS5 proxy, commit the
+                // lockdown now. The full apply re-runs it idempotently once
+                // the path resolves. The watch folder does not depend on
+                // the download path either, so sync it before returning.
+                if let reason = Self.pendingProxyFailCloseReason(),
+                    reason != lastAppliedProxyFailCloseReason
+                {
+                    _ = enqueueSessionOperation { session in
+                        reason.withCString { reasonPointer in
+                            vt_fail_close_proxy_ex(
+                                session,
+                                Int32(Self.failCloseCode(for: reason)),
+                                reasonPointer
+                            )
+                        }
+                        return 0
+                    }
+                }
+                syncWatchFolder()
                 downloadPathResolutionGeneration &+= 1
                 let generation = downloadPathResolutionGeneration
                 DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -114,7 +154,12 @@ extension TorrentEngine {
             let validUploadKB = Preferences.isValidLimitKB(rawUploadKB)
             let validAltDownloadKB = Preferences.isValidLimitKB(rawAltDownloadKB)
             let validAltUploadKB = Preferences.isValidLimitKB(rawAltUploadKB)
-            if !validDownloadKB || !validUploadKB || !validAltDownloadKB || !validAltUploadKB {
+            // Alternative-speed values are only validated to the user when
+            // the mode is on: a corrupt persisted alt limit must not toast
+            // on every apply while the feature is inactive.
+            if !validDownloadKB || !validUploadKB
+                || (altSpeedEnabled && (!validAltDownloadKB || !validAltUploadKB))
+            {
                 showToast(
                     L("Limite non valido"),
                     kind: .error,
@@ -264,6 +309,18 @@ extension TorrentEngine {
         let previousFailClose = lastAppliedProxyFailCloseReason
         if configuration == previous, proxyFailCloseReason == previousFailClose { return }
 
+        // While fail-closed the PEX restart above is skipped: record the
+        // *running* session's PEX, not the requested one, so a later apply
+        // (once the fail-close clears) still sees the difference and
+        // restarts instead of comparing equal forever.
+        let recordedConfiguration: SessionConfiguration = {
+            var recorded = configuration
+            if proxyFailCloseReason != nil {
+                recorded.pex = sessionPexEnabled
+            }
+            return recorded
+        }()
+
         let downloadPathChanged: Bool
         let networkChanged: Bool
         let utpChanged: Bool
@@ -306,7 +363,7 @@ extension TorrentEngine {
             downloadPathChanged || networkChanged || utpChanged || queueChanged || connectionsChanged
                 || proxyChanged || proxyDHTChanged
         else {
-            lastAppliedConfiguration = configuration
+            lastAppliedConfiguration = recordedConfiguration
             lastAppliedProxyFailCloseReason = proxyFailCloseReason
             if configuration.seedRatioLimit > 0 {
                 poll()
@@ -466,7 +523,7 @@ extension TorrentEngine {
             onSuccess: { [weak self] in
                 guard let self, self.sessionGeneration == applyGeneration, !self.isShuttingDown else { return }
                 self.isApplyingSettings = false
-                self.lastAppliedConfiguration = configuration
+                self.lastAppliedConfiguration = recordedConfiguration
                 self.lastAppliedProxyFailCloseReason = failCloseReason
                 self.poll()
                 if self.needsSettingsReapply {
