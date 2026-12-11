@@ -424,6 +424,19 @@ package final class TorrentEngine: ObservableObject {
         needsSettingsReapply = false
         pendingOpenURLs.removeAll()
         shutdownCompletions = completion.map { [$0] } ?? []
+        // Failsafe for the terminateLater reply: if the session destroy
+        // never finishes (e.g. the actor is stuck in a synchronous bridge
+        // call on an unresponsive volume during startup/restart), answer
+        // anyway after a generous bound instead of leaving a windowless
+        // zombie process. Normal shutdown completes in well under a
+        // second; resume writes are atomic per file, so exiting mid-flush
+        // loses at most the saves still in flight.
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 15_000_000_000)
+            guard let self, !Task.isCancelled, !self.isShutdownComplete else { return }
+            Log.engine.error("shutdown watchdog: session destroy exceeded 15s, replying anyway")
+            self.completeShutdown()
+        }
         pollTask?.cancel()
         pollTask = nil
         detailTask?.cancel()
