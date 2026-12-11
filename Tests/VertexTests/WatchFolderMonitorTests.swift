@@ -25,12 +25,22 @@
                         settleInterval: 0.05,
                         retryInterval: 0.05,
                         importHandler: { url, _, complete in
-                            // Same path, different inode: the classic swap between
-                            // the scan and the trash.
+                            // Atomic replace (what a browser download does):
+                            // the staging file exists alongside the original,
+                            // so its inode is guaranteed different even on
+                            // filesystems that immediately recycle inodes.
                             if !replaced.value {
                                 replaced.value = true
-                                try? FileManager.default.removeItem(at: url)
-                                try? Data("sostituto".utf8).write(to: url)
+                                let staging = url.deletingLastPathComponent()
+                                    .appendingPathComponent(".staging-\(UUID().uuidString).tmp")
+                                try? Data("sostituto".utf8).write(to: staging)
+                                _ = try? FileManager.default.replaceItem(
+                                    at: url,
+                                    withItemAt: staging,
+                                    backupItemName: nil,
+                                    options: [],
+                                    resultingItemURL: nil
+                                )
                             }
                             complete(.trashSource)
                         },

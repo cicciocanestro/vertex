@@ -244,11 +244,13 @@ final class WatchFolderMonitor {
 
                 switch disposition {
                 case .trashSource:
-                    // Re-verify with lstat right before trashing so a concurrent
-                    // replacement with a symlink cannot trash an unrelated target.
+                    // Re-verify right before trashing so a concurrent
+                    // replacement cannot trash an unrelated target. Full
+                    // signature equality (device, inode, size, mtime): an
+                    // inode recycled by the filesystem for the replacement
+                    // file would still differ in mtime (and usually size).
                     guard let currentSig = regularTorrentSignature(path: url.path),
-                        currentSig.dev == expectedSignature.dev,
-                        currentSig.ino == expectedSignature.ino
+                        currentSig == expectedSignature
                     else {
                         return
                     }
@@ -435,7 +437,15 @@ final class WatchFolderMonitor {
         if valid {
             let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
             let contents = try? handle.readToEnd()
-            let identityMatches = fileStat.st_dev != expectedSignature.dev || fileStat.st_ino == expectedSignature.ino
+            // Same-device identity requires inode AND mtime to match (an
+            // inode recycled for a replacement file differs in mtime). A
+            // cross-device trash copies the file, so identity legitimately
+            // changes and the content comparison below is the real check.
+            let identityMatches =
+                fileStat.st_dev != expectedSignature.dev
+                || (fileStat.st_ino == expectedSignature.ino
+                    && Int(fileStat.st_mtimespec.tv_sec) == expectedSignature.mtimeSec
+                    && Int(fileStat.st_mtimespec.tv_nsec) == expectedSignature.mtimeNsec)
             if (fileStat.st_mode & S_IFMT) == S_IFREG,
                 Int64(fileStat.st_size) == expectedSignature.size,
                 identityMatches,
