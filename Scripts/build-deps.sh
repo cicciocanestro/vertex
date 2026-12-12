@@ -156,11 +156,18 @@ MACHO_HASH="$(shasum -a 256 "$ROOT/Scripts/lib/macho.sh" | awk '{print $1}')"
 # is the name actually linked and copied into the bundle — hashing only
 # the regular target behind it would miss a redirected symlink.
 dylib_fingerprint() {
+    # A missing prefix (fresh checkout, cache-less tag build) must yield a
+    # stable "missing" fingerprint, not abort the script: under pipefail a
+    # failing find would otherwise kill the assignment under set -e.
+    if [ ! -d "$PREFIX/lib" ]; then
+        echo missing
+        return 0
+    fi
     local file
     for name in 'libtorrent-rasterbar.*.dylib' 'libssl.*.dylib' 'libcrypto.*.dylib'; do
         find "$PREFIX/lib" -maxdepth 1 -name "$name" -print 2>/dev/null | sort | while IFS= read -r file; do
             shasum -a 256 "$file" | awk '{print $1}'
-        done
+        done || true
     done
 }
 DYLIB_HASH="$(dylib_fingerprint | shasum -a 256 | awk '{print $1}')"
