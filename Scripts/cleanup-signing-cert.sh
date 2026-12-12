@@ -24,18 +24,26 @@ fi
 if [ -n "${VERTEX_SIGNING_WORK:-}" ] && [ -d "$VERTEX_SIGNING_WORK" ]; then
     # Only ever delete the mktemp directory import-signing-cert.sh made:
     # VERTEX_SIGNING_WORK is env-derived, and rm -rf must not follow it to
-    # an arbitrary location.
-    case "$VERTEX_SIGNING_WORK" in
-        "${RUNNER_TEMP:-/nonexistent}/vertex-signing."* \
-        |"${TMPDIR:-/nonexistent}/vertex-signing."* \
-        |/tmp/vertex-signing.* \
-        |/private/tmp/vertex-signing.* \
-        |/var/folders/*/vertex-signing.*)
-            rm -rf "$VERTEX_SIGNING_WORK"
-            ;;
-        *)
-            echo "✗ VERTEX_SIGNING_WORK fuori dall'area temporanea attesa, rimozione rifiutata: $VERTEX_SIGNING_WORK" >&2
-            ;;
-    esac
+    # an arbitrary location. Canonicalize first (pwd -P resolves symlinks
+    # and ..), then require a direct child named vertex-signing.* of one
+    # of the expected temporary roots, itself canonicalized.
+    work_phys="$(cd "$VERTEX_SIGNING_WORK" 2>/dev/null && pwd -P)" || work_phys=""
+    allowed=0
+    for base in "${RUNNER_TEMP:-}" "${TMPDIR:-}" "/tmp" "/private/tmp"; do
+        [ -n "$base" ] && [ -d "$base" ] || continue
+        base_phys="$(cd "$base" 2>/dev/null && pwd -P)" || continue
+        case "$(basename "$work_phys")" in
+            vertex-signing.*)
+                if [ "$(dirname "$work_phys")" = "$base_phys" ]; then
+                    allowed=1
+                fi
+                ;;
+        esac
+    done
+    if [ "$allowed" -eq 1 ]; then
+        rm -rf "$work_phys"
+    else
+        echo "✗ VERTEX_SIGNING_WORK fuori dall'area temporanea attesa, rimozione rifiutata: $VERTEX_SIGNING_WORK" >&2
+    fi
 fi
 echo "· Keychain di firma temporaneo rimosso."

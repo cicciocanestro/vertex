@@ -126,6 +126,7 @@ extension SettingsSheet {
 
     func handleOnAppear() {
         interfaces.value = LocalNetwork.ipv4Interfaces()
+        interfacesLoaded.value = true
         let current = downloadPath
         Task.detached(priority: .utility) {
             let resolved = Preferences.resolvedDownloadPath(current)

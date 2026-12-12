@@ -15,34 +15,6 @@ int vt_apply_proxy_settings(vt_session* session,
         return -1;
     VT_LOCK_SESSION(session);
 
-    // configure_proxy_pack mutates the proxy mirror fields before
-    // libtorrent applies them; snapshot them so a failure below can roll
-    // the mirror back instead of reporting a proxy libtorrent never got.
-    // (The portmap reset inside configure_proxy_pack is not restored: the
-    // next successful apply recreates the mapping state.)
-    int const previous_proxy_type = session->proxy_type;
-    std::string const previous_host = session->proxy_host;
-    int const previous_port = session->proxy_port;
-    std::string const previous_user = session->proxy_user;
-    std::string const previous_password = session->proxy_password;
-    bool const previous_auth = session->proxy_auth;
-    bool const previous_guard_paused = session->proxy_config_guard_paused;
-    std::string const previous_error = session->proxy_error;
-    int const previous_error_code = session->proxy_error_code;
-    int const previous_dht_nodes = session->dht_nodes;
-    auto rollback_proxy_mirror = [&]() {
-        session->proxy_type = previous_proxy_type;
-        session->proxy_host = previous_host;
-        session->proxy_port = previous_port;
-        session->proxy_user = previous_user;
-        session->proxy_password = previous_password;
-        session->proxy_auth = previous_auth;
-        session->proxy_config_guard_paused = previous_guard_paused;
-        session->proxy_error = previous_error;
-        session->proxy_error_code = previous_error_code;
-        session->dht_nodes = previous_dht_nodes;
-    };
-
     try
     {
         if (proxy_type != 0 && proxy_type != 1)
@@ -51,13 +23,39 @@ int vt_apply_proxy_settings(vt_session* session,
             return -1;
         }
 
-        bool const was_active = session->proxy_type == 1;
-        bool const was_guard_paused = session->proxy_config_guard_paused;
+        // configure_proxy_pack mutates the proxy mirror fields before
+        // libtorrent applies them; snapshot them (inside the try, so a
+        // bad_alloc here is caught too) so a failure below can roll the
+        // mirror back instead of reporting a proxy libtorrent never got.
+        // (The portmap reset inside configure_proxy_pack is not restored:
+        // the next successful apply recreates the mapping state.)
+        int const previous_proxy_type = session->proxy_type;
         std::string const previous_host = session->proxy_host;
         int const previous_port = session->proxy_port;
-        bool const previous_auth = session->proxy_auth;
         std::string const previous_user = session->proxy_user;
         std::string const previous_password = session->proxy_password;
+        bool const previous_auth = session->proxy_auth;
+        bool const previous_guard_paused = session->proxy_config_guard_paused;
+        std::string const previous_error = session->proxy_error;
+        int const previous_error_code = session->proxy_error_code;
+        int const previous_dht_nodes = session->dht_nodes;
+        auto rollback_proxy_mirror = [&]() {
+            session->proxy_type = previous_proxy_type;
+            session->proxy_host = previous_host;
+            session->proxy_port = previous_port;
+            session->proxy_user = previous_user;
+            session->proxy_password = previous_password;
+            session->proxy_auth = previous_auth;
+            session->proxy_config_guard_paused = previous_guard_paused;
+            session->proxy_error = previous_error;
+            session->proxy_error_code = previous_error_code;
+            session->dht_nodes = previous_dht_nodes;
+        };
+
+        bool const was_active = session->proxy_type == 1;
+        bool const was_guard_paused = session->proxy_config_guard_paused;
+        // previous_host/port/auth/user/password are the rollback snapshots
+        // captured above (taken before configure_proxy_pack mutates them).
 
         lt::settings_pack settings;
         const char* proxy_config_error = nullptr;
@@ -161,10 +159,10 @@ int vt_set_proxy_allow_dht(vt_session* session, int allow_dht)
                 || is_local_address_present(session->bind_address));
         if (!effective_dht)
             session->dht_nodes = 0;
-        lt::settings_pack settings;
-        settings.set_bool(lt::settings_pack::enable_dht, effective_dht);
         try
         {
+            lt::settings_pack settings;
+            settings.set_bool(lt::settings_pack::enable_dht, effective_dht);
             session->session->apply_settings(settings);
         }
         catch (...)
@@ -270,7 +268,26 @@ int vt_dht_rebootstrap(vt_session* session)
         session->session->apply_settings(off);
         lt::settings_pack on;
         on.set_bool(lt::settings_pack::enable_dht, true);
-        session->session->apply_settings(on);
+        try
+        {
+            session->session->apply_settings(on);
+        }
+        catch (...)
+        {
+            // The off-toggle already landed: leave libtorrent in that same
+            // off state (the preference re-enables DHT on the next settings
+            // apply) and clear the stale node sample before reporting.
+            try
+            {
+                session->session->apply_settings(off);
+            }
+            catch (...)
+            {
+            }
+            session->dht_nodes = 0;
+            session->stats_idx.dht_nodes.value = 0;
+            throw;
+        }
 
         // Clear the stale sample so the popover shows "connecting" instead of
         // the old node count until the next session_stats_alert.
@@ -312,10 +329,18 @@ static void internal_fail_close_proxy(vt_session* session, int error_code, const
         session->proxy_port = 0;
         session->proxy_user.clear();
         session->proxy_password.clear();
-        set_proxy_error(
-            session,
-            error_code,
-            (error_reason && *error_reason) ? error_reason : "Host proxy non valido");
+        // Isolate each fail-close step: one throwing step must not skip
+        // the remaining lockdown actions (apply + peer drop below).
+        try
+        {
+            set_proxy_error(
+                session,
+                error_code,
+                (error_reason && *error_reason) ? error_reason : "Host proxy non valido");
+        }
+        catch (...)
+        {
+        }
         session->dht_nodes = 0;
         reset_portmap_state(session);
 
@@ -330,17 +355,23 @@ static void internal_fail_close_proxy(vt_session* session, int error_code, const
         {
         }
 
-        lt::settings_pack settings;
-        settings.set_int(lt::settings_pack::proxy_type, lt::settings_pack::none);
-        settings.set_str(lt::settings_pack::proxy_hostname, "");
-        settings.set_int(lt::settings_pack::proxy_port, 0);
-        settings.set_str(lt::settings_pack::proxy_username, "");
-        settings.set_str(lt::settings_pack::proxy_password, "");
-        settings.set_bool(lt::settings_pack::anonymous_mode, true);
-        settings.set_bool(lt::settings_pack::enable_dht, false);
-        settings.set_bool(lt::settings_pack::enable_upnp, false);
-        settings.set_bool(lt::settings_pack::enable_natpmp, false);
-        session->session->apply_settings(settings);
+        try
+        {
+            lt::settings_pack settings;
+            settings.set_int(lt::settings_pack::proxy_type, lt::settings_pack::none);
+            settings.set_str(lt::settings_pack::proxy_hostname, "");
+            settings.set_int(lt::settings_pack::proxy_port, 0);
+            settings.set_str(lt::settings_pack::proxy_username, "");
+            settings.set_str(lt::settings_pack::proxy_password, "");
+            settings.set_bool(lt::settings_pack::anonymous_mode, true);
+            settings.set_bool(lt::settings_pack::enable_dht, false);
+            settings.set_bool(lt::settings_pack::enable_upnp, false);
+            settings.set_bool(lt::settings_pack::enable_natpmp, false);
+            session->session->apply_settings(settings);
+        }
+        catch (...)
+        {
+        }
         drop_all_peer_connections(session);
     }
     catch (...)

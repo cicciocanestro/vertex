@@ -29,6 +29,12 @@ resolve_physical() {
     if command -v realpath >/dev/null 2>&1; then
         realpath "$1" 2>/dev/null && return 0
     fi
+    if command -v perl >/dev/null 2>&1; then
+        local resolved
+        resolved="$(perl -MCwd -e 'print Cwd::abs_path($ARGV[0])' "$1" 2>/dev/null)" && [ -n "$resolved" ] && printf '%s\n' "$resolved" && return 0
+    fi
+    # Last resort: parent physical + basename (does not resolve a final
+    # symlink component — only reached where neither tool exists).
     local dir
     dir="$(cd "$(dirname "$1")" 2>/dev/null && pwd -P)" || return 1
     printf '%s/%s\n' "$dir" "$(basename "$1")"
@@ -87,6 +93,18 @@ BUNDLE_ARCHS=""
 
 for file in "${MACHOS[@]}"; do
     rel="${file#"$APP"/}"
+
+    # A collected Mach-O symlink must also resolve inside the bundle: the
+    # dependency containment below only covers declared dependencies.
+    resolved_macho="$(resolve_physical "$file")" || resolved_macho="$file"
+    case "$resolved_macho" in
+        "$APP_REAL"/*)
+            ;;
+        *)
+            echo "✗ Mach-O fuori dal bundle: $rel -> $resolved_macho" >&2
+            exit 1
+            ;;
+    esac
 
     minos="$(macho_minos "$file")"
     if [ -z "$minos" ]; then

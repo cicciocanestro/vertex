@@ -473,7 +473,13 @@ struct NetworkDiagnosticsView: View {
                 }
 
                 if let publicIP = tester.publicIP {
-                    let endpoint = publicIP.contains(":") ? "[\(publicIP)]:\(testPort)" : "\(publicIP):\(testPort)"
+                    // Render against the port the test actually probed: the
+                    // effective port may have changed while it was running.
+                    let endpointPort = tester.testedPort ?? testPort
+                    let endpoint =
+                        publicIP.contains(":")
+                        ? "[\(publicIP)]:\(endpointPort)"
+                        : "\(publicIP):\(endpointPort)"
                     HStack(spacing: 8) {
                         Text(verbatim: endpoint)
                             .font(Typography.captionMonoText)

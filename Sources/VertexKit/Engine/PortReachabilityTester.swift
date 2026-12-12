@@ -24,6 +24,10 @@ final class PortReachabilityTester: ObservableObject {
 
     @Published private(set) var state: State = .idle
     @Published private(set) var publicIP: String?
+    /// Port the current/last test was started with, so the UI can render
+    /// the endpoint against the tested port even if the effective port
+    /// changes while the test is in flight.
+    @Published private(set) var testedPort: Int?
 
     nonisolated static let maxResponseBytes = 65_536
     nonisolated static let defaultMaxPollDuration: UInt64 = 30_000_000_000
@@ -51,6 +55,7 @@ final class PortReachabilityTester: ObservableObject {
     func start(port: Int) {
         task?.cancel()
         publicIP = nil
+        testedPort = nil
         guard (1...65535).contains(port) else {
             state = .failed(L("Porta non valida"))
             return
@@ -59,6 +64,7 @@ final class PortReachabilityTester: ObservableObject {
             state = .failed(L("Test non disponibile con proxy SOCKS5 attivo"))
             return
         }
+        testedPort = port
         state = .running
 
         task = Task { @MainActor [weak self] in
@@ -81,6 +87,7 @@ final class PortReachabilityTester: ObservableObject {
         task?.cancel()
         task = nil
         publicIP = nil
+        testedPort = nil
         state = .idle
     }
 

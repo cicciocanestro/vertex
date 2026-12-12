@@ -26,6 +26,54 @@ void vt_session_destroy(vt_session* session)
         // get_torrents() to close the micro-race where libtorrent posts an
         // in-flight save_resume_data_alert between the initial pop_alerts() and
         // handle.need_save_resume_data() while pending == 0.
+        // Shared by the drain and the wait loop: a failed save releases its
+        // pending slot only when positively matched to a requested torrent
+        // (a stale alert must not release another torrent's slot).
+        auto handle_save_failed_alert = [&](lt::save_resume_data_failed_alert* failed, int* pending_counter) {
+            bool identified = false;
+            bool matched = false;
+            try
+            {
+                if (failed->handle.is_valid())
+                {
+                    auto const id = to_hex(failed->handle.info_hashes().get_best());
+                    if (!id.empty())
+                    {
+                        identified = true;
+                        if (requested_ids.erase(id) > 0)
+                        {
+                            if (pending_counter)
+                                --(*pending_counter);
+                            matched = true;
+                        }
+                    }
+                }
+            }
+            catch (...)
+            {
+            }
+            if (!matched && !identified)
+            {
+                try
+                {
+                    auto id = torrent_id(failed->handle.status(lt::status_flags_t{}));
+                    if (!id.empty())
+                    {
+                        identified = true;
+                        if (requested_ids.erase(id) > 0)
+                        {
+                            if (pending_counter)
+                                --(*pending_counter);
+                            matched = true;
+                        }
+                    }
+                }
+                catch (...)
+                {
+                }
+            }
+        };
+
         auto drain_ready_resume_alerts = [&](int* pending_counter) {
             std::vector<lt::alert*> pre_alerts;
             session->session->pop_alerts(&pre_alerts);
@@ -39,6 +87,10 @@ void vt_session_destroy(vt_session* session)
                             session, write_resume_impl(session->resume_dir, saved->params));
                     if (requested_ids.erase(id) > 0 && pending_counter)
                         --(*pending_counter);
+                }
+                else if (auto* failed = lt::alert_cast<lt::save_resume_data_failed_alert>(alert))
+                {
+                    handle_save_failed_alert(failed, pending_counter);
                 }
                 else if (auto* meta = lt::alert_cast<lt::metadata_received_alert>(alert))
                 {
@@ -151,6 +203,13 @@ void vt_session_destroy(vt_session* session)
                 // of destroying the session with saves still in flight.
                 drain_ready_resume_alerts(&pending);
                 final_drain_done = true;
+                if (pending > 0)
+                {
+                    // Work discovered by the final drain gets a fresh
+                    // window instead of hitting the (possibly passed)
+                    // deadline on the next iteration and breaking out.
+                    deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+                }
                 continue;
             }
 
@@ -181,53 +240,7 @@ void vt_session_destroy(vt_session* session)
                 }
                 else if (auto* failed = lt::alert_cast<lt::save_resume_data_failed_alert>(alert))
                 {
-                    bool identified = false;
-                    bool matched = false;
-                    try
-                    {
-                        if (failed->handle.is_valid())
-                        {
-                            auto const id = to_hex(failed->handle.info_hashes().get_best());
-                            if (!id.empty())
-                            {
-                                identified = true;
-                                if (requested_ids.erase(id) > 0)
-                                {
-                                    --pending;
-                                    matched = true;
-                                }
-                            }
-                        }
-                    }
-                    catch (...)
-                    {
-                    }
-
-                    if (!matched && !identified)
-                    {
-                        try
-                        {
-                            auto id = torrent_id(
-                                failed->handle.status(lt::status_flags_t{}));
-                            if (!id.empty())
-                            {
-                                identified = true;
-                                if (requested_ids.erase(id) > 0)
-                                {
-                                    --pending;
-                                    matched = true;
-                                }
-                            }
-                        }
-                        catch (...)
-                        {
-                        }
-                    }
-
-                    // A stale alert must not release a slot for another torrent:
-                    // decrementing here truncated the drain and could lose the
-                    // resume data of the torrents that were actually requested.
-                    // The deadline below bounds the pathological case instead.
+                    handle_save_failed_alert(failed, &pending);
                 }
                 else if (auto* meta = lt::alert_cast<lt::metadata_received_alert>(alert))
                 {

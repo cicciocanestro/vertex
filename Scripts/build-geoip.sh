@@ -26,7 +26,7 @@ if [ ! -f "$ARCHIVE" ]; then
     rm -f "$part"
     if ! curl --fail --location \
         --proto '=https' --proto-redir '=https' --tlsv1.2 \
-        --retry 3 --connect-timeout 20 --max-time 600 \
+        --retry 3 --connect-timeout 20 --max-time 600 --speed-limit 2048 --speed-time 60 \
         --output "$part" "$GEOIP_URL"; then
         rm -f "$part"
         echo "✗ Download fallito: $GEOIP_URL" >&2

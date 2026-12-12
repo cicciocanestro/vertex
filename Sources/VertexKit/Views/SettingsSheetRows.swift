@@ -205,7 +205,9 @@ extension SettingsSheet {
         if let match = interfaces.value.first(where: { $0.address == bindAddress }) {
             return match.label
         }
-        return LF("%@ (non disponibile)", bindAddress)
+        // Before the first interface scan completes, an unmatched address
+        // is not yet known to be unavailable.
+        return interfacesLoaded.value ? LF("%@ (non disponibile)", bindAddress) : bindAddress
     }
 
     func diagnosticsRow(_ palette: Palette) -> some View {

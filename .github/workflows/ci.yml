@@ -257,7 +257,9 @@ jobs:
         run: |
           source Scripts/app.env
           if [ "${VERTEX_SIGNING_EXPECTED:-}" != "1" ]; then
-            case "$GITHUB_REF_NAME" in
+            # GITHUB_REF is the full ref (refs/tags/vX.Y.Z); GITHUB_REF_NAME
+            # is only the short tag name and would never match refs/tags/*.
+            case "$GITHUB_REF" in
               refs/tags/*)
                 # A tagged release must never silently ship ad-hoc: the
                 # canonical DMG carries the stable self-signed identity so
@@ -270,8 +272,8 @@ jobs:
             exit 0
           fi
           signing_info="$(codesign -dv --verbose=2 "dist/${VERTEX_APP_NAME}.app" 2>&1 || true)"
-          if grep -q "Signature=adhoc" <<<"$signing_info"; then
-            echo "::error::Il certificato è stato importato ma il bundle è ancora ad-hoc"
+          if ! grep -q "Authority=" <<<"$signing_info" || grep -q "Signature=adhoc" <<<"$signing_info"; then
+            echo "::error::Il certificato è stato importato ma il bundle è ancora ad-hoc (o firma illeggibile)"
             exit 1
           fi
           echo "✓ Firma stabile applicata"
@@ -297,8 +299,8 @@ jobs:
             exit 1
           fi
           signing_info="$(codesign -dv --verbose=2 "dist/${VERTEX_APP_NAME}.app" 2>&1 || true)"
-          if grep -q "Signature=adhoc" <<<"$signing_info"; then
-            echo "::error::Il bundle pubblicato è firmato ad-hoc"
+          if ! grep -q "Authority=" <<<"$signing_info" || grep -q "Signature=adhoc" <<<"$signing_info"; then
+            echo "::error::Il bundle pubblicato è firmato ad-hoc (o firma illeggibile)"
             exit 1
           fi
 

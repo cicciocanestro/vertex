@@ -315,9 +315,7 @@ package struct TorrentTracker: Decodable, Identifiable, Equatable {
         self.message = message
         self.peers = peers
         self.seeds = seeds
-        // Bounded so disambiguatedTrackers can safely add +1 while
-        // resolving duplicate (tier, url) ids without overflowing Int.
-        self.tier = min(max(tier, 0), 1_000_000)
+        self.tier = max(tier, 0)
     }
 
     enum CodingKeys: String, CodingKey {
@@ -332,7 +330,7 @@ package struct TorrentTracker: Decodable, Identifiable, Equatable {
         message = try c.decodeIfPresent(String.self, forKey: .message) ?? ""
         peers = try c.decode(Int.self, forKey: .peers)
         seeds = try c.decode(Int.self, forKey: .seeds)
-        tier = min(max(try c.decodeIfPresent(Int.self, forKey: .tier) ?? 0, 0), 1_000_000)
+        tier = max(try c.decodeIfPresent(Int.self, forKey: .tier) ?? 0, 0)
     }
 }
 
@@ -424,6 +422,10 @@ package struct TorrentDetail: Decodable, Equatable {
         return trackers.map { tracker in
             var candidate = tracker
             while !seen.insert(candidate.id).inserted {
+                // Wrap Int.max to 0 instead of clamping: a clamp would keep
+                // candidate.id unchanged and spin here forever on duplicate
+                // (tier, url) pairs at the cap. Wrapping keeps ids distinct
+                // (0, 1, ...) and always terminates for finite input.
                 candidate = TorrentTracker(
                     url: tracker.url,
                     verified: tracker.verified,
@@ -431,7 +433,7 @@ package struct TorrentDetail: Decodable, Equatable {
                     message: tracker.message,
                     peers: tracker.peers,
                     seeds: tracker.seeds,
-                    tier: candidate.tier + 1
+                    tier: candidate.tier == Int.max ? 0 : candidate.tier + 1
                 )
             }
             return candidate

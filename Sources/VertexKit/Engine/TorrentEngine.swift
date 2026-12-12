@@ -41,6 +41,7 @@ package final class TorrentEngine: ObservableObject {
     private(set) var hasSession = false
     var pollTask: Task<Void, Never>?
     var detailTask: Task<Void, Never>?
+    var shutdownWatchdogTask: Task<Void, Never>?
     var detailRequestID = 0
     var toastTask: Task<Void, Never>?
     var settingsApplyTask: Task<Void, Never>?
@@ -188,6 +189,10 @@ package final class TorrentEngine: ObservableObject {
         cachedRawDownloadPath = Preferences.userDefaults.string(forKey: PrefKey.downloadPath)
         cachedResolvedDownloadPath = outcome.configuration.downloadPath
         startPolling()
+        // Apply any edits made while the session was being created: the
+        // configuration snapshot predates them, and applySettings diffs
+        // against it, so only the startup-window changes take effect now.
+        applySettings()
         syncWatchFolder()
         drainPendingOpenURLs()
     }
@@ -270,7 +275,10 @@ package final class TorrentEngine: ObservableObject {
         isReady = false
         hasLoadedSnapshot = false
         unfinishedIDs.removeAll()
-        ratioLimitSatisfiedIDs.removeAll()
+        // NOTE: ratioLimitSatisfiedIDs intentionally survives the restart.
+        // A torrent the user manually resumed past the seed-ratio limit
+        // must stay resumed; its persisted manual-pause state also survives
+        // in resume data, so auto-paused torrents stay paused on their own.
         pollTask?.cancel()
         pollTask = nil
         detailTask?.cancel()
@@ -431,7 +439,7 @@ package final class TorrentEngine: ObservableObject {
         // zombie process. Normal shutdown completes in well under a
         // second; resume writes are atomic per file, so exiting mid-flush
         // loses at most the saves still in flight.
-        Task { [weak self] in
+        shutdownWatchdogTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 15_000_000_000)
             guard let self, !Task.isCancelled, !self.isShutdownComplete else { return }
             Log.engine.error("shutdown watchdog: session destroy exceeded 15s, replying anyway")
@@ -467,6 +475,8 @@ package final class TorrentEngine: ObservableObject {
     private func completeShutdown() {
         guard !isShutdownComplete else { return }
         isShutdownComplete = true
+        shutdownWatchdogTask?.cancel()
+        shutdownWatchdogTask = nil
         let completions = shutdownCompletions
         shutdownCompletions.removeAll()
         for completion in completions {
@@ -531,10 +541,10 @@ package final class TorrentEngine: ObservableObject {
             guard !self.isShuttingDown, self.sessionGeneration == generation else {
                 // The engine was shut down or restarted while the command was
                 // in flight: the caller must not wait forever for an outcome
-                // that no longer exists.
-                if !self.isShuttingDown {
-                    onFailure?(L("Motore non disponibile."))
-                }
+                // that no longer exists. Always answer through onFailure —
+                // completions are main-actor closures and safe to fire
+                // during shutdown; dropping them hangs their callers.
+                onFailure?(L("Motore non disponibile."))
                 return
             }
             if outcome.code != 0 {

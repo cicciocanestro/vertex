@@ -35,9 +35,13 @@ export VERTEX_DEPS_PREFIX="$PREFIX"
 # of it, or "/") with it. An explicit prefix outside the checkout is fine.
 guard_destructive_path() {
     local label="$1" resolved="$2"
+    # Normalize trailing slashes first ($ROOT/ must not slip past checks).
+    while [ "$resolved" != "/" ] && [ "${resolved%/}" != "$resolved" ]; do
+        resolved="${resolved%/}"
+    done
     case "$resolved" in
-        ""|"/")
-            echo "✗ $label rifiutato (pericoloso): '$resolved'" >&2
+        ""|"/"|*/.|*/..|*"/./"*|*"/../"*)
+            echo "✗ $label rifiutato (pericoloso o non normalizzato): '$2'" >&2
             exit 1
             ;;
     esac
@@ -51,6 +55,27 @@ guard_destructive_path() {
             exit 1
             ;;
     esac
+    # Physical re-check: resolve the parent directory (symlinks,
+    # /tmp vs /private/tmp) and compare against the physical repo root.
+    local parent phys_root phys_parent phys_path
+    parent="$(dirname "$resolved")"
+    phys_root="$(cd "$ROOT" 2>/dev/null && pwd -P)"
+    if [ -d "$parent" ] && [ -n "$phys_root" ]; then
+        phys_parent="$(cd "$parent" 2>/dev/null && pwd -P)"
+        if [ -n "$phys_parent" ]; then
+            phys_path="$phys_parent/$(basename "$resolved")"
+            if [ "$phys_path" = "$phys_root" ]; then
+                echo "✗ $label rifiutato (risolve nella root del repository): $resolved" >&2
+                exit 1
+            fi
+            case "$phys_root/" in
+                "$phys_path"/*)
+                    echo "✗ $label è un antenato fisico della root del repository: rifiutato: $resolved" >&2
+                    exit 1
+                    ;;
+            esac
+        fi
+    fi
 }
 # A rebuild must not discard a working dependency tree: the previous prefix is
 # moved aside (an O(1) rename on the same volume) and restored if the build
@@ -62,8 +87,16 @@ DOWNLOADS="$(resolve_from_root "${VERTEX_DEPS_DOWNLOADS:-$ROOT/.build/vertex-dep
 guard_destructive_path "VERTEX_DEPS_PREFIX" "$PREFIX"
 guard_destructive_path "VERTEX_DEPS_SRC" "$SRC"
 guard_destructive_path "VERTEX_DEPS_DOWNLOADS" "$DOWNLOADS"
-if [ "$PREFIX" = "$SRC" ]; then
-    echo "✗ VERTEX_DEPS_PREFIX e VERTEX_DEPS_SRC coincidono: rifiutato" >&2
+path_inside() {
+    case "$1/" in
+        "$2"/*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+if path_inside "$SRC" "$PREFIX" || path_inside "$PREFIX" "$SRC" \
+    || path_inside "$DOWNLOADS" "$PREFIX" || path_inside "$PREFIX" "$DOWNLOADS" \
+    || path_inside "$DOWNLOADS" "$SRC" || path_inside "$SRC" "$DOWNLOADS"; then
+    echo "✗ PREFIX/SRC/DOWNLOADS si sovrappongono (annidati o coincidenti): rifiutato" >&2
     exit 1
 fi
 TARGET="$VERTEX_DEPS_TARGET"
@@ -118,24 +151,23 @@ MACHO_HASH="$(shasum -a 256 "$ROOT/Scripts/lib/macho.sh" | awk '{print $1}')"
 
 # Content fingerprint of the installed engine libraries: the reuse check
 # below must notice a tampered/swapped dylib even when the stamp text was
-# preserved or forged. Regular files only (! -type l), first sorted match
-# per library, so unversioned symlink aliases cannot make it flaky.
+# preserved or forged. Hash EVERY match sorted, symlinks included: shasum
+# follows symlinks, and the versioned symlink (libtorrent-rasterbar.2.1)
+# is the name actually linked and copied into the bundle — hashing only
+# the regular target behind it would miss a redirected symlink.
 dylib_fingerprint() {
     local file
     for name in 'libtorrent-rasterbar.*.dylib' 'libssl.*.dylib' 'libcrypto.*.dylib'; do
-        file="$(find "$PREFIX/lib" -maxdepth 1 -name "$name" ! -type l -print 2>/dev/null | sort | head -n 1)"
-        if [ -n "$file" ]; then
+        find "$PREFIX/lib" -maxdepth 1 -name "$name" -print 2>/dev/null | sort | while IFS= read -r file; do
             shasum -a 256 "$file" | awk '{print $1}'
-        else
-            echo missing
-        fi
+        done
     done
 }
 DYLIB_HASH="$(dylib_fingerprint | shasum -a 256 | awk '{print $1}')"
 
 if [ "$FORCE" -eq 0 ] && [ -f "$STAMP" ]; then
     CURRENT_STAMP="$(cat "$STAMP")"
-    EXPECTED_STAMP="lock=$LOCK_HASH script=$SCRIPT_HASH macho=$MACHO_HASH dylibs=$DYLIB_HASH toolchain=$TOOLCHAIN_HASH target=$TARGET arch=$ARCH"
+    EXPECTED_STAMP="lock=$LOCK_HASH script=$SCRIPT_HASH macho=$MACHO_HASH dylibs=$DYLIB_HASH prefix=$PREFIX toolchain=$TOOLCHAIN_HASH target=$TARGET arch=$ARCH"
     if [ "$CURRENT_STAMP" = "$EXPECTED_STAMP" ] \
         && [ -n "$(find "$PREFIX/lib" -maxdepth 1 -name 'libtorrent-rasterbar*.dylib' -print -quit)" ] \
         && [ -f "$PREFIX/include/boost/version.hpp" ] \
@@ -211,7 +243,7 @@ fetch() {
         rm -f "$part"
         if ! curl --fail --location \
             --proto '=https' --proto-redir '=https' --tlsv1.2 \
-            --retry 3 --connect-timeout 20 --max-time 600 --output "$part" "$url"; then
+            --retry 3 --connect-timeout 20 --max-time 600 --speed-limit 2048 --speed-time 60 --output "$part" "$url"; then
             rm -f "$part"
             exit 1
         fi
@@ -239,8 +271,9 @@ archive_root() {
         exit 1
     fi
     # Defense in depth (the SHA-256 pin is the primary check): refuse
-    # absolute member paths and '..' escapes before extraction, so even a
-    # re-rolled upstream tarball cannot write outside $SRC.
+    # absolute member paths and '..' escapes before extraction. Link
+    # targets are not inspected here; on macOS libarchive additionally
+    # refuses extraction through symlinks and hardlink '..' targets.
     members="$(tar -tf "$1" 2>/dev/null)" || members=""
     if [ -z "$members" ] || grep -Eq '(^|/)\.\.(/|$)|^/' <<<"$members"; then
         echo "✗ Archivio $1 con percorsi assoluti o componenti '..': rifiutato" >&2
@@ -368,8 +401,8 @@ done
 
 # Recompute after the build: $DYLIB_HASH above described the previous tree.
 DYLIB_HASH="$(dylib_fingerprint | shasum -a 256 | awk '{print $1}')"
-printf 'lock=%s script=%s macho=%s dylibs=%s toolchain=%s target=%s arch=%s\n' \
-    "$LOCK_HASH" "$SCRIPT_HASH" "$MACHO_HASH" "$DYLIB_HASH" "$TOOLCHAIN_HASH" "$TARGET" "$ARCH" > "$STAMP"
+printf 'lock=%s script=%s macho=%s dylibs=%s prefix=%s toolchain=%s target=%s arch=%s\n' \
+    "$LOCK_HASH" "$SCRIPT_HASH" "$MACHO_HASH" "$DYLIB_HASH" "$PREFIX" "$TOOLCHAIN_HASH" "$TARGET" "$ARCH" > "$STAMP"
 
 # The new tree is complete and verified: keep it and drop the old one.
 trap - EXIT INT TERM

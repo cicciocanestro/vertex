@@ -30,8 +30,8 @@ CN="${VERTEX_SIGN_CERT_CN:-Vertex Self-Signed}"
 # The CN is interpolated into the OpenSSL config below: reject control
 # characters/quotes that could inject extra config keys.
 case "$CN" in
-    ""|*$'\n'*|*$'\r'*|*'"'*)
-        echo "✗ CN non valido (vuoto o contiene caratteri di controllo o virgolette): rifiutato" >&2
+    ""|*$'\n'*|*$'\r'*|*'"'*|*','*|*'\'*|*'='*|' '*|*' ')
+        echo "✗ CN non valido (vuoto o contiene caratteri di controllo, virgolette, virgole, backslash, '=' o spazi estremi): rifiutato" >&2
         exit 1
         ;;
 esac

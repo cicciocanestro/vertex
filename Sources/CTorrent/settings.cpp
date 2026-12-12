@@ -17,27 +17,6 @@ int vt_apply_settings_ex(vt_session* session,
         return -1;
     VT_LOCK_SESSION(session);
 
-    // The listen/bind/DHT/UPnP mirrors are mutated below before
-    // libtorrent applies them; snapshot them so a failure can roll them
-    // back. Without this a retry would compare against the already-mutated
-    // mirror (`bind_changed`) and never resend `listen_interfaces`.
-    // (The portmap reset is not restored: the next successful apply
-    // recreates the mapping state.)
-    int const previous_listen_port = session->listen_port;
-    std::string const previous_bind_address = session->bind_address;
-    bool const previous_dht_enabled = session->dht_enabled;
-    bool const previous_upnp_enabled = session->upnp_enabled;
-    std::string const previous_listen_error = session->listen_error;
-    int const previous_dht_nodes = session->dht_nodes;
-    auto rollback_settings_mirror = [&]() {
-        session->listen_port = previous_listen_port;
-        session->bind_address = previous_bind_address;
-        session->dht_enabled = previous_dht_enabled;
-        session->upnp_enabled = previous_upnp_enabled;
-        session->listen_error = previous_listen_error;
-        session->dht_nodes = previous_dht_nodes;
-    };
-
     try
     {
         std::string requested_bind;
@@ -52,39 +31,61 @@ int vt_apply_settings_ex(vt_session* session,
             return -1;
         }
 
+        // The listen/bind/DHT/UPnP mirrors are mutated below before
+        // libtorrent applies them; snapshot them (inside the try, so a
+        // bad_alloc here is caught too) so a failure can roll them back.
+        // Without this a retry would compare against the already-mutated
+        // mirror (`bind_changed`) and never resend `listen_interfaces`.
+        // (The portmap reset is not restored: the next successful apply
+        // recreates the mapping state.)
+        int const previous_listen_port = session->listen_port;
+        std::string const previous_bind_address = session->bind_address;
+        bool const previous_dht_enabled = session->dht_enabled;
+        bool const previous_upnp_enabled = session->upnp_enabled;
+        std::string const previous_listen_error = session->listen_error;
+        int const previous_dht_nodes = session->dht_nodes;
+        auto rollback_settings_mirror = [&]() {
+            session->listen_port = previous_listen_port;
+            session->bind_address = previous_bind_address;
+            session->dht_enabled = previous_dht_enabled;
+            session->upnp_enabled = previous_upnp_enabled;
+            session->listen_error = previous_listen_error;
+            session->dht_nodes = previous_dht_nodes;
+        };
+
         lt::settings_pack settings;
         bool const port_changed = listen_port > 0 && listen_port != session->listen_port;
         bool const bind_changed = requested_bind != session->bind_address;
-        if (port_changed || bind_changed)
-        {
-            if (listen_port > 0)
-                session->listen_port = listen_port;
-            session->bind_address = requested_bind;
-            // A port mapping belongs to the address that requested it.
-            reset_portmap_state(session);
-            session->listen_error.clear();
-            settings.set_str(lt::settings_pack::listen_interfaces,
-                             listen_interfaces_setting(session->listen_port,
-                                                       session->bind_address));
-            settings.set_str(lt::settings_pack::outgoing_interfaces,
-                             session->bind_address);
-        }
-        session->dht_enabled = enable_dht != 0;
-        if ((enable_upnp != 0) != session->upnp_enabled)
-        {
-            session->upnp_enabled = enable_upnp != 0;
-            reset_portmap_state(session);
-        }
-        bool const effective_dht = session->dht_enabled
-            && ((session->proxy_type == 0) || session->proxy_allow_dht)
-            && !session->proxy_config_guard_paused;
-        bool const effective_upnp = (enable_upnp != 0)
-            && (session->proxy_type == 0)
-            && !session->proxy_config_guard_paused;
-        if (!effective_dht)
-            session->dht_nodes = 0;
         try
         {
+            if (port_changed || bind_changed)
+            {
+                if (listen_port > 0)
+                    session->listen_port = listen_port;
+                session->bind_address = requested_bind;
+                // A port mapping belongs to the address that requested it.
+                reset_portmap_state(session);
+                session->listen_error.clear();
+                settings.set_str(lt::settings_pack::listen_interfaces,
+                                 listen_interfaces_setting(session->listen_port,
+                                                           session->bind_address));
+                settings.set_str(lt::settings_pack::outgoing_interfaces,
+                                 session->bind_address);
+            }
+            session->dht_enabled = enable_dht != 0;
+            if ((enable_upnp != 0) != session->upnp_enabled)
+            {
+                session->upnp_enabled = enable_upnp != 0;
+                reset_portmap_state(session);
+            }
+            bool const effective_dht = session->dht_enabled
+                && ((session->proxy_type == 0) || session->proxy_allow_dht)
+                && !session->proxy_config_guard_paused;
+            bool const effective_upnp = (enable_upnp != 0)
+                && (session->proxy_type == 0)
+                && !session->proxy_config_guard_paused;
+            if (!effective_dht)
+                session->dht_nodes = 0;
             apply_link_settings(settings, download_limit_bytes, upload_limit_bytes,
                                 effective_dht ? 1 : 0, effective_upnp ? 1 : 0, enable_lsd);
 
@@ -133,13 +134,13 @@ int vt_set_utp_enabled(vt_session* session, int enable_utp)
     {
         bool const enabled = (enable_utp != 0);
         bool const previous_enabled = session->utp_enabled;
-        session->utp_enabled = enabled;
-        lt::settings_pack settings;
-        settings.set_bool(lt::settings_pack::enable_outgoing_utp, enabled);
-        settings.set_bool(lt::settings_pack::enable_incoming_utp, enabled);
-        settings.set_int(lt::settings_pack::mixed_mode_algorithm, lt::settings_pack::prefer_tcp);
         try
         {
+            session->utp_enabled = enabled;
+            lt::settings_pack settings;
+            settings.set_bool(lt::settings_pack::enable_outgoing_utp, enabled);
+            settings.set_bool(lt::settings_pack::enable_incoming_utp, enabled);
+            settings.set_int(lt::settings_pack::mixed_mode_algorithm, lt::settings_pack::prefer_tcp);
             session->session->apply_settings(settings);
         }
         catch (...)
@@ -190,7 +191,12 @@ int vt_set_active_limit(vt_session* session, int max_active)
         settings.set_bool(lt::settings_pack::dont_count_slow_torrents, false);
         session->session->apply_settings(settings);
 
-        if (normalized_limit != session->max_active)
+        // Mirror follows the applied settings immediately: the cache
+        // invalidation below must not be able to leave a stale mirror
+        // behind (vt_control resume branches on it).
+        bool const limit_changed = normalized_limit != session->max_active;
+        session->max_active = normalized_limit;
+        if (limit_changed)
         {
             session->status_cache.clear();
             for (auto const& h : session->session->get_torrents())
@@ -209,7 +215,6 @@ int vt_set_active_limit(vt_session* session, int max_active)
                 }
             }
         }
-        session->max_active = normalized_limit;
         return 0;
     }
     VT_CATCH_ALL(session, -1)
@@ -226,11 +231,11 @@ int vt_set_connections_limit(vt_session* session, int connections_limit)
     {
         int const value = connections_limit > 0 ? connections_limit : 400;
         int const previous_limit = session->connections_limit;
-        session->connections_limit = value;
-        lt::settings_pack settings;
-        settings.set_int(lt::settings_pack::connections_limit, value);
         try
         {
+            session->connections_limit = value;
+            lt::settings_pack settings;
+            settings.set_int(lt::settings_pack::connections_limit, value);
             session->session->apply_settings(settings);
         }
         catch (...)

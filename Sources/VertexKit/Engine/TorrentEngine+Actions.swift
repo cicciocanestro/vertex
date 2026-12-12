@@ -386,9 +386,6 @@ extension TorrentEngine {
                 Preferences.setTorrentLimit(nil, keyedBy: id)
                 self.appliedTorrentLimitIDs.remove(id)
             }
-            Preferences.pruneTorrentLimits(
-                keeping: Set(self.torrents.map(\.id)).subtracting(ids)
-            )
             let remaining = self.selectedIDs.subtracting(ids)
             self.setSelection(TorrentListSelection.State(selectedIDs: remaining, anchorID: remaining.first))
             self.showToast(
@@ -408,9 +405,6 @@ extension TorrentEngine {
                 self.appliedTorrentLimitIDs.remove(id)
             }
             if !outcomeBox.succeededIDs.isEmpty {
-                Preferences.pruneTorrentLimits(
-                    keeping: Set(self.torrents.map(\.id)).subtracting(outcomeBox.succeededIDs)
-                )
                 let remaining = self.selectedIDs.subtracting(outcomeBox.succeededIDs)
                 self.setSelection(TorrentListSelection.State(selectedIDs: remaining, anchorID: remaining.first))
             }

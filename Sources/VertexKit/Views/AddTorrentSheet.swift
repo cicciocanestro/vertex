@@ -106,6 +106,10 @@ struct AddTorrentSheet: View {
         }
         .frame(width: 540)
         .background(AmbientBackground(ignoresSafeArea: false))
+        // The RootView presentation binding cannot know a submission is in
+        // flight; without this, a system dismissal (Esc) would bypass
+        // requestClose() and strand the outcome in a dismissed sheet.
+        .interactiveDismissDisabled(isSubmitting.value)
         .overlay {
             if dropTargeted.value {
                 ZStack {

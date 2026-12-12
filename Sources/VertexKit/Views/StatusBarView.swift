@@ -80,6 +80,18 @@ struct StatusBarView: View {
 
             let shownDownLimitKB = altSpeedEnabled ? altDownloadLimitKB : downloadLimitKB
             let shownUpLimitKB = altSpeedEnabled ? altUploadLimitKB : uploadLimitKB
+            // The explicit AX label must not hide the configured limits:
+            // VoiceOver gets the mode name plus any active cap values.
+            let turtleAccessibilityLabel: String = {
+                var label = L("Modalità velocità ridotta")
+                if shownDownLimitKB > 0 {
+                    label += " ↓ \(shownDownLimitKB) KB/s"
+                }
+                if shownUpLimitKB > 0 {
+                    label += " ↑ \(shownUpLimitKB) KB/s"
+                }
+                return label
+            }()
 
             if !compactLayout.value {
                 Button {
@@ -113,7 +125,7 @@ struct StatusBarView: View {
                         ? L("Disattiva modalità velocità ridotta")
                         : L("Attiva modalità velocità ridotta")
                 )
-                .accessibilityLabel(Text(L("Modalità velocità ridotta")))
+                .accessibilityLabel(Text(turtleAccessibilityLabel))
                 .accessibilityAddTraits(altSpeedEnabled ? .isSelected : [])
 
                 Text(
@@ -152,7 +164,7 @@ struct StatusBarView: View {
                         ? L("Disattiva modalità velocità ridotta")
                         : L("Attiva modalità velocità ridotta")
                 )
-                .accessibilityLabel(Text(L("Modalità velocità ridotta")))
+                .accessibilityLabel(Text(turtleAccessibilityLabel))
                 .accessibilityAddTraits(altSpeedEnabled ? .isSelected : [])
             }
 

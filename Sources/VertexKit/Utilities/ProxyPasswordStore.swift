@@ -107,22 +107,14 @@ package enum ProxyPasswordStore {
                 guard writeFile(effectiveValue) else { return false }
                 // Never report a migration whose source copy survives: it
                 // would resurrect if storage is toggled back to Keychain.
-                // A failed delete only matters when an item is actually
-                // still there; with the backend disabled there is no copy
-                // that could come back.
-                if !Keychain.deleteProxyPassword() {
-                    switch Keychain.readProxyPassword() {
-                    case .success(let remaining) where remaining == nil:
-                        break
-                    case .failure(.disabled):
-                        break
-                    default:
-                        return false
-                    }
+                if !Keychain.deleteProxyPassword(), keychainCopySurvives() {
+                    return false
                 }
             } else {
                 if effectiveValue.isEmpty {
-                    guard Keychain.deleteProxyPassword() else { return false }
+                    if !Keychain.deleteProxyPassword(), keychainCopySurvives() {
+                        return false
+                    }
                 } else {
                     guard Keychain.setProxyPassword(effectiveValue) else { return false }
                 }
@@ -130,6 +122,20 @@ package enum ProxyPasswordStore {
             }
 
             Preferences.commitCachedProxyPasswordFromIOQueue(effectiveValue)
+            return true
+        }
+    }
+
+    /// Whether a Keychain item is still readable after a failed delete.
+    /// A disabled backend cannot hold a readable copy, so it counts as
+    /// gone; an unreadable item (unexpected status) counts as surviving.
+    private static func keychainCopySurvives() -> Bool {
+        switch Keychain.readProxyPassword() {
+        case .success(let remaining):
+            return remaining != nil
+        case .failure(.disabled):
+            return false
+        case .failure(.unexpectedStatus):
             return true
         }
     }

@@ -100,13 +100,16 @@ int vt_add_torrent_file(vt_session* session,
         return -1;
     }
 
-    // Validate and read through a single O_NOFOLLOW descriptor, then parse
-    // from memory. Canonicalizing the path and reopening it by pathname
-    // would let a swap racing the check (symlink, grown file, FIFO
-    // blocking under the session lock) change what gets imported.
+    // Validate and read through a single descriptor, then parse from
+    // memory. The fd pins the inode after open, so a swap racing the
+    // check cannot change what gets imported (the pre-1.23.1 code
+    // canonicalized and then reopened by pathname). Symlinks are followed
+    // at open time only — a user-chosen alias still works, unlike the
+    // Watch Folder import which must never follow them. O_NONBLOCK keeps
+    // a FIFO from blocking under the session lock; fstat rejects it.
     try
     {
-        unique_fd fd(::open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC));
+        unique_fd fd(::open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC));
         if (!fd)
         {
             set_last_error(session, VT_ERR_TORRENT_STAT_FAILED, "Cannot stat torrent file");

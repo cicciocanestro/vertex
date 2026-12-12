@@ -62,6 +62,9 @@ struct SettingsSheet: View {
     /// re-evaluated on every struct construction and would re-run
     /// `getifaddrs` per body evaluation while the sheet is open.
     @StateObject var interfaces = UIState<[NetworkInterface]>([])
+    /// False until `handleOnAppear` first populates `interfaces`: the
+    /// binding label must not claim "(non disponibile)" on the first frame.
+    @StateObject var interfacesLoaded = UIState(false)
 
     /// Placeholders for the proxy fields: technical literals, not localized. A
     /// `String` (not a literal) selects the non-localizing TextField overload.

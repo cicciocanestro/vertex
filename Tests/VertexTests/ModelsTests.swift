@@ -790,6 +790,22 @@ enum ModelsTests {
                 """
             let dupDetail = try JSONDecoder().decode(TorrentDetail.self, from: Data(dupTrackersJSON.utf8))
             try TestRunner.assertEqual(Set(dupDetail.trackers.map(\.id)).count, 2)
+
+            // A tier at Int.max must neither overflow nor loop forever when
+            // disambiguating: the bump wraps to 0 and ids stay distinct.
+            let maxTierJSON = """
+                {
+                    "files": [],
+                    "trackers": [
+                        {"url": "udp://max.example:6969/announce", "verified": true, "fails": 0, "peers": 1, "seeds": 1, "tier": 9223372036854775807},
+                        {"url": "udp://max.example:6969/announce", "verified": false, "fails": 0, "peers": 1, "seeds": 1, "tier": 9223372036854775807},
+                        {"url": "udp://max.example:6969/announce", "verified": false, "fails": 0, "peers": 1, "seeds": 1, "tier": 9223372036854775807}
+                    ],
+                    "metadata": true
+                }
+                """
+            let maxTierDetail = try JSONDecoder().decode(TorrentDetail.self, from: Data(maxTierJSON.utf8))
+            try TestRunner.assertEqual(Set(maxTierDetail.trackers.map(\.id)).count, 3)
         }
 
         TestRunner.run("Formatters, TorrentInput e EXDEV: soglie arrotondamento e validazione URL tracker") {

@@ -12,6 +12,18 @@ char* vt_snapshot_json(vt_session* session)
 
     // Declared outside the try so the catch can restore undelivered alerts.
     std::deque<std::string> alert_errors;
+    auto restore_alert_errors = [&]() {
+        try
+        {
+            session->alert_errors.insert(
+                session->alert_errors.begin(), alert_errors.begin(), alert_errors.end());
+            while (session->alert_errors.size() > vt_session::max_alert_errors)
+                session->alert_errors.pop_front();
+        }
+        catch (...)
+        {
+        }
+    };
     try
     {
         std::ostringstream out;
@@ -25,14 +37,18 @@ char* vt_snapshot_json(vt_session* session)
         int paused = 0;
 
         auto handles = session->session->get_torrents();
-        // Drop the cache of removed torrents once it is clearly larger than the
-        // live set; the snapshot repopulates it lazily.
-        if (session->status_cache.size() > handles.size() * 2 + 64)
+        // Drop the caches of removed torrents once clearly larger than the
+        // live set; the snapshot repopulates lazily. All three together:
+        // clearing invalidated_status_ids alone would revalidate stale
+        // status_cache entries for one poll.
+        if (session->status_cache.size() > handles.size() * 2 + 64
+            || session->invalidated_status_ids.size() > handles.size() * 2 + 64
+            || session->disk_errors.size() > handles.size() * 2 + 64)
+        {
             session->status_cache.clear();
-        if (session->invalidated_status_ids.size() > handles.size() * 2 + 64)
             session->invalidated_status_ids.clear();
-        if (session->disk_errors.size() > handles.size() * 2 + 64)
             session->disk_errors.clear();
+        }
 
         static std::string const empty_disk_error;
         out << "{\"torrents\":[";
@@ -216,17 +232,22 @@ char* vt_snapshot_json(vt_session* session)
         out << "}";
 
         auto text = out.str();
-        return ::strdup(text.c_str());
+        char* result = ::strdup(text.c_str());
+        if (!result)
+        {
+            // strdup failure does not throw, so the catch-restore below
+            // would never run: restore here or the alerts are lost.
+            restore_alert_errors();
+            return nullptr;
+        }
+        return result;
     }
     catch (...)
     {
         // The build failed after swapping alert_errors out: put the
         // undelivered alerts back at the front (preserving order) so the
         // next snapshot still surfaces them instead of losing them.
-        session->alert_errors.insert(
-            session->alert_errors.begin(), alert_errors.begin(), alert_errors.end());
-        while (session->alert_errors.size() > vt_session::max_alert_errors)
-            session->alert_errors.pop_front();
+        restore_alert_errors();
         return nullptr;
     }
 }

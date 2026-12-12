@@ -89,6 +89,10 @@ extension TorrentEngine {
                         }
                         return 0
                     }
+                    // Record the commitment now: without it every further
+                    // edit re-enqueues the lockdown (peer drop included)
+                    // for as long as the path resolution stays pending.
+                    lastAppliedProxyFailCloseReason = reason
                 }
                 syncWatchFolder()
                 downloadPathResolutionGeneration &+= 1

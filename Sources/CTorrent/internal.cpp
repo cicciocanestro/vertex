@@ -102,11 +102,17 @@ bool is_usable_directory(std::string const& path)
 
 void set_unusable_destination_error(vt_session* session, std::string const& destination)
 {
-    // Distinguish "a file stands where the folder should be" from a
+    // Distinguish "something stands where the folder should be" from a
     // merely unwritable/missing folder, so the UI can say which it was.
+    // symlink_status (not exists): a dangling symlink counts as present.
     std::error_code ec;
-    if (!destination.empty() && fs::exists(destination, ec) && !ec
-        && !fs::is_directory(destination, ec))
+    auto const link_status = destination.empty()
+        ? fs::file_status(fs::file_type::not_found)
+        : fs::symlink_status(destination, ec);
+    bool const present = destination.empty() ? false : (!ec && link_status.type() != fs::file_type::not_found);
+    std::error_code dir_ec;
+    bool const is_directory = present && fs::status(destination, dir_ec).type() == fs::file_type::directory;
+    if (present && !is_directory)
         set_last_error(session, VT_ERR_DESTINATION_NOT_DIRECTORY, "La destinazione non è una cartella.");
     else
         set_last_error(session, VT_ERR_DESTINATION_NOT_WRITABLE, "La cartella di destinazione non è scrivibile.");
@@ -478,15 +484,18 @@ void enforce_bound_proxy_guard(vt_session* session)
     {
         if (!session->session_guard_paused)
         {
-            session->session_guard_paused = true;
+            // Flag only after the libtorrent call succeeds: setting it
+            // first would wedge the guard for the whole episode if pause()
+            // throws (the retry below is gated on the flag).
             session->session->pause();
+            session->session_guard_paused = true;
             drop_all_peer_connections(session);
         }
     }
     else if (session->session_guard_paused)
     {
-        session->session_guard_paused = false;
         session->session->resume();
+        session->session_guard_paused = false;
         reannounce_active_torrents(session);
     }
 }
