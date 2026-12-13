@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.23.3] — 2026-12-13
+
+### English
+- **DHT stays off while the fail-closed guard holds**: `dht_effectively_enabled()` is now the single decision behind `enable_dht` for the settings pass and the proxy pass. With SOCKS5 active and the DHT opt-in, a settings change no longer started the DHT node while the bound interface was absent or the session was guard-paused (libtorrent resolves bootstrap nodes with the system resolver). `enforce_bound_proxy_guard` restores the DHT when the guard clears, so no further change is needed. Without a proxy the behaviour is unchanged.
+- **ETA rounding**: the remaining time is rounded up instead of truncated, so less than a second left is no longer shown as "Completed" on a torrent that is still downloading (row, narrow row and inspector). `0` can only mean nothing left; `-1` still means unknown.
+- **Row actions use the visible selection**: a torrent that left the filtered list because its state changed (it finished while "Downloading" was active) can no longer be acted on by the row menu, delete or limits batch while the user cannot see it; batch counts match the visible rows.
+- **Password typed just before quitting**: the Settings password edit is recorded while it waits for the debounce and flushed synchronously on quit, so ⌘Q right after typing no longer loses it. A failed save stays pending instead of being dropped.
+- 203 tests.
+
+### Italiano
+- **DHT spenta finché la guardia fail-closed tiene la sessione**: `dht_effectively_enabled()` è ora l'unica decisione dietro `enable_dht` per il pass delle impostazioni e quello del proxy. Con SOCKS5 attivo e opt-in DHT, un cambio di impostazioni non avviava più il nodo DHT mentre l'interfaccia associata era assente o la sessione era in pausa di guardia (libtorrent risolve i nodi di bootstrap col resolver di sistema). `enforce_bound_proxy_guard` ripristina la DHT quando la guardia si libera, senza bisogno di altre modifiche. Senza proxy il comportamento è invariato.
+- **Arrotondamento ETA**: il tempo rimanente è arrotondato per eccesso invece che troncato, così meno di un secondo residuo non viene più mostrato come "Completato" su un torrent ancora in download (riga, riga compatta e inspector). `0` può significare solo "niente da scaricare"; `-1` resta "sconosciuto".
+- **Azioni di riga sulla selezione visibile**: un torrent uscito dalla lista filtrata perché il suo stato è cambiato (è finito mentre era attivo "Download") non può più essere oggetto di menu contestuale, eliminazione o limiti in blocco mentre l'utente non lo vede; i conteggi dei batch corrispondono alle righe visibili.
+- **Password digitata subito prima di uscire**: la modifica alla password nelle Impostazioni viene registrata mentre attende il debounce e salvata in modo sincrono all'uscita, così ⌘Q subito dopo la digitazione non la perde più. Un salvataggio fallito resta pendente invece di essere scartato.
+- 203 test.
+
 ## [1.23.2] — 2026-12-12
 
 ### English
