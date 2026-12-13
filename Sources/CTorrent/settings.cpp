@@ -92,7 +92,7 @@ int vt_apply_settings_ex(vt_session* session,
             // before session->pause() takes effect.
             if (((session->proxy_type == 1) || session->proxy_config_guard_paused)
                 && !session->bind_address.empty()
-                && !is_local_address_present(session->bind_address))
+                && !bound_address_present(session))
             {
                 enforce_bound_proxy_guard(session);
             }

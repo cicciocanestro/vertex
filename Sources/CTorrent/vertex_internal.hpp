@@ -201,6 +201,10 @@ struct vt_session
     // present on any UP local interface: libtorrent's use_proxy listener binds
     // 0.0.0.0, so the bridge pauses the session itself to stay fail-closed.
     bool bound_interface_down = false;
+    // Test hook (vt_simulate_bound_address_absent): treats bind_address as
+    // missing from every interface. It can only tighten the fail-closed
+    // guard, never relax it, so it is harmless outside the test runner.
+    bool simulate_bound_address_absent = false;
     // True when vt_fail_close_proxy halted the session due to invalid proxy
     // settings in the UI/engine until vt_apply_proxy_settings resolves them.
     bool proxy_config_guard_paused = false;
@@ -310,6 +314,7 @@ bool has_flag(lt::torrent_flags_t flags, lt::torrent_flags_t flag);
 std::string portmap_transport_string(lt::portmap_transport transport);
 bool normalize_bind_address_c(const char* raw, std::string& out);
 bool is_local_address_present(std::string const& bind_address);
+bool bound_address_present(vt_session const* session);
 std::string listen_interfaces_setting(int listen_port, std::string const& bind_address);
 void set_last_error(vt_session* session, int code, std::string_view message);
 void set_proxy_error(vt_session* session, int code, std::string_view message);

@@ -85,7 +85,7 @@ int vt_apply_proxy_settings(vt_session* session,
         // local address that is currently absent, preventing any packet over
         // libtorrent's 0.0.0.0 proxy listener before the guard runs.
         if (session->proxy_type == 1 && !session->bind_address.empty()
-            && !is_local_address_present(session->bind_address))
+            && !bound_address_present(session))
         {
             try
             {
@@ -156,7 +156,7 @@ int vt_set_proxy_allow_dht(vt_session* session, int allow_dht)
             && !session->session_guard_paused
             && !session->bound_interface_down
             && (session->bind_address.empty()
-                || is_local_address_present(session->bind_address));
+                || bound_address_present(session));
         if (!effective_dht)
             session->dht_nodes = 0;
         try
@@ -193,6 +193,15 @@ int vt_dht_enabled(vt_session* session)
 }
 
 
+int vt_simulate_bound_address_absent(vt_session* session, int absent)
+{
+    if (!session || !session->session)
+        return -1;
+    VT_LOCK_SESSION(session);
+    session->simulate_bound_address_absent = (absent != 0);
+    return 0;
+}
+
 int vt_dht_announce_active(vt_session* session)
 {
     if (!session || !session->session)
@@ -208,7 +217,7 @@ int vt_dht_announce_active(vt_session* session)
             || session->proxy_config_guard_paused)
             return 1;
         if (!session->bind_address.empty()
-            && !is_local_address_present(session->bind_address))
+            && !bound_address_present(session))
             return 1;
         bool const dht_active = session->dht_enabled
             && ((session->proxy_type == 0) || session->proxy_allow_dht);
@@ -256,7 +265,7 @@ int vt_dht_rebootstrap(vt_session* session)
         if (session->session_guard_paused
             || session->bound_interface_down
             || (!session->bind_address.empty()
-                && !is_local_address_present(session->bind_address)))
+                && !bound_address_present(session)))
             return 1;
 
         // libtorrent 2.x has no start_dht(): toggling enable_dht off and on

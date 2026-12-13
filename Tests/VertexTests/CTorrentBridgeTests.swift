@@ -834,6 +834,10 @@ enum CTorrentBridgeTests {
             try dhtActions()
         }
 
+        TestRunner.run("Bridge: la caduta dell'interfaccia a runtime spegne la DHT anche con opt-in SOCKS5") {
+            try runtimeInterfaceLossStopsDHT()
+        }
+
         TestRunner.run("Bridge: vt_set_connections_limit applica il nuovo tetto") {
             try connectionsLimitSetter()
         }
@@ -2072,6 +2076,88 @@ enum CTorrentBridgeTests {
             2,
             "Entrambi i torrent devono essere ricaricati al riavvio"
         )
+    }
+
+    /// Regression for 1.23.3: the bound-interface guard paused the session
+    /// when the tunnel disappeared at runtime (no settings change), but
+    /// lt::session::pause() leaves the DHT node running, so with the SOCKS5
+    /// DHT opt-in it kept talking while the session was meant to be closed.
+    private static func runtimeInterfaceLossStopsDHT() throws {
+        let workspace = try IntegrationWorkspace()
+        defer { workspace.cleanup() }
+        let download = try workspace.directory("downloads")
+        let resume = try workspace.directory("resume")
+        let port = Int32(try TestsSupport.freeTCPPort())
+        // Nothing listens here: the proxy only has to be configured, not used.
+        let proxyPort = Int32(try TestsSupport.freeTCPPort())
+
+        try TestRunner.assertEqual(vt_simulate_bound_address_absent(nil, 1), -1)
+
+        var errPtr: UnsafeMutablePointer<CChar>?
+        let created = download.path.withCString { dlPath in
+            resume.path.withCString { resPath in
+                "127.0.0.1".withCString { loopback in
+                    vt_session_create_configured_v4(
+                        dlPath,
+                        resPath,
+                        port,
+                        0,
+                        0,
+                        1,  // enable_dht
+                        0,
+                        0,
+                        0,
+                        1,
+                        loopback,  // bind_address
+                        1,  // SOCKS5
+                        loopback,
+                        proxyPort,
+                        nil,
+                        nil,
+                        1,  // proxy_allow_dht
+                        0,
+                        400,
+                        nil,
+                        &errPtr
+                    )
+                }
+            }
+        }
+        if let errPtr { vt_free_string(errPtr) }
+        let session = try TestRunner.assertNotNil(created)
+        defer { vt_session_destroy(session) }
+
+        vt_session_poll(session)
+        try TestRunner.assertEqual(
+            vt_dht_enabled(session), 1,
+            "Con interfaccia presente e opt-in la DHT deve essere attiva"
+        )
+
+        // The tunnel goes down between two polls: no settings call at all.
+        try TestRunner.assertEqual(vt_simulate_bound_address_absent(session, 1), 0)
+        vt_session_poll(session)
+        try TestRunner.assertEqual(
+            vt_dht_enabled(session), 0,
+            "La pausa di guardia deve spegnere anche il nodo DHT"
+        )
+        let guarded = try Self.decodeSnapshot(session)
+        try TestRunner.assertTrue(
+            guarded.listenError.contains("127.0.0.1"),
+            "listenError deve segnalare l'interfaccia assente: \(guarded.listenError)"
+        )
+        try TestRunner.assertEqual(
+            vt_dht_announce_active(session), 1,
+            "Nessun annuncio DHT mentre la guardia tiene la sessione"
+        )
+
+        // The tunnel comes back: the guard releases and restores the DHT.
+        try TestRunner.assertEqual(vt_simulate_bound_address_absent(session, 0), 0)
+        vt_session_poll(session)
+        try TestRunner.assertEqual(
+            vt_dht_enabled(session), 1,
+            "Al ritorno dell'interfaccia la DHT deve ripartire"
+        )
+        try TestRunner.assertEqual(try Self.decodeSnapshot(session).listenError, "")
     }
 
     private static func utpTransportConfiguration() throws {

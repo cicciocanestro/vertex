@@ -219,6 +219,14 @@ int vt_dht_rebootstrap(vt_session* session);
    settings, 0 when disabled, or -1 if session is NULL or invalid. */
 int vt_dht_enabled(vt_session* session);
 
+/* Test hook: when `absent` != 0 the session treats its bind_address as missing
+   from every local interface, exactly as if the tunnel went down, so the
+   runtime fail-closed guard can be exercised without root. It can only tighten
+   the guard (0 restores the real interface check) and has no effect when the
+   session is not pinned to an address. Returns 0 on success, -1 if session is
+   NULL or invalid. */
+int vt_simulate_bound_address_absent(vt_session* session, int absent);
+
 /* Clears any active proxy error recorded in the session. */
 void vt_clear_proxy_error(vt_session* session);
 

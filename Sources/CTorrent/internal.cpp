@@ -215,6 +215,18 @@ bool is_local_address_present(std::string const& bind_address)
     return found;
 }
 
+// Presence of the session's bind_address: true when the session is not pinned
+// to an address. Every guard goes through here so the test hook below covers
+// all of them at once.
+bool bound_address_present(vt_session const* session)
+{
+    if (!session || session->bind_address.empty())
+        return true;
+    if (session->simulate_bound_address_absent)
+        return false;
+    return is_local_address_present(session->bind_address);
+}
+
 // listen_interfaces expects "ip:port" pairs, with IPv6 literals in brackets.
 // An empty bind address keeps the historical behaviour: every interface, IPv4
 // and IPv6.
@@ -473,7 +485,7 @@ bool dht_effectively_enabled(vt_session const* session)
             return false;
         if (!session->bind_address.empty()
             && (session->session_guard_paused || session->bound_interface_down
-                || !is_local_address_present(session->bind_address)))
+                || !bound_address_present(session)))
         {
             return false;
         }
@@ -514,7 +526,7 @@ void enforce_bound_proxy_guard(vt_session* session)
     bool const proxy_guarded = (session->proxy_type == 1) || session->proxy_config_guard_paused;
     if (proxy_guarded && !session->bind_address.empty())
     {
-        if (!is_local_address_present(session->bind_address))
+        if (!bound_address_present(session))
         {
             session->bound_interface_down = true;
             if (session->listen_error.empty())
@@ -544,6 +556,12 @@ void enforce_bound_proxy_guard(vt_session* session)
             session->session->pause();
             session->session_guard_paused = true;
             drop_all_peer_connections(session);
+            // lt::session::pause() pauses the torrents but not the DHT node,
+            // which would keep refreshing its routing table (and resolving
+            // bootstrap nodes with the system resolver) while the bound
+            // interface is gone. dht_effectively_enabled() now sees the guard
+            // and returns false; the resume branch below turns it back on.
+            restore_dht_after_guard(session);
         }
     }
     else if (session->session_guard_paused)
@@ -736,7 +754,7 @@ void reannounce_active_torrents(vt_session* session)
         return;
     }
     if (!session->bind_address.empty()
-        && !is_local_address_present(session->bind_address))
+        && !bound_address_present(session))
     {
         return;
     }
