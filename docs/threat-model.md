@@ -18,7 +18,7 @@ Questo documento elenca cosa protegge, da chi e cosa resta fuori perimetro.
 | Peer malevoli nel swarm | Inviano messaggi BEP malformati, nomi con escape, metadati enormi | Parsing libtorrent, limiti sul `.resume`, escaping JSON nel bridge |
 | Rete locale / ISP | Osserva connessioni in chiaro | Il proxy SOCKS5 è **fail-closed**: senza host la sessione non parte, non c'è fallback silenzioso; con il proxy attivo UPnP/NAT-PMP è sempre disattivato, il DHT è disattivato per default (opt-in esplicito via `UDP ASSOCIATE`) e un eventuale `bindAddress` assente blocca la sessione |
 | Processo locale non privilegiato | Legge file nella home | Password in Portachiavi per default; file opzionale creato `0600` in una cartella forzata a `0700` anche se preesistente (con `O_DIRECTORY\|O_NOFOLLOW` + `fchmod`). La lettura usa `O_NOFOLLOW`, `fstat` e `fchmod` sul descrittore: un symlink viene ignorato e il file puntato non viene né letto né modificato; dichiarato non cifrato |
-| Sito che distribuisce il DMG | Sostituisce il binario | Firma (ad-hoc o self-signed) + checksum SHA-256 pubblicato + Cask che rimuove la quarantena |
+| Sito che distribuisce il DMG | Sostituisce il binario | La DMG è compilata solo dalla CI pubblica e porta un'attestazione di provenienza GitHub, verificabile con `gh attestation verify` (README, "Verificare il download"); firma self-signed stabile; checksum SHA-256 contro la corruzione |
 | Malware con accesso alla sessione utente | Modifica i file di resume o inserisce symlink nella watch folder | Scrittura `.resume` con `open(O_NOFOLLOW, 0600)` + `fchmod` + `fsync` su file e directory prima della rinomina atomica; lettura con `O_NOFOLLOW` e tetto 10 MiB; i file corrotti o non caricabili vengono messi in quarantena `.bad`; i symlink `.resume` non vengono né enumerati (`symlink_status`) né seguiti. Nella **Watch Folder**, ogni `.torrent` è verificato tramite `Darwin.lstat` (`S_IFREG`, max 10 MiB) e ri-verificato su `(st_dev, st_ino)` prima dello spostamento nel Cestino, così nessun symlink viene mai importato o eliminato |
 
 ## Fuori perimetro (accettato)
@@ -32,10 +32,13 @@ Questo documento elenca cosa protegge, da chi e cosa resta fuori perimetro.
 - **Hardened runtime solo con Developer ID**: le build ad-hoc o self-signed non
   lo abilitano (`--options runtime` richiede un'identità Developer ID) e il
   bundle non ha entitlements.
-- **Catena Cask/release**: la Cask rimuove la quarantena e il tap si aggiorna ogni
-  ora dall'ultima release, con il checksum pubblicato dalla stessa release. Chi
-  compromette la release o il tap raggiunge gli utenti Homebrew senza avviso
-  Gatekeeper; il checksum protegge dalla corruzione, non da questo scenario.
+- **Catena Cask/release**: la Cask rimuove la quarantena, quindi gli utenti Homebrew non
+  vedono l'avviso di Gatekeeper. `Scripts/update-homebrew-tap.sh` promuove una release nel
+  tap solo dopo aver verificato l'attestazione di provenienza (workflow `ci.yml`, tag
+  esatto) e dopo 24 ore dalla pubblicazione: una DMG sostituita nella release viene
+  rifiutata, e una release malevola ha un giorno per essere notata e ritirata. Resta
+  scoperto chi compromette il repository del tap stesso o il workflow CI: in quel caso
+  raggiunge gli utenti Homebrew senza avviso.
 - **Test di raggiungibilità della porta**: è l'unica richiesta di rete dell'app
   verso terzi e parte solo su azione dell'utente (Diagnostica rete). Invia l'IP
   pubblico e la porta a `api.ipify.org` e `check-host.net`; è disabilitato con il
@@ -53,6 +56,8 @@ Questo documento elenca cosa protegge, da chi e cosa resta fuori perimetro.
 
 - `Scripts/verify-bundle.sh` controlla ogni Mach-O, non usa `codesign --deep`.
 - La release pubblica un `.sha256` accanto al DMG; la Cask usa quel checksum.
+- Il job di release verifica l'attestazione di provenienza prima di pubblicare, e
+  `Scripts/update-homebrew-tap.sh` la riverifica prima di aggiornare il tap.
 - Il test `Bridge: chiamate concorrenti sulla stessa sessione` garantisce che
   due thread non producano uno snapshot corrotto.
 - I test `SOCKS5 Proxy live: routing fail-closed con proxy non raggiungibile` e

@@ -176,7 +176,9 @@ the pinned engine dependencies from `Scripts/deps.env`; later builds reuse
 - When SOCKS5 proxy is active, a dedicated card displays the proxy host and port, highlighting
   connectivity errors if the proxy server becomes unreachable.
 - **Test port** checks TCP reachability through check-host.net; the public IP is sent only
-  when you start the test. UDP/uTP is not tested.
+  when you start the test. UDP/uTP is not tested. The test is disabled while the SOCKS5 proxy
+  is active: with traffic going through the proxy, an external check of this port does not
+  apply.
 - If the port is closed, enable UPnP/NAT-PMP or forward TCP/UDP to the local IP; check
   whether you are behind CGNAT.
 - When an interface is bound, the panel shows that address instead of the LAN one and names
@@ -185,10 +187,9 @@ the pinned engine dependencies from `Scripts/deps.env`; later builds reuse
 
 ### Settings
 
-- **Folders & Watch folder**: download folder and automatic `.torrent` folder monitoring (regular files up to 10 MiB only, ignoring symlinks and hidden files, moving imported files to Trash).
-- **Performance & Reduced speed mode**: global download/upload limits, active torrent queue, listening port, and temporary alternate limits (**Reduced speed mode**, toggleable from the menu bar or the bottom status bar turtle button).
-- **Network**: DHT, PEX, LSD, UPnP/NAT-PMP, hot-swappable **uTP protocol** toggle (with `prefer_tcp` mixed-mode prioritization for VPN/WireGuard tunnels), and interface binding.
-- **List density & Menu bar**: Comfortable or Compact rows (persisted across launches) and toggleable macOS menu bar status item (`Show in menu bar`).
+- **Folders**: download folder and the **Watch folder** for automatic `.torrent` imports (regular files up to 10 MiB only, ignoring symlinks and hidden files, moving imported files to Trash).
+- **Performance**: global download/upload limits, listening port, active torrent queue, maximum peer connections, and temporary alternate limits (**Reduced speed mode**, toggleable from the menu bar or the bottom status bar turtle button).
+- **Network**: DHT, PEX, LSD, UPnP/NAT-PMP, hot-swappable **uTP protocol** toggle (with `prefer_tcp` mixed-mode prioritization for VPN/WireGuard tunnels), interface binding and network diagnostics.
 - **SOCKS5 proxy**: toggle and configure an anonymous proxy (host, port, and optional RFC 1929
   user/password). Credentials are sent when the **Username** field is filled in: the bridge
   switches libtorrent to the `socks5_pw` type; without a username it stays `socks5`.
@@ -206,10 +207,14 @@ the pinned engine dependencies from `Scripts/deps.env`; later builds reuse
   outgoing source (`outgoing_interfaces`), and libtorrent rejects traffic arriving on the
   other interfaces. Removing the binding restores the default of listening on every
   interface. Only literal IPv4 addresses are accepted; if the address disappears while the
-  client runs, listening fails and the diagnostics panel reports why.
-- Start-paused and sequential defaults for new torrents; per-torrent choices stay local to
-  the add window.
-- Dark, light or system appearance.
+  client runs, listening fails and the diagnostics panel reports why (with SOCKS5 active the
+  whole session is also paused; see below).
+- **Behavior**: start-paused and sequential defaults for new torrents (per-torrent choices
+  stay local to the add window), **Stop seeding at ratio** (pauses a torrent once its upload
+  ratio reaches the limit; `0` = never), completion notifications and the menu bar item
+  (**Show in menu bar**).
+- **Appearance**: dark, light or system theme; Comfortable or Compact list rows.
+- **About**: version and open source licenses.
 - DHT and LSD apply immediately. Changing PEX recreates the libtorrent session in the
   background and restores active torrents from resume data. Port and speed limits are
   validated and invalid values are reported.
@@ -235,6 +240,11 @@ Vertex passes `listen_interfaces = "<bound_ipv4>:<port>"` and
   indicator turns red, and **Network Diagnostics (`⌘⇧D`)** displays *"Not listening"* /
   *"Listening unavailable"* with the underlying socket error until the address becomes
   available again or the user changes the setting.
+- **With the SOCKS5 proxy active** the guard goes further: when the bound address disappears,
+  even between two polls with no settings change, Vertex pauses the whole session, closes
+  every peer connection and switches the DHT off (it would otherwise keep resolving bootstrap
+  nodes through the system resolver). When the address comes back, the session, the torrents
+  and the DHT opt-in resume on their own.
 
 > *Note: This describes Vertex's socket-binding behavior (`listen_interfaces` /
 > `outgoing_interfaces` in libtorrent 2.1.3) and how to verify it; as stated in the MIT

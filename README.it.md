@@ -183,7 +183,9 @@ compila le dipendenze fissate in `Scripts/deps.env`; le build successive riusano
 - Quando il proxy SOCKS5 è abilitato, un riquadro dedicato mostra host e porta del proxy,
   evidenziando chiaramente eventuali errori di mancata connessione.
 - **Testa porta** verifica la raggiungibilità TCP tramite check-host.net; l'IP pubblico
-  viene inviato solo quando avvii il test. Il traffico UDP/uTP non è verificato.
+  viene inviato solo quando avvii il test. Il traffico UDP/uTP non è verificato. Con il proxy
+  SOCKS5 attivo il test è disattivato: se il traffico passa dal proxy, un controllo esterno di
+  questa porta non ha senso.
 - Se la porta risulta chiusa, abilita UPnP/NAT-PMP o inoltra TCP/UDP verso l'IP locale;
   controlla anche di non essere dietro CGNAT.
 - Con un'interfaccia associata il pannello mostra quell'indirizzo invece di quello della LAN
@@ -192,10 +194,9 @@ compila le dipendenze fissate in `Scripts/deps.env`; le build successive riusano
 
 ### Impostazioni
 
-- **Cartelle e Watch folder**: cartella di download e monitoraggio automatico dei file `.torrent` (solo file regolari fino a 10 MiB, escludendo symlink e file nascosti, con spostamento nel Cestino dopo l'importazione).
-- **Prestazioni e Velocità ridotta**: limiti globali di download/upload, coda dei torrent attivi, porta di ascolto e limiti temporanei alternativi (**Modalità velocità ridotta**, attivabile dalla barra dei menu o dal pulsante tartaruga nella barra inferiore).
-- **Rete**: DHT, PEX, LSD, UPnP/NAT-PMP, interruttore a caldo **Protocollo uTP** (con priorità `prefer_tcp` per tunnel VPN/WireGuard) e associazione all'interfaccia.
-- **Densità elenco e Barra dei menu**: righe Comode o Compatte persistite tra un avvio e l'altro e icona opzionale nella barra dei menu di macOS (**Mostra nella barra dei menu**).
+- **Cartelle**: cartella di download e **Cartella monitorata** per importare in automatico i file `.torrent` (solo file regolari fino a 10 MiB, escludendo symlink e file nascosti, con spostamento nel Cestino dopo l'importazione).
+- **Prestazioni**: limiti globali di download/upload, porta di ascolto, coda dei torrent attivi, connessioni massime con i peer e limiti temporanei alternativi (**Modalità velocità ridotta**, attivabile dalla barra dei menu o dal pulsante tartaruga nella barra inferiore).
+- **Rete**: DHT, PEX, LSD, UPnP/NAT-PMP, interruttore a caldo **Protocollo uTP** (con priorità `prefer_tcp` per tunnel VPN/WireGuard), associazione all'interfaccia e diagnostica rete.
 - **Proxy SOCKS5**: attiva e configura un proxy anonimo (host, porta e credenziali opzionali
   RFC 1929). Le credenziali vengono inviate quando il campo **Utente** è compilato: in quel
   caso il bridge usa il tipo `socks5_pw` di libtorrent; senza utente il proxy resta `socks5`.
@@ -213,10 +214,14 @@ compila le dipendenze fissate in `Scripts/deps.env`; le build successive riusano
   (`outgoing_interfaces`), e libtorrent rifiuta il traffico che arriva sulle altre
   interfacce. Togliendo l'associazione torna il comportamento predefinito su tutte le
   interfacce. Sono accettati solo indirizzi IPv4 letterali; se l'indirizzo sparisce mentre il
-  client è in esecuzione l'ascolto fallisce e la diagnostica spiega perché.
-- Avvio in pausa e sequenziale predefiniti per i nuovi torrent; le scelte nella finestra di
-  aggiunta restano valide solo per quel torrent.
-- Tema scuro, chiaro o di sistema.
+  client è in esecuzione l'ascolto fallisce e la diagnostica spiega perché (con il SOCKS5
+  attivo viene messa in pausa anche l'intera sessione; vedi sotto).
+- **Comportamento**: avvio in pausa e download sequenziale predefiniti per i nuovi torrent (le
+  scelte nella finestra di aggiunta valgono solo per quel torrent), **Ferma seed al rapporto**
+  (mette in pausa un torrent quando il rapporto di upload raggiunge il limite; `0` = mai),
+  notifiche di completamento e icona nella barra dei menu (**Mostra nella barra dei menu**).
+- **Aspetto**: tema scuro, chiaro o di sistema; righe dell'elenco Comode o Compatte.
+- **Informazioni**: versione e licenze open source.
 - DHT e LSD si applicano subito. Cambiare PEX ricrea la sessione libtorrent in background e
   ripristina i torrent attivi dal resume data. Porta e limiti vengono validati e i valori
   non validi vengono segnalati.
@@ -242,6 +247,11 @@ e `outgoing_interfaces = "<ipv4_associato>"`:
   l'indicatore della porta nella barra di stato diventa rosso e **Diagnostica rete (`⌘⇧D`)**
   mostra *"Non in ascolto"* / *"Ascolto non disponibile"* con l'errore del socket finché
   l'indirizzo del tunnel non torna attivo o l'impostazione non viene cambiata manualmente.
+- **Con il proxy SOCKS5 attivo** la protezione va oltre: quando l'indirizzo associato
+  sparisce, anche tra due poll e senza cambi di impostazioni, Vertex mette in pausa l'intera
+  sessione, chiude tutte le connessioni con i peer e spegne la DHT (che altrimenti
+  continuerebbe a risolvere i nodi di bootstrap con il resolver di sistema). Quando
+  l'indirizzo torna, sessione, torrent e DHT (se abilitata) ripartono da soli.
 
 > *Nota: quanto sopra descrive il comportamento di binding dei socket di Vertex
 > (`listen_interfaces` / `outgoing_interfaces` in libtorrent 2.1.3) e come verificarlo; come

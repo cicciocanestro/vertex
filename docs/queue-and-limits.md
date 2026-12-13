@@ -53,7 +53,7 @@ in coda appartiene al bucket in cui girerà (`Download` o `Seed`), così "In pau
   esposto. Se servirà, il bridge deve aggiungere il campo e la UI un drag.
 - I contatori dello snapshot contano i torrent in coda come `paused` (`active`/`paused_count`
   restano complementari); non c'è un contatore dedicato.
-- Sul track il pulsante di pausa, per un torrent in coda, significa **Escludi dalla coda**.
+- Sulla riga il pulsante di pausa, per un torrent in coda, significa **Escludi dalla coda**.
   Per avviare subito ignorando il limite è disponibile l'opzione **Avvia ora (ignora coda)** nel menu
   contestuale e nell'Inspector.
 - Il ricalcolo periodico di libtorrent resta a 30 s; il nudge copre i casi interattivi, ma un
