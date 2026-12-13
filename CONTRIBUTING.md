@@ -70,6 +70,14 @@ For changes to the bridge, threading or networking, also run
 If you add tests, update the test count cited in both READMEs: `check-docs.sh` will tell you
 which sentence to fix.
 
+## Maintenance
+
+Vertex 2.0 is stable and in maintenance mode. A change is in scope when it fixes a security
+problem, fixes a bug users can see, keeps Vertex working on a new macOS version or updates a
+pinned dependency. New features are not planned; Apple notarization and Intel Macs are out of
+scope for now. Security and user-visible bug fixes ship as patch releases (2.0.x); everything
+else waits for the next release.
+
 ## Releases
 
 Releases are built and published by CI from a version tag; the procedure is in section 5

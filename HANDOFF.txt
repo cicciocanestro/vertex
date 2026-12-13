@@ -91,6 +91,8 @@ Rete dietro CGNAT (WAN in `100.64.0.0/10`): il test porta su connessione diretta
 5. PROCEDURA PER UNA NUOVA RELEASE
 ----------------------------------
 
+Manutenzione: dalla 2.0.0 il progetto è stabile. Sono nel perimetro solo correzioni di sicurezza, bug visibili all'utente, compatibilità con le nuove versioni di macOS e aggiornamenti delle dipendenze fissate; nessuna nuova funzione. Notarizzazione Apple e Mac Intel per ora sono fuori dagli obiettivi.
+
 Versione: patch (X.Y.Z+1) solo per un bug che l'utente vede o per un problema di sicurezza; il resto si raggruppa nella release successiva. Esportare `VERSION=<X.Y.Z>` e `BUILD=<N>`.
 
 1. `main` pulito e allineato a `origin/main`.
