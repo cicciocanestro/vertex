@@ -462,8 +462,8 @@ Le build DEBUG offrono dati demo, cattura finestra e un toast di prova
 
 ## Contribuire
 
-Issue e pull request sono benvenute. Prima di aprire una PR esegui `./build.sh test` e
-mantieni allineati README e tabelle di localizzazione italiano/inglese.
+Issue e pull request sono benvenute. [CONTRIBUTING.md](CONTRIBUTING.md) (in inglese) elenca le
+regole che una modifica deve rispettare e i controlli da eseguire prima di aprire una PR.
 
 ## Changelog
 

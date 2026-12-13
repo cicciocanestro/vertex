@@ -453,8 +453,8 @@ DEBUG builds provide demo data, window capture and a sample actionable toast
 
 ## Contributing
 
-Issues and pull requests are welcome. Before opening a PR, run `./build.sh test` and keep
-the English and Italian README/localization tables in sync.
+Issues and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) lists the rules a change
+must respect and the checks to run before opening a PR.
 
 ## Changelog
 
