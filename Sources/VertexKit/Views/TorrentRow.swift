@@ -99,6 +99,10 @@ struct TorrentListView: View {
     }
 
     var body: some View {
+        // Only the selected rows that are still listed count as "the
+        // selection" for row actions: `selectedIDs` can still hold a torrent
+        // that left the filtered list because its state changed.
+        let visibleSelection = TorrentListSelection.visibleSelection(in: torrents, selectedIDs: selectedIDs)
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: density.rowSpacing) {
@@ -108,7 +112,8 @@ struct TorrentListView: View {
                             engine: engine,
                             torrent: torrent,
                             selected: isSelected,
-                            multiSelectionCount: isSelected ? selectedIDs.count : 1,
+                            multiSelectionCount: isSelected ? visibleSelection.count : 1,
+                            selectionBatch: isSelected ? visibleSelection : [],
                             density: density,
                             onSelect: { command, shift in
                                 navigationHeadID.value = torrent.id
@@ -116,14 +121,14 @@ struct TorrentListView: View {
                                 listFocused = true
                             },
                             onDeleteWithFiles: {
-                                if isSelected && selectedIDs.count > 1 {
-                                    onDeleteSelection(engine.selectedTorrents)
+                                if isSelected && visibleSelection.count > 1 {
+                                    onDeleteSelection(visibleSelection)
                                 } else {
                                     onDeleteSelection([torrent])
                                 }
                             },
                             onEditLimits: {
-                                onEditLimits(isSelected && selectedIDs.count > 1 ? engine.selectedTorrents : [torrent])
+                                onEditLimits(isSelected && visibleSelection.count > 1 ? visibleSelection : [torrent])
                             }
                         )
                         .id(torrent.id)
@@ -189,6 +194,9 @@ struct TorrentRow: View {
     let torrent: Torrent
     let selected: Bool
     var multiSelectionCount: Int = 1
+    /// The visible, selected torrents the multi-selection menu acts on. Empty
+    /// outside a multi-selection.
+    var selectionBatch: [Torrent] = []
     var density: ListDensity = .comfortable
     let onSelect: (_ command: Bool, _ shift: Bool) -> Void
     let onDeleteWithFiles: () -> Void
@@ -447,7 +455,7 @@ struct TorrentRow: View {
         }
         .contextMenu {
             if selected && multiSelectionCount > 1 {
-                let batch = engine.selectedTorrents
+                let batch = selectionBatch.isEmpty ? engine.selectedTorrents : selectionBatch
                 Button(LF("Riprendi selezionati (%ld)", batch.count)) {
                     engine.resume(batch)
                 }

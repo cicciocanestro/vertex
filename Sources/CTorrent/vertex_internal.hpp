@@ -325,6 +325,8 @@ void invalidate_status_cache(vt_session* session, lt::torrent_handle const& hand
 void drop_all_peer_connections(vt_session* session);
 void reannounce_active_torrents(vt_session* session);
 void enforce_bound_proxy_guard(vt_session* session);
+bool dht_effectively_enabled(vt_session const* session);
+void restore_dht_after_guard(vt_session* session);
 void reset_portmap_state(vt_session* session);
 void apply_link_settings(lt::settings_pack& settings, int download_limit_bytes, int upload_limit_bytes, int enable_dht, int enable_upnp, int enable_lsd);
 bool configure_proxy_pack(vt_session* session, lt::settings_pack& settings, int proxy_type, const char* hostname, int port, const char* username, const char* password, const char** out_error = nullptr, int* out_error_code = nullptr);

@@ -14,6 +14,62 @@ enum ProxyPasswordStorageTests {
     static func runAll() {
         print("\n\u{001B}[1m[Suite: ProxyPasswordStorageTests]\u{001B}[0m")
 
+        TestRunner.run("PendingProxyPassword: la modifica non ancora salvata viene persistita all'uscita") {
+            try onMain {
+                PendingProxyPassword.reset()
+                defer { PendingProxyPassword.reset() }
+
+                var saved: [String] = []
+                // Nothing typed: nothing to write, and the quit is not blocked.
+                try TestRunner.assertTrue(
+                    PendingProxyPassword.flushForTermination {
+                        saved.append($0)
+                        return true
+                    })
+                try TestRunner.assertEqual(saved, [])
+
+                // Two keystrokes; the save of the older one finishing must not
+                // forget the newer edit.
+                PendingProxyPassword.record("abc")
+                PendingProxyPassword.record("abcd")
+                PendingProxyPassword.clear(ifStill: "abc")
+                try TestRunner.assertEqual(PendingProxyPassword.value, "abcd")
+
+                try TestRunner.assertTrue(
+                    PendingProxyPassword.flushForTermination {
+                        saved.append($0)
+                        return true
+                    })
+                try TestRunner.assertEqual(saved, ["abcd"])
+                try TestRunner.assertNil(PendingProxyPassword.value)
+
+                // A failed write stays pending instead of being dropped.
+                PendingProxyPassword.record("x")
+                try TestRunner.assertFalse(PendingProxyPassword.flushForTermination { _ in false })
+                try TestRunner.assertEqual(PendingProxyPassword.value, "x")
+
+                // Clearing the password is an edit too: the empty string is saved.
+                PendingProxyPassword.record("")
+                try TestRunner.assertTrue(
+                    PendingProxyPassword.flushForTermination {
+                        saved.append($0)
+                        return true
+                    })
+                try TestRunner.assertEqual(saved, ["abcd", ""])
+                try TestRunner.assertNil(PendingProxyPassword.value)
+
+                // Once the normal save has finished there is nothing left to do.
+                PendingProxyPassword.record("done")
+                PendingProxyPassword.clear(ifStill: "done")
+                try TestRunner.assertTrue(
+                    PendingProxyPassword.flushForTermination {
+                        saved.append($0)
+                        return true
+                    })
+                try TestRunner.assertEqual(saved, ["abcd", ""])
+            }
+        }
+
         TestRunner.run("ProxyPassword: file 0600 selezionato dalla preferenza") {
             let defaults = Preferences.userDefaults
             let previous = defaults.object(forKey: PrefKey.proxyPasswordInFile)

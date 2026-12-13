@@ -6,6 +6,7 @@
 // harness (Fuzz/strings_fuzzer.cpp) without pulling the engine.
 
 #include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -300,6 +301,20 @@ inline std::string normalized_save_path(
     }
 
     return candidate.empty() ? (trimmed_fallback.empty() ? fallback : trimmed_fallback) : candidate;
+}
+
+/// Seconds left to download `remaining_bytes` at `payload_rate` bytes/s, rounded
+/// UP. -1 means "unknown" (no transfer in progress); 0 only ever means "nothing
+/// left". Truncating division would report 0 s for the last fraction of a
+/// second of a download, which the UI shows as "Completato" on a torrent that
+/// is still downloading.
+inline std::int64_t estimate_eta_seconds(std::int64_t remaining_bytes, std::int64_t payload_rate) noexcept
+{
+    if (payload_rate <= 0)
+        return -1;
+    if (remaining_bytes <= 0)
+        return 0;
+    return remaining_bytes / payload_rate + ((remaining_bytes % payload_rate) != 0 ? 1 : 0);
 }
 
 } // namespace vertex

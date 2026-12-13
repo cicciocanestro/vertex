@@ -78,9 +78,7 @@ int vt_apply_settings_ex(vt_session* session,
                 session->upnp_enabled = enable_upnp != 0;
                 reset_portmap_state(session);
             }
-            bool const effective_dht = session->dht_enabled
-                && ((session->proxy_type == 0) || session->proxy_allow_dht)
-                && !session->proxy_config_guard_paused;
+            bool const effective_dht = dht_effectively_enabled(session);
             bool const effective_upnp = (enable_upnp != 0)
                 && (session->proxy_type == 0)
                 && !session->proxy_config_guard_paused;

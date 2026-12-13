@@ -102,6 +102,11 @@ char* vt_json_escape(const char* input)
     }
 }
 
+long long vt_eta_seconds(long long remaining_bytes, long long payload_rate)
+{
+    return static_cast<long long>(vertex::estimate_eta_seconds(remaining_bytes, payload_rate));
+}
+
 int vt_is_valid_utf8(const char* input)
 {
     if (!input)

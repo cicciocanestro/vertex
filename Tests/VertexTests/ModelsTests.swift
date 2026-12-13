@@ -695,6 +695,35 @@ enum ModelsTests {
             try TestRunner.assertEqual(all.anchorID, "t2")
         }
 
+        TestRunner.run("TorrentListSelection: la selezione dei comandi di riga ignora i torrent non più visibili") {
+            let visible = [
+                Torrent.test(id: "t1", name: "uno"),
+                Torrent.test(id: "t2", name: "due"),
+                Torrent.test(id: "t3", name: "tre"),
+            ]
+
+            // t9 left the filtered list (e.g. it finished while "In download"
+            // was active) but is still in the engine's selection.
+            let selected = TorrentListSelection.visibleSelection(
+                in: visible, selectedIDs: ["t3", "t1", "t9"])
+            try TestRunner.assertEqual(selected.map(\.id), ["t1", "t3"], "Ordine di lista, senza t9")
+
+            // Only one visible row left: the row action must treat it as a
+            // single selection, not as a batch that includes an invisible torrent.
+            let single = TorrentListSelection.visibleSelection(in: visible, selectedIDs: ["t2", "t9"])
+            try TestRunner.assertEqual(single.map(\.id), ["t2"])
+
+            try TestRunner.assertTrue(
+                TorrentListSelection.visibleSelection(in: visible, selectedIDs: []).isEmpty,
+                "Nessuna selezione")
+            try TestRunner.assertTrue(
+                TorrentListSelection.visibleSelection(in: visible, selectedIDs: ["t9"]).isEmpty,
+                "Selezione fuori dalla lista")
+            try TestRunner.assertTrue(
+                TorrentListSelection.visibleSelection(in: [], selectedIDs: ["t1"]).isEmpty,
+                "Lista vuota")
+        }
+
         TestRunner.run("Snapshot: coda degli errori asincroni") {
             let json = """
                 {

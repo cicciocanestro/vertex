@@ -84,6 +84,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         MainActor.assumeIsolated {
+            // A password typed just before quitting may still be waiting for
+            // the Settings sheet's debounce: hiding the windows does not run
+            // the sheet's own flush.
+            PendingProxyPassword.flushForTermination()
             for window in sender.windows {
                 window.orderOut(nil)
             }

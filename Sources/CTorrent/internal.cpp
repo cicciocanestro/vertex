@@ -452,6 +452,60 @@ void reannounce_active_torrents(vt_session* session);
 // semantics explicitly by pausing the libtorrent session whenever the bound
 // local address is absent (or when proxy_config_guard_paused is active), and
 // resuming only when all fail-closed guards are clear.
+// Single source of truth for "may libtorrent's DHT node run right now?".
+// Every path that writes enable_dht (session creation, settings pass, proxy
+// pass, guard recovery) goes through it, so none of them can switch the DHT
+// on while the fail-closed guard is holding the session. With SOCKS5 active
+// and a bound interface, libtorrent resolves the DHT bootstrap nodes with the
+// system resolver: that must not happen while the interface is absent or the
+// session is guard-paused. Without a proxy the bound interface is not a
+// reason to stop the DHT (libtorrent already refuses to use an absent
+// address), so a VPN-only setup keeps its previous behaviour.
+bool dht_effectively_enabled(vt_session const* session)
+{
+    if (!session || !session->dht_enabled)
+        return false;
+    if (session->proxy_config_guard_paused)
+        return false;
+    if (session->proxy_type == 1)
+    {
+        if (!session->proxy_allow_dht)
+            return false;
+        if (!session->bind_address.empty()
+            && (session->session_guard_paused || session->bound_interface_down
+                || !is_local_address_present(session->bind_address)))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+// The settings passes above keep the DHT off while the guard holds the
+// session; when the guard clears nothing else would turn it back on until the
+// next settings change.
+void restore_dht_after_guard(vt_session* session)
+{
+    if (!session || !session->session)
+        return;
+    bool const want = dht_effectively_enabled(session);
+    try
+    {
+        auto const current = session->session->get_settings();
+        if (current.get_bool(lt::settings_pack::enable_dht) != want)
+        {
+            lt::settings_pack pack;
+            pack.set_bool(lt::settings_pack::enable_dht, want);
+            session->session->apply_settings(pack);
+        }
+    }
+    catch (...)
+    {
+    }
+    if (!want)
+        session->dht_nodes = 0;
+}
+
 void enforce_bound_proxy_guard(vt_session* session)
 {
     if (!session || !session->session)
@@ -496,6 +550,7 @@ void enforce_bound_proxy_guard(vt_session* session)
     {
         session->session->resume();
         session->session_guard_paused = false;
+        restore_dht_after_guard(session);
         reannounce_active_torrents(session);
     }
 }
@@ -605,7 +660,7 @@ bool configure_proxy_pack(vt_session* session,
         // DHT is disabled by default (libtorrent resolves dht_bootstrap_nodes
         // via the system DNS resolver even with proxy_hostnames and
         // anonymous_mode), unless the user explicitly opts in via proxy_allow_dht.
-        bool const allow_dht_over_proxy = session->dht_enabled && session->proxy_allow_dht;
+        bool const allow_dht_over_proxy = dht_effectively_enabled(session);
         settings.set_bool(lt::settings_pack::enable_dht, allow_dht_over_proxy);
         settings.set_bool(lt::settings_pack::enable_upnp, false);
         settings.set_bool(lt::settings_pack::enable_natpmp, false);
@@ -942,8 +997,8 @@ void append_torrent_json(std::ostringstream& out,
     std::int64_t eta = -1;
     if (reported_finished || reported_seeding)
         eta = 0;
-    else if (status.download_payload_rate > 0)
-        eta = remaining / status.download_payload_rate;
+    else
+        eta = vertex::estimate_eta_seconds(remaining, status.download_payload_rate);
 
     std::int64_t const uploaded_bytes = (std::max)(
         std::int64_t(0),

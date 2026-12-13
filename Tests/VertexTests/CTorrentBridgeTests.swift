@@ -794,12 +794,67 @@ enum CTorrentBridgeTests {
             try sessionCountersShape()
         }
 
+        TestRunner.run("Bridge: DHT spento con proxy, opt-in e interfaccia associata assente") {
+            let port = Int32(try TestsSupport.freeTCPPort())
+            try withRawSession(port: port) { session, _, _, _ in
+                let proxied = "127.0.0.1".withCString { host in
+                    vt_apply_proxy_settings(session, 1, host, 1080, nil, nil)
+                }
+                try TestRunner.assertEqual(proxied, 0)
+                try TestRunner.assertEqual(vt_set_proxy_allow_dht(session, 1), 0)
+
+                // Proxy + opt-in + bound address that is not local: neither the
+                // first settings pass nor a later one (only the limit changes)
+                // may start the DHT node while the guard holds the session.
+                for downloadLimit: Int32 in [0, 1024] {
+                    let applied = "203.0.113.9".withCString { bind in
+                        vt_apply_settings_ex(session, port, downloadLimit, 0, 1, 0, 0, bind)
+                    }
+                    try TestRunner.assertEqual(applied, 0)
+                    try TestRunner.assertEqual(
+                        vt_dht_enabled(session),
+                        0,
+                        "Il DHT non deve partire con proxy attivo e interfaccia associata assente"
+                    )
+                }
+
+                // The interface is back: the guard clears and the DHT returns
+                // without needing another settings change.
+                let recovered = "127.0.0.1".withCString { bind in
+                    vt_apply_settings_ex(session, port, 0, 0, 1, 0, 0, bind)
+                }
+                try TestRunner.assertEqual(recovered, 0)
+                try TestsSupport.waitFor("DHT riacceso dopo il ripristino dell'interfaccia", timeout: 5) {
+                    vt_dht_enabled(session) == 1
+                }
+            }
+        }
+
         TestRunner.run("Bridge: DHT announce e re-bootstrap rispettano lo stato del nodo") {
             try dhtActions()
         }
 
         TestRunner.run("Bridge: vt_set_connections_limit applica il nuovo tetto") {
             try connectionsLimitSetter()
+        }
+
+        TestRunner.run("Bridge: l'ETA è arrotondato per eccesso e 0 significa solo «niente da scaricare»") {
+            // Less than one second of data left: must not be reported as 0 s,
+            // which the UI renders as "Completato" on an unfinished torrent.
+            try TestRunner.assertEqual(vt_eta_seconds(1, 1_000_000), 1)
+            try TestRunner.assertEqual(vt_eta_seconds(999_999, 1_000_000), 1)
+            try TestRunner.assertEqual(vt_eta_seconds(1_000_000, 1_000_000), 1)
+            try TestRunner.assertEqual(vt_eta_seconds(1_000_001, 1_000_000), 2)
+            try TestRunner.assertEqual(vt_eta_seconds(0, 1_000_000), 0, "Niente da scaricare")
+            try TestRunner.assertEqual(vt_eta_seconds(-5, 1_000_000), 0, "Residuo negativo = niente da scaricare")
+            try TestRunner.assertEqual(vt_eta_seconds(500, 0), -1, "Senza trasferimento l'ETA è sconosciuto")
+            try TestRunner.assertEqual(vt_eta_seconds(500, -3), -1)
+            try TestRunner.assertEqual(vt_eta_seconds(Int64.max, 1), Int64.max, "Nessun overflow")
+            try TestRunner.assertEqual(Fmt.eta(vt_eta_seconds(1, 1_000_000)), Fmt.eta(1))
+            try TestRunner.assertTrue(
+                Fmt.eta(vt_eta_seconds(1, 1_000_000)) != Fmt.eta(0),
+                "Un torrent con dati mancanti non deve mostrare l'etichetta di completamento"
+            )
         }
 
         TestRunner.run("Bridge: il peer fingerprint deriva dalla versione") {

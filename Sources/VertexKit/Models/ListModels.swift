@@ -221,6 +221,18 @@ package enum TorrentListSelection {
         return State(selectedIDs: kept, anchorID: nextAnchor)
     }
 
+    /// The selected torrents that are in the visible list, in list order.
+    ///
+    /// A torrent can leave the visible list without any filter or search change
+    /// (it finishes while "Downloading" is selected), and `pruned` only runs on
+    /// those changes. A batch action started from a row (pause, limits, remove)
+    /// must act on what the user can see, never on rows that are no longer
+    /// listed.
+    package static func visibleSelection(in visible: [Torrent], selectedIDs: Set<String>) -> [Torrent] {
+        guard !selectedIDs.isEmpty else { return [] }
+        return visible.filter { selectedIDs.contains($0.id) }
+    }
+
     package static func selectAll(in visibleIDs: [String], currentAnchor: String?) -> State {
         guard !visibleIDs.isEmpty else { return State() }
         let anchor =

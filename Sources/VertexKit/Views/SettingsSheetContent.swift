@@ -221,6 +221,8 @@ extension SettingsSheet {
     /// Coalesces keychain writes while the user types.
     func scheduleProxyPasswordSave() {
         ProxyPasswordSaveRegistry.recordEdit(for: proxyPasswordDirty)
+        // Survives the sheet: quitting must still persist what was just typed.
+        PendingProxyPassword.record(proxyPasswordValue.value)
         proxyPasswordSaveTask.value?.cancel()
 
         let password = proxyPasswordValue
@@ -244,6 +246,7 @@ extension SettingsSheet {
                 generation: savedGeneration,
                 succeeded: saved
             )
+            if saved { PendingProxyPassword.clear(ifStill: value) }
             engine.applySettingsNow()
             if !saved {
                 engine.showToast(
@@ -271,6 +274,7 @@ extension SettingsSheet {
             let saved = await Task.detached(priority: .userInitiated) {
                 Preferences.setProxyPassword(value)
             }.value
+            if saved { PendingProxyPassword.clear(ifStill: value) }
             if !saved {
                 engine.showToast(
                     inFile

@@ -260,6 +260,12 @@ int vt_is_valid_utf8(const char* input);
    malloc'd string to free with vt_free_string. */
 char* vt_peer_fingerprint_for_version(const char* version);
 
+/* Seconds left to download remaining_bytes at payload_rate bytes per second,
+   rounded up (the value the snapshot reports as "eta"). Returns -1 when
+   payload_rate <= 0 (unknown) and 0 only when nothing is left. Exposed so the
+   rounding can be tested without a live transfer. */
+long long vt_eta_seconds(long long remaining_bytes, long long payload_rate);
+
 void vt_free_string(char* value);
 
 #ifdef __cplusplus
