@@ -43,7 +43,29 @@ brew upgrade --cask cicciocanestro/tap/vertex   # in seguito, per aggiornare
 ### DMG diretta
 
 [**Scarica l'ultima DMG**](https://github.com/cicciocanestro/vertex/releases/latest), aprila e
-trascina **Vertex** in **Applicazioni**. Verificala con il checksum pubblicato:
+trascina **Vertex** in **Applicazioni**.
+
+### Verificare il download
+
+Vertex non è notarizzato da Apple, quindi la fiducia deve venire da altro: ogni DMG di
+release è compilata dalla CI pubblica di questo repository e GitHub firma per lei
+un'[attestazione di provenienza](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations).
+Con la [GitHub CLI](https://cli.github.com) (autenticata con `gh auth login`) puoi verificare
+che il file scaricato sia esattamente quello compilato dal workflow CI a partire da un tag di
+questo repository, e che non sia stato alterato o ricompilato altrove:
+
+```bash
+gh attestation verify Vertex-*.dmg --repo cicciocanestro/vertex \
+  --signer-workflow cicciocanestro/vertex/.github/workflows/ci.yml
+```
+
+L'output indica il commit e il tag da cui proviene la DMG. Aggiungi
+`--source-ref refs/tags/v<versione>` per vincolare anche la release esatta. Con
+l'installazione via Cask, la DMG scaricata si trova in
+`$(brew --cache --cask cicciocanestro/tap/vertex)`.
+
+Il checksum pubblicato è un controllo di integrità più rapido, ma sta nella stessa pagina di
+release della DMG: dimostra che il download è integro, non da dove proviene:
 
 ```bash
 shasum -a 256 -c Vertex-*.dmg.sha256
@@ -60,8 +82,8 @@ Le release sono firmate con un'identità self-signed stabile ma **non sono ancor
 notarizzate**, quindi al primo avvio macOS può bloccare l'app. Fai clic destro su **Vertex**
 nel Finder e scegli **Apri**, oppure usa **Impostazioni di Sistema → Privacy e Sicurezza →
 Apri comunque**. Il Cask Homebrew rimuove l'attributo di quarantena durante l'installazione e
-salta questa richiesta. Ogni release include un'attestazione di provenienza GitHub e un
-checksum SHA-256; i dettagli sono in [DMG e release](#dmg-e-release).
+salta questa richiesta. Per controllare che una release provenga davvero da questo
+repository, vedi [Verificare il download](#verificare-il-download).
 
 ## Caratteristiche
 
@@ -105,8 +127,7 @@ checksum SHA-256; i dettagli sono in [DMG e release](#dmg-e-release).
   `⇧`-clic, `⌘A`) con azioni in blocco.
 - **Icona nella barra dei menu** con velocità live, Pausa/Riprendi tutti e modalità Tartaruga.
 - Onboarding al primo avvio, toast con azione, navigazione da tastiera.
-- Notifiche a download completato (richiedono un bundle firmato con Developer ID, quindi non
-  sono attive nelle release attuali).
+- Notifiche di macOS opzionali a download completato.
 - Bundle autosufficiente: libtorrent e OpenSSL sono inclusi nell'app.
 
 ## Compilazione dai sorgenti

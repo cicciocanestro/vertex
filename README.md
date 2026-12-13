@@ -43,7 +43,28 @@ brew upgrade --cask cicciocanestro/tap/vertex   # later, to update
 ### Direct DMG
 
 [**Download the latest DMG**](https://github.com/cicciocanestro/vertex/releases/latest), open
-it and drag **Vertex** into **Applications**. Verify it with the published checksum:
+it and drag **Vertex** into **Applications**.
+
+### Verify the download
+
+Vertex is not notarized by Apple, so the trust has to come from somewhere else: every
+release DMG is built by this repository's public CI, and GitHub signs a
+[build-provenance attestation](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations)
+for it. With the [GitHub CLI](https://cli.github.com) (logged in with `gh auth login`) you can
+check that the file you downloaded is exactly what the CI workflow built from a tag of this
+repository, and was not altered or rebuilt elsewhere:
+
+```bash
+gh attestation verify Vertex-*.dmg --repo cicciocanestro/vertex \
+  --signer-workflow cicciocanestro/vertex/.github/workflows/ci.yml
+```
+
+The output names the commit and tag the DMG came from. Add
+`--source-ref refs/tags/v<version>` to also pin the exact release. For a cask install, the
+downloaded DMG is at `$(brew --cache --cask cicciocanestro/tap/vertex)`.
+
+The published checksum is a quicker integrity check, but it comes from the same release page
+as the DMG, so it proves the download is intact, not where it came from:
 
 ```bash
 shasum -a 256 -c Vertex-*.dmg.sha256
@@ -59,9 +80,8 @@ shasum -a 256 -c Vertex-*.dmg.sha256
 Releases are signed with a stable self-signed identity but are **not notarized** yet, so on
 first launch macOS may block the app. Right-click **Vertex** in Finder and choose **Open**, or
 use **System Settings → Privacy & Security → Open Anyway**. The Homebrew cask clears the
-quarantine attribute during installation, so it skips this prompt. Every release ships with a
-GitHub build-provenance attestation and a SHA-256 checksum; see
-[DMG and release](#dmg-and-release) for details.
+quarantine attribute during installation, so it skips this prompt. To check that a release
+really comes from this repository, see [Verify the download](#verify-the-download).
 
 ## Features
 
@@ -102,7 +122,7 @@ GitHub build-provenance attestation and a SHA-256 checksum; see
   `⌘A`) with batch actions.
 - **Menu bar item** with live speeds, pause/resume all and Turtle mode.
 - First-run onboarding, actionable toasts, keyboard navigation.
-- Completion notifications (require a Developer ID-signed build, so not in current releases).
+- Optional macOS notifications when a download completes.
 - Self-contained bundle: libtorrent and OpenSSL are included in the app.
 
 ## Build from source
