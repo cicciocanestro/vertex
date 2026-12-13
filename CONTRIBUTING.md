@@ -34,7 +34,7 @@ the full list live in [`HANDOFF.txt`](HANDOFF.txt) (Italian), the
 **Network safety**
 
 - SOCKS5 and interface binding never degrade to a direct connection. Under SOCKS5,
-  UPnP/NAT-PMP stay off and DHT stays off unless the user opts in. A change that touches
+  UPnP/NAT-PMP and LSD stay off and DHT stays off unless the user opts in. A change that touches
   `applySettings`, proxy or bind handling must keep the leak tests in
   `Tests/VertexTests/NetworkLeakTests.swift` green.
 - Sensitive files (`.resume`, the proxy password, watch-folder imports) are opened without

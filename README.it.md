@@ -93,7 +93,7 @@ repository, vedi [Verificare il download](#verificare-il-download).
   traffico esce solo da lì; se l'indirizzo sparisce il motore si ferma invece di ripiegare.
 - **Proxy SOCKS5 fail-closed** (es. Tor su `127.0.0.1:9050` o il proxy di una VPN), con
   autenticazione opzionale salvata nel Portachiavi. Attiva `anonymous_mode` rigoroso, spegne
-  UPnP/NAT-PMP e tiene il DHT spento salvo opt-in per proxy con `UDP ASSOCIATE`. Sui cambi
+  UPnP/NAT-PMP e la scoperta locale dei peer (LSD) e tiene il DHT spento salvo opt-in per proxy con `UDP ASSOCIATE`. Sui cambi
   validi di rete o proxy chiude le connessioni aperte e ri-annuncia i torrent attivi.
 - **Diagnostica rete** (`⌘⇧D`): checklist di stato, porta effettiva, IP locale, stato di proxy
   e mapping, test di raggiungibilità TCP.
@@ -204,8 +204,8 @@ compila le dipendenze fissate in `Scripts/deps.env`; le build successive riusano
   locale `0600`, per chi non vuole i prompt del Portachiavi dopo gli aggiornamenti. Attivare o
   cambiare il proxy chiude le connessioni aperte prima della modifica e ri-annuncia subito i
   torrent attivi sui cambi validi.
-  Tutto il traffico verso tracker e peer passa dal proxy, mentre UPnP/NAT-PMP viene disattivato
-  sul router locale e il DHT resta spento salvo abilitazione esplicita per proxy compatibili con
+  Tutto il traffico verso tracker e peer passa dal proxy, mentre UPnP/NAT-PMP sul router locale e la scoperta locale
+  dei peer (LSD) vengono disattivati e il DHT resta spento salvo abilitazione esplicita per proxy compatibili con
   `UDP ASSOCIATE`. Un badge dedicato nella barra di stato (`SOCKS5`) ne monitora la raggiungibilità
   in tempo reale: verde menta quando è attivo, rosso corallo `[!]` quando il proxy non risponde.
 - **Interfaccia di rete**: vincolando il client a un indirizzo IPv4 locale (per esempio
@@ -439,7 +439,7 @@ locale prima di poter fermare una release (`VERTEX_WARNINGS_AS_ERRORS=0` lo disa
 toolchain locale). La CI carica entrambi, tratta ogni warning del compilatore come errore,
 impone una soglia di copertura (70% delle regioni, alzata man mano che la suite cresce),
 esegue la suite sotto ThreadSanitizer e AddressSanitizer e fa fuzzing di escaping JSON e
-validazione UTF-8 dello snapshot su ogni build non di release. La suite (204 test) copre
+validazione UTF-8 dello snapshot su ogni build non di release. La suite (206 test) copre
 formattatori, decodifica snapshot JSON, modelli, preferenze, lo storage della password
 SOCKS5 (sia Portachiavi sia backend file `0600`, contro un Portachiavi finto), isolamento
 nel Cestino della Watch Folder, controller menu bar, limiti di velocità ridotta, limiti di

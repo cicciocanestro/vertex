@@ -37,9 +37,9 @@ jobs:
           python3 -m py_compile Scripts/geoip-encode.py
 
       - name: ShellCheck
-        # Errors only: the scripts are not lint-clean at warning level yet, and a
-        # release must not be blocked by style findings.
-        run: shellcheck -S error build.sh Scripts/*.sh Scripts/lib/*.sh
+        # Warnings and errors: the scripts are clean at this level. Info and
+        # style findings are not enforced, so they cannot block a release.
+        run: shellcheck -S warning build.sh Scripts/*.sh Scripts/lib/*.sh
 
   fuzz:
     name: Fuzz string escaping

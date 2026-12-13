@@ -53,6 +53,7 @@ vt_session* vt_session_create_configured_v4(const char* download_dir,
         }
         session->dht_enabled = enable_dht != 0;
         session->upnp_enabled = enable_upnp != 0;
+        session->lsd_enabled = enable_lsd != 0;
         session->utp_enabled = enable_utp != 0;
         session->proxy_allow_dht = enable_proxy_dht != 0;
 
@@ -112,10 +113,9 @@ vt_session* vt_session_create_configured_v4(const char* download_dir,
         {
             settings.set_str(lt::settings_pack::outgoing_interfaces, session->bind_address);
         }
-        bool const effective_dht = session->dht_enabled
-            && ((proxy_type != 1) || session->proxy_allow_dht);
-        apply_link_settings(settings, download_limit_bytes, upload_limit_bytes,
-                            effective_dht ? 1 : 0, enable_upnp, enable_lsd);
+        // proxy_type is still 0 here: with SOCKS5, configure_proxy_pack below
+        // rewrites the link features for the proxy before the session starts.
+        apply_link_settings(settings, session.get(), download_limit_bytes, upload_limit_bytes);
         settings.set_bool(lt::settings_pack::enable_outgoing_utp, session->utp_enabled);
         settings.set_bool(lt::settings_pack::enable_incoming_utp, session->utp_enabled);
         settings.set_int(lt::settings_pack::mixed_mode_algorithm, lt::settings_pack::prefer_tcp);

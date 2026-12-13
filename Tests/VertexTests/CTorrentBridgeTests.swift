@@ -838,6 +838,10 @@ enum CTorrentBridgeTests {
             try runtimeInterfaceLossStopsDHT()
         }
 
+        TestRunner.run("Bridge: la LSD resta spenta con SOCKS5 e nel fail-close del proxy") {
+            try lsdStaysOffOutsideClearnet()
+        }
+
         TestRunner.run("Bridge: vt_set_connections_limit applica il nuovo tetto") {
             try connectionsLimitSetter()
         }
@@ -2158,6 +2162,96 @@ enum CTorrentBridgeTests {
             "Al ritorno dell'interfaccia la DHT deve ripartire"
         )
         try TestRunner.assertEqual(try Self.decodeSnapshot(session).listenError, "")
+    }
+
+    /// LSD multicasts the infohashes on the physical LAN: it must follow the
+    /// same fail-closed decision as DHT and UPnP on every path that writes it.
+    private static func lsdStaysOffOutsideClearnet() throws {
+        let workspace = try IntegrationWorkspace()
+        defer { workspace.cleanup() }
+        let download = try workspace.directory("downloads")
+        let resume = try workspace.directory("resume")
+        let port = Int32(try TestsSupport.freeTCPPort())
+        // Nothing listens here: the proxy only has to be configured, not used.
+        let proxyPort = Int32(try TestsSupport.freeTCPPort())
+
+        try TestRunner.assertEqual(vt_lsd_enabled(nil), -1)
+
+        func makeSession(proxyType: Int32) -> OpaquePointer? {
+            var errPtr: UnsafeMutablePointer<CChar>?
+            defer { if let errPtr { vt_free_string(errPtr) } }
+            return download.path.withCString { dlPath in
+                resume.path.withCString { resPath in
+                    "127.0.0.1".withCString { proxyHost in
+                        vt_session_create_configured_v4(
+                            dlPath,
+                            resPath,
+                            port,
+                            0,
+                            0,
+                            0,
+                            0,
+                            1,  // enable_lsd
+                            0,
+                            0,
+                            nil,
+                            proxyType,
+                            proxyType == 1 ? proxyHost : nil,
+                            proxyType == 1 ? proxyPort : 0,
+                            nil,
+                            nil,
+                            0,
+                            0,
+                            400,
+                            nil,
+                            &errPtr
+                        )
+                    }
+                }
+            }
+        }
+
+        // Cold start behind SOCKS5: LSD never starts, whatever the preference.
+        do {
+            let session = try TestRunner.assertNotNil(makeSession(proxyType: 1))
+            defer { vt_session_destroy(session) }
+            try TestRunner.assertEqual(vt_lsd_enabled(session), 0, "LSD spenta all'avvio con SOCKS5")
+        }
+
+        let session = try TestRunner.assertNotNil(makeSession(proxyType: 0))
+        defer { vt_session_destroy(session) }
+        try TestRunner.assertEqual(vt_lsd_enabled(session), 1, "Senza proxy la preferenza LSD vale")
+
+        // Fail-close from clearnet: the proxy type goes back to none, LSD must not stay on.
+        "Host proxy non valido".withCString { reason in
+            vt_fail_close_proxy_ex(session, Int32(VT_ERR_PROXY_HOST_INVALID), reason)
+        }
+        try TestRunner.assertEqual(vt_lsd_enabled(session), 0, "Il fail-close del proxy deve spegnere la LSD")
+        try TestRunner.assertEqual(
+            vt_apply_settings_ex(session, port, 0, 0, 0, 0, 1, nil), 0
+        )
+        try TestRunner.assertEqual(
+            vt_lsd_enabled(session), 0,
+            "Un pass delle impostazioni non deve riaccendere la LSD durante il fail-close"
+        )
+
+        // A valid "no proxy" configuration clears the guard and restores the preference.
+        try TestRunner.assertEqual(vt_apply_proxy_settings(session, 0, nil, 0, nil, nil), 0)
+        try TestRunner.assertEqual(vt_lsd_enabled(session), 1, "Senza guardia la LSD torna attiva")
+
+        // Runtime switch to SOCKS5, then a settings pass that asks for LSD again.
+        let applied = "127.0.0.1".withCString { host in
+            vt_apply_proxy_settings(session, 1, host, proxyPort, nil, nil)
+        }
+        try TestRunner.assertEqual(applied, 0)
+        try TestRunner.assertEqual(vt_lsd_enabled(session), 0, "Attivare SOCKS5 deve spegnere la LSD")
+        try TestRunner.assertEqual(
+            vt_apply_settings_ex(session, port, 0, 0, 0, 0, 1, nil), 0
+        )
+        try TestRunner.assertEqual(vt_lsd_enabled(session), 0, "Con SOCKS5 la preferenza LSD è ignorata")
+
+        try TestRunner.assertEqual(vt_apply_proxy_settings(session, 0, nil, 0, nil, nil), 0)
+        try TestRunner.assertEqual(vt_lsd_enabled(session), 1, "Togliere il proxy ripristina la LSD")
     }
 
     private static func utpTransportConfiguration() throws {

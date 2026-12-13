@@ -146,17 +146,11 @@ int vt_set_proxy_allow_dht(vt_session* session, int allow_dht)
         bool const previous_allow = session->proxy_allow_dht;
         int const previous_dht_nodes = session->dht_nodes;
         session->proxy_allow_dht = (allow_dht != 0);
-        // Same fail-closed guards as vt_dht_announce_active: enabling the
-        // opt-in must not turn DHT on in libtorrent while the session is
-        // guard-paused or the bound interface is absent. The stored opt-in
-        // applies on the next settings pass once the guard clears.
-        bool const effective_dht = session->dht_enabled
-            && ((session->proxy_type == 0) || session->proxy_allow_dht)
-            && !session->proxy_config_guard_paused
-            && !session->session_guard_paused
-            && !session->bound_interface_down
-            && (session->bind_address.empty()
-                || bound_address_present(session));
+        // Enabling the opt-in must not turn DHT on in libtorrent while the
+        // session is guard-paused or the bound interface is absent: the same
+        // decision as every other path that writes enable_dht. The stored
+        // opt-in applies once the guard clears (restore_link_features_after_guard).
+        bool const effective_dht = dht_effectively_enabled(session);
         if (!effective_dht)
             session->dht_nodes = 0;
         try
@@ -188,6 +182,20 @@ int vt_dht_enabled(vt_session* session)
     {
         auto const current = session->session->get_settings();
         return current.get_bool(lt::settings_pack::enable_dht) ? 1 : 0;
+    }
+    VT_CATCH_ALL(session, -1)
+}
+
+int vt_lsd_enabled(vt_session* session)
+{
+    if (!session || !session->session)
+        return -1;
+    VT_LOCK_SESSION(session);
+
+    try
+    {
+        auto const current = session->session->get_settings();
+        return current.get_bool(lt::settings_pack::enable_lsd) ? 1 : 0;
     }
     VT_CATCH_ALL(session, -1)
 }
@@ -373,9 +381,10 @@ static void internal_fail_close_proxy(vt_session* session, int error_code, const
             settings.set_str(lt::settings_pack::proxy_username, "");
             settings.set_str(lt::settings_pack::proxy_password, "");
             settings.set_bool(lt::settings_pack::anonymous_mode, true);
-            settings.set_bool(lt::settings_pack::enable_dht, false);
-            settings.set_bool(lt::settings_pack::enable_upnp, false);
-            settings.set_bool(lt::settings_pack::enable_natpmp, false);
+            // proxy_config_guard_paused is set: DHT, UPnP/NAT-PMP and LSD all
+            // come out off. With the proxy type back to none, libtorrent's
+            // regular listen sockets could otherwise start LSD.
+            set_link_features(settings, effective_link_features(session));
             session->session->apply_settings(settings);
         }
         catch (...)

@@ -493,28 +493,61 @@ bool dht_effectively_enabled(vt_session const* session)
     return true;
 }
 
-// The settings passes above keep the DHT off while the guard holds the
-// session; when the guard clears nothing else would turn it back on until the
-// next settings change.
-void restore_dht_after_guard(vt_session* session)
+// Single source of truth for every discovery/port-mapping feature that can
+// send traffic outside the proxy or the bound interface. Every path that
+// writes enable_dht, enable_upnp, enable_natpmp or enable_lsd (session
+// creation, settings pass, proxy pass, fail-close, guard recovery, DHT
+// opt-in) goes through it.
+// - UPnP/NAT-PMP talk to the router on the physical LAN, and LSD multicasts
+//   the infohashes there: with SOCKS5 or a fail-closed proxy state they stay
+//   off. libtorrent 2.1 already skips LSD on its proxy listen socket, but the
+//   fail-close path switches the proxy type back to none, so the bridge must
+//   not rely on that.
+link_features effective_link_features(vt_session const* session)
+{
+    if (!session)
+        return {false, false, false};
+    bool const outside_proxy_allowed = session->proxy_type == 0 && !session->proxy_config_guard_paused;
+    return {
+        dht_effectively_enabled(session),
+        session->upnp_enabled && outside_proxy_allowed,
+        session->lsd_enabled && outside_proxy_allowed,
+    };
+}
+
+void set_link_features(lt::settings_pack& settings, link_features features)
+{
+    settings.set_bool(lt::settings_pack::enable_dht, features.dht);
+    settings.set_bool(lt::settings_pack::enable_upnp, features.upnp);
+    settings.set_bool(lt::settings_pack::enable_natpmp, features.upnp);
+    settings.set_bool(lt::settings_pack::enable_lsd, features.lsd);
+}
+
+// The settings passes above keep the guarded features off while the guard
+// holds the session; when the guard clears nothing else would turn them back
+// on until the next settings change.
+void restore_link_features_after_guard(vt_session* session)
 {
     if (!session || !session->session)
         return;
-    bool const want = dht_effectively_enabled(session);
+    link_features const want = effective_link_features(session);
     try
     {
         auto const current = session->session->get_settings();
-        if (current.get_bool(lt::settings_pack::enable_dht) != want)
+        if (current.get_bool(lt::settings_pack::enable_dht) != want.dht
+            || current.get_bool(lt::settings_pack::enable_upnp) != want.upnp
+            || current.get_bool(lt::settings_pack::enable_natpmp) != want.upnp
+            || current.get_bool(lt::settings_pack::enable_lsd) != want.lsd)
         {
             lt::settings_pack pack;
-            pack.set_bool(lt::settings_pack::enable_dht, want);
+            set_link_features(pack, want);
             session->session->apply_settings(pack);
         }
     }
     catch (...)
     {
     }
-    if (!want)
+    if (!want.dht)
         session->dht_nodes = 0;
 }
 
@@ -561,14 +594,14 @@ void enforce_bound_proxy_guard(vt_session* session)
             // bootstrap nodes with the system resolver) while the bound
             // interface is gone. dht_effectively_enabled() now sees the guard
             // and returns false; the resume branch below turns it back on.
-            restore_dht_after_guard(session);
+            restore_link_features_after_guard(session);
         }
     }
     else if (session->session_guard_paused)
     {
         session->session->resume();
         session->session_guard_paused = false;
-        restore_dht_after_guard(session);
+        restore_link_features_after_guard(session);
         reannounce_active_torrents(session);
     }
 }
@@ -581,21 +614,16 @@ void reset_portmap_state(vt_session* session)
 }
 
 void apply_link_settings(lt::settings_pack& settings,
+                         vt_session const* session,
                          int download_limit_bytes,
-                         int upload_limit_bytes,
-                         int enable_dht,
-                         int enable_upnp,
-                         int enable_lsd)
+                         int upload_limit_bytes)
 {
     settings.set_int(lt::settings_pack::download_rate_limit, (std::max)(0, download_limit_bytes));
     settings.set_int(lt::settings_pack::upload_rate_limit, (std::max)(0, upload_limit_bytes));
     // Do not drain estimated TCP/IP ACK overhead from payload rate limits, so
     // a tight upload cap cannot throttle high-speed TCP downloads.
     settings.set_bool(lt::settings_pack::rate_limit_ip_overhead, false);
-    settings.set_bool(lt::settings_pack::enable_dht, enable_dht != 0);
-    settings.set_bool(lt::settings_pack::enable_upnp, enable_upnp != 0);
-    settings.set_bool(lt::settings_pack::enable_natpmp, enable_upnp != 0);
-    settings.set_bool(lt::settings_pack::enable_lsd, enable_lsd != 0);
+    set_link_features(settings, effective_link_features(session));
 }
 
 // Returns false when proxy_type is outside {0, 1}, asks for a proxy without
@@ -674,15 +702,14 @@ bool configure_proxy_pack(vt_session* session,
         // by the caller (see drop_all_peer_connections).
         settings.set_bool(lt::settings_pack::anonymous_mode, true);
 
-        // With SOCKS5 active, router UPnP/NAT-PMP mapping is always disabled.
-        // DHT is disabled by default (libtorrent resolves dht_bootstrap_nodes
-        // via the system DNS resolver even with proxy_hostnames and
-        // anonymous_mode), unless the user explicitly opts in via proxy_allow_dht.
-        bool const allow_dht_over_proxy = dht_effectively_enabled(session);
-        settings.set_bool(lt::settings_pack::enable_dht, allow_dht_over_proxy);
-        settings.set_bool(lt::settings_pack::enable_upnp, false);
-        settings.set_bool(lt::settings_pack::enable_natpmp, false);
-        if (!allow_dht_over_proxy)
+        // With SOCKS5 active, router UPnP/NAT-PMP mapping and LSD are always
+        // disabled. DHT is disabled by default (libtorrent resolves
+        // dht_bootstrap_nodes via the system DNS resolver even with
+        // proxy_hostnames and anonymous_mode), unless the user explicitly opts
+        // in via proxy_allow_dht.
+        link_features const features = effective_link_features(session);
+        set_link_features(settings, features);
+        if (!features.dht)
             session->dht_nodes = 0;
         reset_portmap_state(session);
     }
@@ -704,10 +731,8 @@ bool configure_proxy_pack(vt_session* session,
         settings.set_str(lt::settings_pack::proxy_password, "");
         settings.set_bool(lt::settings_pack::anonymous_mode, false);
 
-        // Restore DHT and UPnP / NAT-PMP settings according to session preferences
-        settings.set_bool(lt::settings_pack::enable_dht, session->dht_enabled);
-        settings.set_bool(lt::settings_pack::enable_upnp, session->upnp_enabled);
-        settings.set_bool(lt::settings_pack::enable_natpmp, session->upnp_enabled);
+        // Restore DHT, UPnP / NAT-PMP and LSD according to session preferences
+        set_link_features(settings, effective_link_features(session));
         reset_portmap_state(session);
     }
     return true;

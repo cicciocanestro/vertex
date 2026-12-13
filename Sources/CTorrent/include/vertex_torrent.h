@@ -219,6 +219,11 @@ int vt_dht_rebootstrap(vt_session* session);
    settings, 0 when disabled, or -1 if session is NULL or invalid. */
 int vt_dht_enabled(vt_session* session);
 
+/* Returns 1 when libtorrent's enable_lsd (local service discovery) is currently
+   active, 0 when disabled, or -1 if session is NULL or invalid. LSD stays off
+   with SOCKS5 and in every fail-closed proxy state, whatever the preference. */
+int vt_lsd_enabled(vt_session* session);
+
 /* Test hook: when `absent` != 0 the session treats its bind_address as missing
    from every local interface, exactly as if the tunnel went down, so the
    runtime fail-closed guard can be exercised without root. It can only tighten

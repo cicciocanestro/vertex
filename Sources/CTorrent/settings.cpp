@@ -42,6 +42,7 @@ int vt_apply_settings_ex(vt_session* session,
         std::string const previous_bind_address = session->bind_address;
         bool const previous_dht_enabled = session->dht_enabled;
         bool const previous_upnp_enabled = session->upnp_enabled;
+        bool const previous_lsd_enabled = session->lsd_enabled;
         std::string const previous_listen_error = session->listen_error;
         int const previous_dht_nodes = session->dht_nodes;
         auto rollback_settings_mirror = [&]() {
@@ -49,6 +50,7 @@ int vt_apply_settings_ex(vt_session* session,
             session->bind_address = previous_bind_address;
             session->dht_enabled = previous_dht_enabled;
             session->upnp_enabled = previous_upnp_enabled;
+            session->lsd_enabled = previous_lsd_enabled;
             session->listen_error = previous_listen_error;
             session->dht_nodes = previous_dht_nodes;
         };
@@ -78,14 +80,10 @@ int vt_apply_settings_ex(vt_session* session,
                 session->upnp_enabled = enable_upnp != 0;
                 reset_portmap_state(session);
             }
-            bool const effective_dht = dht_effectively_enabled(session);
-            bool const effective_upnp = (enable_upnp != 0)
-                && (session->proxy_type == 0)
-                && !session->proxy_config_guard_paused;
-            if (!effective_dht)
+            session->lsd_enabled = enable_lsd != 0;
+            if (!dht_effectively_enabled(session))
                 session->dht_nodes = 0;
-            apply_link_settings(settings, download_limit_bytes, upload_limit_bytes,
-                                effective_dht ? 1 : 0, effective_upnp ? 1 : 0, enable_lsd);
+            apply_link_settings(settings, session, download_limit_bytes, upload_limit_bytes);
 
             // Enforce fail-closed pause BEFORE applying settings when pinned to an
             // absent local interface with a proxy active, closing the race window

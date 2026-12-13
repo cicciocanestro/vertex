@@ -59,7 +59,7 @@ Riferimento completo e versionato. `CONTRIBUTING.md` ne è il riassunto in ingle
 - Proxy SOCKS5 e `bindAddress` non degradano mai in chiaro:
   • con proxy attivo e host/porta non validi, `applySettings` chiama per primo `vt_fail_close_proxy` (anche se `downloadPath` non è scrivibile);
   • i cambi validi di proxy o `bindAddress` chiudono i socket peer (`drop_all_peer_connections`) e ri-annunciano i torrent attivi (`reannounce_active_torrents`);
-  • sotto SOCKS5 UPnP/NAT-PMP restano spenti e la DHT resta spenta salvo opt-in `proxyAllowDHT`.
+  • sotto SOCKS5 e nel fail-close UPnP/NAT-PMP e LSD restano spenti e la DHT resta spenta salvo opt-in `proxyAllowDHT`.
 - Firma: `--options runtime` e `--timestamp` **solo** con certificato `Developer ID Application`. Con l'identità self-signed `dyld` rifiuterebbe al lancio le dylib incluse per Team ID diversi (`Scripts/check-launch.sh` verifica il lancio reale in CI).
 - Notifiche: funzionano con qualsiasi firma non ad-hoc, self-signed compresa (verificato sulla 1.23.4); `SystemNotifications` le disattiva solo sulle build ad-hoc e nel test runner.
 - Test deterministici: mai `Thread.sleep` o porte fisse come prova. Porte effimere, `TestsSupport.waitUntilStable` per le asserzioni negative, `IntegrationFixture.isFullyWritten` per la scrittura su disco.

@@ -91,7 +91,7 @@ really comes from this repository, see [Verify the download](#verify-the-downloa
   it; if the address disappears the engine stops instead of falling back.
 - **SOCKS5 proxy, fail-closed** (e.g. Tor on `127.0.0.1:9050` or a VPN's proxy), with optional
   authentication stored in the Keychain. Enables strict `anonymous_mode`, disables
-  UPnP/NAT-PMP and keeps DHT off unless you opt in for proxies with `UDP ASSOCIATE`. On a valid
+  UPnP/NAT-PMP and local peer discovery (LSD) and keeps DHT off unless you opt in for proxies with `UDP ASSOCIATE`. On a valid
   network or proxy change it drops stale connections and reannounces active torrents.
 - **Network diagnostics** (`⌘⇧D`): status checklist, effective port, local IP, proxy and
   mapping state, TCP reachability test.
@@ -198,7 +198,7 @@ the pinned engine dependencies from `Scripts/deps.env`; later builds reuse
   Enabling or changing the proxy closes the connections opened before the change and
   immediately reannounces active torrents on valid transitions.
   Traffic to peers and trackers is routed through the proxy, while local
-  router port-mapping (UPnP/NAT-PMP) is disabled and DHT stays disabled unless explicitly
+  router port-mapping (UPnP/NAT-PMP) and local peer discovery (LSD) are disabled and DHT stays disabled unless explicitly
   opted in for `UDP ASSOCIATE` proxies. A dedicated status bar badge (`SOCKS5`)
   monitors reachability in real time: mint green when active, coral red `[!]` when the proxy
   is unreachable or down.
@@ -431,7 +431,7 @@ before it can block a release (`VERTEX_WARNINGS_AS_ERRORS=0` opts out on a local
 CI uploads both, treats every compiler warning as an error, enforces a coverage floor (70%
 of regions, raised as the suite grows), runs the suite under ThreadSanitizer and
 AddressSanitizer, and fuzzes the JSON escaping and UTF-8 validation used by the snapshot on
-every non-tag build. The suite (204 tests) covers formatters, snapshot JSON decoding,
+every non-tag build. The suite (206 tests) covers formatters, snapshot JSON decoding,
 models, preferences, the SOCKS5 password storage (both the Keychain and the `0600` file
 backend, against a fake keychain), watch-folder Trash isolation, menu-bar controller state,
 reduced-speed limits, per-torrent speed limits and session statistics counters, the offline

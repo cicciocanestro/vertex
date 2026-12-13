@@ -538,7 +538,7 @@
                     ViewRenderingSupport.renderExtendedViews(engine: engine, torrents: engine.torrents)
                 }
                 // One variant per inspector tab (File, Peer, Tracker, Statistiche).
-                try TestRunner.assertEqual(extended.count, 33)
+                try TestRunner.assertEqual(extended.count, 36)
                 for (name, area) in extended {
                     try TestRunner.assertTrue(
                         area > 0,
@@ -650,6 +650,125 @@
                 try TestRunner.assertEqual(rejected, L("Motore non disponibile."))
                 let callback = onMain { answered.value }
                 try TestRunner.assertEqual(callback ?? "", L("Motore non disponibile."))
+            }
+
+            TestRunner.run("Engine: preferenze salvate non valide ricadono sull'ultima configurazione applicata") {
+                let workspace = try IntegrationWorkspace()
+                let (engine, configuration) = try makeEngineWithConfiguration(in: workspace, name: "invalid-prefs")
+                defer { shutdown(engine) }
+                let defaults = Preferences.userDefaults
+                let touchedKeys = [
+                    PrefKey.downloadPath, PrefKey.pexEnabled, PrefKey.listenPort, PrefKey.bindAddress,
+                    PrefKey.proxyEnabled, PrefKey.proxyHost, PrefKey.proxyPort, PrefKey.maxActiveTorrents,
+                    PrefKey.connectionsLimit, PrefKey.seedRatioLimit, PrefKey.downloadLimitKB,
+                    PrefKey.uploadLimitKB, PrefKey.altSpeedEnabled, PrefKey.altDownloadLimitKB,
+                    PrefKey.altUploadLimitKB,
+                ]
+                defer {
+                    for key in touchedKeys { defaults.removeObject(forKey: key) }
+                }
+
+                func applyFromDefaults(until condition: @escaping @Sendable @MainActor () -> Bool) throws {
+                    onMain {
+                        engine.configurationOverride = nil
+                        engine.applySettings()
+                    }
+                    try waitFor(engine) { !engine.isApplyingSettings && condition() }
+                }
+
+                // A valid, non-default baseline: the fallbacks below must come from it.
+                // (Loopback is not a valid bind address: use a TEST-NET one, as C-1 does.)
+                let bind = "203.0.113.9"
+                defaults.set(configuration.downloadPath, forKey: PrefKey.downloadPath)
+                defaults.set(configuration.pex, forKey: PrefKey.pexEnabled)
+                defaults.set(Int(configuration.port), forKey: PrefKey.listenPort)
+                defaults.set(bind, forKey: PrefKey.bindAddress)
+                defaults.set(false, forKey: PrefKey.proxyEnabled)
+                defaults.set(false, forKey: PrefKey.altSpeedEnabled)
+                defaults.set(7, forKey: PrefKey.maxActiveTorrents)
+                defaults.set(250, forKey: PrefKey.connectionsLimit)
+                defaults.set(2.5, forKey: PrefKey.seedRatioLimit)
+                defaults.set(300, forKey: PrefKey.downloadLimitKB)
+                defaults.set(40, forKey: PrefKey.uploadLimitKB)
+                try applyFromDefaults {
+                    engine.lastAppliedConfiguration?.maxActive == 7
+                        && engine.lastAppliedConfiguration?.connectionsLimit == 250
+                        && engine.lastAppliedConfiguration?.bindAddress == bind
+                }
+
+                // Corrupt values for every validated field: each keeps the applied one.
+                defaults.set(-1, forKey: PrefKey.maxActiveTorrents)
+                defaults.set(0, forKey: PrefKey.connectionsLimit)
+                defaults.set(-2.0, forKey: PrefKey.seedRatioLimit)
+                defaults.set(-1, forKey: PrefKey.downloadLimitKB)
+                defaults.set(-1, forKey: PrefKey.uploadLimitKB)
+                defaults.set("not-an-address", forKey: PrefKey.bindAddress)
+                onMain { engine.toast = nil }
+                try applyFromDefaults { engine.toast != nil }
+                let kept = try TestRunner.assertNotNil(onMain { engine.lastAppliedConfiguration })
+                try TestRunner.assertEqual(kept.maxActive, 7)
+                try TestRunner.assertEqual(kept.connectionsLimit, 250)
+                try TestRunner.assertEqual(kept.seedRatioLimit, 2.5)
+                try TestRunner.assertEqual(kept.downloadLimit, Preferences.limitBytes(fromKB: 300))
+                try TestRunner.assertEqual(kept.uploadLimit, Preferences.limitBytes(fromKB: 40))
+                try TestRunner.assertEqual(kept.bindAddress, bind)
+                // The bind address is validated last, so its toast is the one left on screen.
+                try TestRunner.assertEqual(onMain { engine.toast?.text ?? "" }, L("Parametri non validi."))
+
+                // Alternative speed on with a corrupt alt limit: the alt default applies, the valid one is kept.
+                defaults.set(7, forKey: PrefKey.maxActiveTorrents)
+                defaults.set(250, forKey: PrefKey.connectionsLimit)
+                defaults.set(2.5, forKey: PrefKey.seedRatioLimit)
+                defaults.set(300, forKey: PrefKey.downloadLimitKB)
+                defaults.set(40, forKey: PrefKey.uploadLimitKB)
+                defaults.set(bind, forKey: PrefKey.bindAddress)
+                defaults.set(true, forKey: PrefKey.altSpeedEnabled)
+                defaults.set(-1, forKey: PrefKey.altDownloadLimitKB)
+                defaults.set(50, forKey: PrefKey.altUploadLimitKB)
+                onMain { engine.toast = nil }
+                let altDownload = Preferences.limitBytes(fromKB: PrefDefault.altDownloadLimitKB)
+                let altUpload = Preferences.limitBytes(fromKB: 50)
+                try applyFromDefaults {
+                    engine.lastAppliedConfiguration?.downloadLimit == altDownload
+                        && engine.lastAppliedConfiguration?.uploadLimit == altUpload
+                }
+                try TestRunner.assertEqual(onMain { engine.toast?.text ?? "" }, L("Limite non valido"))
+
+                // pendingProxyFailCloseReason reads the same persisted proxy fields.
+                defaults.set(true, forKey: PrefKey.proxyEnabled)
+                defaults.set("127.0.0.1", forKey: PrefKey.proxyHost)
+                defaults.set(0, forKey: PrefKey.proxyPort)
+                try TestRunner.assertEqual(
+                    TorrentEngine.pendingProxyFailCloseReason() ?? "",
+                    "Porta proxy fuori intervallo (1–65535)."
+                )
+                defaults.set(1080, forKey: PrefKey.proxyPort)
+                try TestRunner.assertNil(TorrentEngine.pendingProxyFailCloseReason())
+                defaults.set(false, forKey: PrefKey.proxyEnabled)
+
+                // An explicit configuration with an invalid proxy fails closed too.
+                var badPort = configuration
+                badPort.proxyEnabled = true
+                badPort.proxyHost = "127.0.0.1"
+                badPort.proxyPort = 0
+                let badPortToast = onMain {
+                    engine.setConfigurationForTesting(badPort)
+                    engine.applySettings()
+                    return engine.toast?.text ?? ""
+                }
+                try TestRunner.assertEqual(badPortToast, L("Porta proxy non valida"))
+                try waitFor(engine) { !engine.isApplyingSettings && engine.stats.proxy.hasError }
+
+                var badHost = badPort
+                badHost.proxyHost = "   "
+                badHost.proxyPort = 1080
+                let badHostToast = onMain {
+                    engine.setConfigurationForTesting(badHost)
+                    engine.applySettings()
+                    return engine.toast?.text ?? ""
+                }
+                try TestRunner.assertEqual(badHostToast, L("Host proxy non valido"))
+                try waitFor(engine) { !engine.isApplyingSettings && engine.stats.proxy.hasError }
             }
 
             TestRunner.run("Engine: serializzazione impostazioni, ratio in coda, URL pendenti e path traversal") {

@@ -195,6 +195,7 @@ struct vt_session
     bool listening = false;
     bool dht_enabled = true;
     bool upnp_enabled = true;
+    bool lsd_enabled = true;
     bool utp_enabled = true;
     bool proxy_allow_dht = false;
     // True when both bind_address and SOCKS5 are active and bind_address is not
@@ -331,9 +332,17 @@ void drop_all_peer_connections(vt_session* session);
 void reannounce_active_torrents(vt_session* session);
 void enforce_bound_proxy_guard(vt_session* session);
 bool dht_effectively_enabled(vt_session const* session);
-void restore_dht_after_guard(vt_session* session);
+struct link_features
+{
+    bool dht;
+    bool upnp; // UPnP and NAT-PMP
+    bool lsd;
+};
+link_features effective_link_features(vt_session const* session);
+void set_link_features(lt::settings_pack& settings, link_features features);
+void restore_link_features_after_guard(vt_session* session);
 void reset_portmap_state(vt_session* session);
-void apply_link_settings(lt::settings_pack& settings, int download_limit_bytes, int upload_limit_bytes, int enable_dht, int enable_upnp, int enable_lsd);
+void apply_link_settings(lt::settings_pack& settings, vt_session const* session, int download_limit_bytes, int upload_limit_bytes);
 bool configure_proxy_pack(vt_session* session, lt::settings_pack& settings, int proxy_type, const char* hostname, int port, const char* username, const char* password, const char** out_error = nullptr, int* out_error_code = nullptr);
 std::string format_peer_flags(lt::peer_info const& peer);
 std::string format_peer_source(lt::peer_info const& peer);

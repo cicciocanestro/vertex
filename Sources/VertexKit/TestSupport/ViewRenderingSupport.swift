@@ -626,6 +626,19 @@
             )
             defaults.set(false, forKey: PrefKey.altSpeedEnabled)
 
+            for scheme in [ColorScheme.light, .dark] {
+                results["DHTPopover.\(scheme == .dark ? "dark" : "light")"] = render(
+                    DHTPopover(engine: engine, palette: Palette(scheme: scheme), onOpenDiagnostics: {}),
+                    width: 320,
+                    height: 420
+                )
+            }
+            results["TorrentLimitsSheet"] = render(
+                TorrentLimitsSheet(engine: engine, torrents: torrents, onClose: {}),
+                width: 420,
+                height: 320
+            )
+
             let originalState = engine.pollState
             engine.pollState = TorrentEngine.PollState()
             results["StatusBarEmpty"] = render(
