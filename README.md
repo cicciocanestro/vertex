@@ -2,8 +2,8 @@
 
 [Italiano](README.it.md) · **English**
 
-**Native macOS BitTorrent client**, written in SwiftUI and powered by libtorrent 2.1.
-No Electron, no ads, no telemetry. Open source under the MIT license.
+**A native macOS BitTorrent client that never leaks around your VPN.**
+SwiftUI on top of libtorrent 2.1. No Electron, no ads, no telemetry. MIT licensed.
 
 [![Release](https://img.shields.io/github/v/release/cicciocanestro/vertex?display_name=tag&sort=semver)](https://github.com/cicciocanestro/vertex/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -12,124 +12,97 @@ No Electron, no ads, no telemetry. Open source under the MIT license.
 
 ![Vertex interface](docs/screenshot.jpg)
 
-## Download
+## Why Vertex
 
-> **Note:** the published build is signed with a stable self-signed identity and is not
-> notarized. The first launch on another Mac may still ask for confirmation; see
-> [Signing and notarization](#signing-and-notarization).
+If you just want a light, native client, Transmission is excellent. Vertex is for people who
+route torrent traffic through a WireGuard tunnel or a SOCKS5 proxy and need a guarantee, not a
+setting:
+
+- **Fail-closed by design.** Bind the engine to one interface or put it behind SOCKS5, and if
+  the tunnel or proxy goes away, traffic stops. It never falls back to your physical
+  connection, and DHT, UPnP and NAT-PMP are switched off where they could leak.
+- **Works behind CGNAT.** Interface binding plus a WireGuard tunnel to a VPS with port
+  forwarding gives you an open port even when your ISP doesn't.
+- **Really native.** SwiftUI and AppKit, a menu bar item, Keychain for secrets, Finder and
+  browser integration, Italian and English UI.
+- **Private by default.** Peer country flags come from tables shipped inside the app, so no
+  peer address is ever looked up online. The only non-BitTorrent traffic is the port test
+  you start yourself.
+
+## Download
 
 ### Homebrew (recommended)
 
 ```bash
 brew install --cask cicciocanestro/tap/vertex
+brew upgrade --cask cicciocanestro/tap/vertex   # later, to update
 ```
 
-*(On Homebrew 7+, if prompted when using the tap for the first time, run `brew trust cicciocanestro/tap` first).*
-The Cask automatically clears the quarantine attribute on installation, so Vertex launches immediately without the Gatekeeper confirmation dialog.
-
-To upgrade to a newer release:
-
-```bash
-brew upgrade --cask cicciocanestro/tap/vertex
-```
+*(On Homebrew 7+, if prompted the first time, run `brew trust cicciocanestro/tap`.)*
 
 ### Direct DMG
 
-[**Download the latest DMG**](https://github.com/cicciocanestro/vertex/releases/latest)
-
-1. Open the DMG.
-2. Drag **Vertex** into **Applications**.
-3. On first launch, macOS may ask for confirmation (see below).
-
-### Signing and notarization
-
-The current release is **signed with a stable self-signed identity and is not notarized**.
-On another Mac, Gatekeeper may block the first launch:
-
-- right-click **Vertex** in Finder and choose **Open**, or
-- go to **System Settings → Privacy & Security** and choose **Open Anyway**.
-
-Developer ID signing, hardened runtime and Apple notarization are the next distribution
-step. The build already supports them: `VERTEX_SIGN_IDENTITY` selects the signing identity
-(Developer ID builds get the hardened runtime and timestamp) and `Scripts/notarize.sh`
-submits the DMG to `notarytool` and staples the ticket. Until a Developer ID certificate is
-available, the release keeps the self-signed identity above, so expect this one-time
-confirmation.
-
-#### Stable identity without a Developer account
-
-A signature that changes on every build makes macOS see each update as a different
-application and ask again for Keychain access (the SOCKS5 password lives there). The release
-therefore uses a self-signed code-signing certificate, which gives the bundle a stable
-identity across builds with no Apple account required:
-
-```bash
-VERTEX_SIGN_P12_PASSWORD='choose-a-password' ./Scripts/make-signing-cert.sh
-# Add as repository secrets:
-#   VERTEX_SIGN_P12           the base64 printed by the script
-#   VERTEX_SIGN_P12_PASSWORD  the password above
-#   VERTEX_SIGN_IDENTITY      Vertex Self-Signed
-```
-
-The workflow imports the certificate in a temporary keychain and removes it at the end.
-Gatekeeper still warns because Apple does not trust the certificate: removing that warning
-requires a Developer ID and notarization.
-
-> **Release provenance:** tagged builds attach a GitHub build-provenance
-> attestation to the DMG, the release job verifies it before publishing, and
-> the Homebrew tap promotes a release only after a 24-hour cooldown. Releases
-> are intended to be immutable once published; enable them under repository
-> Settings \u2192 General \u2192 Immutable releases (the CLI cannot toggle this).
-
-### Requirements
-
-- **macOS 15.0 (Sequoia)** or later.
-- **Apple Silicon (arm64)**. The current build is not universal; Intel is not supported yet.
-
-Verify the download with the published checksum:
+[**Download the latest DMG**](https://github.com/cicciocanestro/vertex/releases/latest), open
+it and drag **Vertex** into **Applications**. Verify it with the published checksum:
 
 ```bash
 shasum -a 256 -c Vertex-*.dmg.sha256
 ```
 
+### Requirements
+
+- **macOS 15.0 (Sequoia)** or later.
+- **Apple Silicon (arm64)**. Intel is not supported yet.
+
+### Signing and notarization
+
+Releases are signed with a stable self-signed identity but are **not notarized** yet, so on
+first launch macOS may block the app. Right-click **Vertex** in Finder and choose **Open**, or
+use **System Settings → Privacy & Security → Open Anyway**. The Homebrew cask clears the
+quarantine attribute during installation, so it skips this prompt. Every release ships with a
+GitHub build-provenance attestation and a SHA-256 checksum; see
+[DMG and release](#dmg-and-release) for details.
+
 ## Features
 
-- Native **SwiftUI** interface with light, dark and system appearance.
+### Privacy and network
+
+- **Interface binding**: pin the engine to one local address so traffic leaves only through
+  it; if the address disappears the engine stops instead of falling back.
+- **SOCKS5 proxy, fail-closed** (e.g. Tor on `127.0.0.1:9050` or a VPN's proxy), with optional
+  authentication stored in the Keychain. Enables strict `anonymous_mode`, disables
+  UPnP/NAT-PMP and keeps DHT off unless you opt in for proxies with `UDP ASSOCIATE`. On a valid
+  network or proxy change it drops stale connections and reannounces active torrents.
+- **Network diagnostics** (`⌘⇧D`): status checklist, effective port, local IP, proxy and
+  mapping state, TCP reachability test.
+- **DHT panel** in the status bar: live counters, on/off toggle, "announce now" and re-bootstrap.
+- **Offline peer flags**: country flag or LAN badge per peer, with state flags (`D`, `U`, `S`,
+  `I`, `P`, `E`, …) and discovery source. Data from DB-IP Lite (CC BY 4.0), bundled.
+- **No telemetry**. Only BitTorrent traffic plus, when you run the port test, api.ipify.org
+  and check-host.net.
+
+### Torrents
+
 - **libtorrent 2.1** engine: DHT, PEX, LSD, UPnP/NAT-PMP, HTTP/UDP trackers, magnet links,
   v1 and v2 torrents.
 - Add from magnet links, `.torrent` files, drag and drop, clipboard, Finder or browser.
-- Search, filters, sorting and an inspector with statistics, files (Do not download/Normal/High priorities), live peers and trackers.
-- **Peer country flags, offline**: each connected peer shows its country flag (IPv4 or IPv6)
-  or a local-network badge, with instant hover tooltips explaining country/local network,
-  connection state flags (`D`, `U`, `S`, `I`, `P`, `E`, …) and discovery source (`Tracker`,
-  `PEX`, `DHT`, `LSD`). The tables ship inside the app (DB-IP Lite, CC BY 4.0), so there
-  is no lookup request and no peer address ever leaves the machine.
-- Multi-selection (`⌘`-click, `⇧`-click, `⌘A`) with batch pause/resume and removal, plus optional macOS completion notifications (when signed with a Developer ID).
-- Pause/resume, sequential download, resume data and visible error details.
-- **Per-torrent speed limits**: cap download and upload for a single torrent (or a whole selection) from the row menu or the inspector; the value is persisted and reapplied after a restart, and a speedometer badge marks capped rows.
-- **Statistics tab**: per-torrent transfer figures plus session counters sampled from libtorrent (connected/TCP/uTP peers, payload, IP overhead, DHT nodes, disk queue and cache, uTP losses and timeouts, queued tracker announces).
-- **Watch folder**: monitor a folder for incoming `.torrent` files, start them automatically and move imported files safely to the macOS Trash.
-- **Menu bar item & Reduced speed mode**: native AppKit status-bar indicator with live speeds, pause/resume all, one-click temporary speed limits (*Turtle* mode, also in the bottom status bar) and window reopen after closing.
-- Global speed limits, a configurable ceiling on simultaneous peer connections (400 by default, applied at runtime), active torrent queue, listening port, DHT, PEX, LSD, UPnP/NAT-PMP and hot-swappable uTP controls. The app raises its own file-descriptor limit at launch so the connection ceiling is actually reachable.
-- **Refreshed UI**: settings sidebar, resizable inspector, per-row state pills (including queued and completed states), wide-window
-  columns, actionable toasts and keyboard navigation (`↑`/`↓`).
-- **Interface binding**: pin the engine to one local address, so traffic only leaves through
-  it. It is what makes the client usable behind CGNAT together with a WireGuard tunnel and
-  port forwarding on a VPS.
-- **SOCKS5 proxy with fail-closed leak prevention**: route trackers and peers through an
-  anonymous proxy (such as Tor on `127.0.0.1:9050` or a VPN SOCKS5 proxy) with optional
-  authentication (password stored in the macOS Keychain). Automatically enables strict
-  `anonymous_mode`, disables UPnP/NAT-PMP and disables DHT by default (with an explicit
-  opt-in for proxies supporting `UDP ASSOCIATE`) to prevent local IP and bootstrap DNS
-  leaks, halts traffic immediately if the proxy or a bound tunnel interface is unreachable,
-  and drops stale connections then immediately reannounces active torrents on valid network
-  or proxy switches.
-- **Network diagnostics**: a status checklist plus effective port, local IP, proxy status, mapping state and TCP reachability.
-- **DHT panel in the status bar**: click the DHT label for live node/cache/torrent/peer/message/byte counters, a DHT on/off toggle, "announce now" and a re-bootstrap that restarts the node against the default bootstrap nodes.
-- **First-run onboarding**: the empty library shows three steps (add, folder, proxy) and a settings shortcut.
-- Italian or English interface based on the system language.
-- **No telemetry**. The only network traffic is BitTorrent and, when you start the port
-  test, api.ipify.org and check-host.net.
+- **Watch folder**: new `.torrent` files start automatically and the sources go to the Trash.
+- Pause/resume, sequential download, file priorities (Do not download/Normal/High), move files,
+  resume data and visible error details.
+- **Speed limits** global or per torrent (persisted across restarts), plus one-click
+  *Turtle* mode for temporary limits.
+- Configurable peer-connection ceiling (400 by default), active-torrent queue, hot-swappable
+  uTP; the app raises its own file-descriptor limit so the ceiling is reachable.
+
+### Interface
+
+- Light, dark and system appearance; resizable inspector with Statistics, Files, Peers and
+  Trackers tabs.
+- Search, filters, sorting, per-row state pills and multi-selection (`⌘`-click, `⇧`-click,
+  `⌘A`) with batch actions.
+- **Menu bar item** with live speeds, pause/resume all and Turtle mode.
+- First-run onboarding, actionable toasts, keyboard navigation.
+- Completion notifications (require a Developer ID-signed build, so not in current releases).
 - Self-contained bundle: libtorrent and OpenSSL are included in the app.
 
 ## Build from source
@@ -347,6 +320,38 @@ Publishing is handled by CI: pushes to `main` produce a build artifact, while on
 tags create a GitHub Release. The tag must match `Info.plist`; re-running the release workflow
 updates the tag's assets idempotently (`--clobber`). The current DMG is arm64-only; a universal
 release requires dependencies for both architectures.
+
+#### Developer ID and notarization
+
+Developer ID signing, hardened runtime and Apple notarization are the next distribution
+step. The build already supports them: `VERTEX_SIGN_IDENTITY` selects the signing identity
+(Developer ID builds get the hardened runtime and timestamp) and `Scripts/notarize.sh`
+submits the DMG to `notarytool` and staples the ticket.
+
+#### Stable signing identity without a Developer account
+
+A signature that changes on every build makes macOS see each update as a different
+application and ask again for Keychain access (the SOCKS5 password lives there). The release
+therefore uses a self-signed code-signing certificate, which gives the bundle a stable
+identity across builds with no Apple account required:
+
+```bash
+VERTEX_SIGN_P12_PASSWORD='choose-a-password' ./Scripts/make-signing-cert.sh
+# Add as repository secrets:
+#   VERTEX_SIGN_P12           the base64 printed by the script
+#   VERTEX_SIGN_P12_PASSWORD  the password above
+#   VERTEX_SIGN_IDENTITY      Vertex Self-Signed
+```
+
+The workflow imports the certificate in a temporary keychain and removes it at the end.
+Gatekeeper still warns because Apple does not trust the certificate: removing that warning
+requires a Developer ID and notarization.
+
+> **Release provenance:** tagged builds attach a GitHub build-provenance
+> attestation to the DMG, the release job verifies it before publishing, and
+> the Homebrew tap promotes a release only after a 24-hour cooldown. Releases
+> are intended to be immutable once published; enable them under repository
+> Settings → General → Immutable releases (the CLI cannot toggle this).
 
 ### Architecture
 
