@@ -543,7 +543,7 @@ extension SettingsSheet {
                     title: "Notifiche di completamento",
                     subtitle: SystemNotifications.isBundleSignedWithIdentity
                         ? "Mostra una notifica di macOS al termine di un download"
-                        : "Richiede un bundle firmato con Developer ID",
+                        : "Non disponibile nelle build senza firma",
                     isOn: $notificationsEnabled,
                     palette: palette
                 )

@@ -5,7 +5,8 @@ import UserNotifications
 /// Optional native macOS notifications for completed downloads.
 ///
 /// `UNUserNotificationCenter` requires an `.app` bundle signed with a real
-/// code-signing identity (Apple Development or Developer ID): calling it in a
+/// code-signing identity (Developer ID, Apple Development or the self-signed
+/// release certificate all work): calling it in a
 /// CLI test runner crashes with an Objective-C exception, and ad-hoc bundles
 /// are rejected by `usernoted`. Every entry point below checks the static code
 /// signature first and degrades to a safe no-op until the bundle is signed.

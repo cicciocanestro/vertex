@@ -99,7 +99,7 @@ package final class TorrentEngine: ObservableObject {
     /// Called when a download completes while Vertex is not the active app.
     /// Injected so the engine stays testable: the default bounces the Dock icon,
     /// which needs no notification authorization (unlike UNUserNotificationCenter,
-    /// which also requires a Developer ID signed bundle).
+    /// which also requires a bundle signed with a real, non-ad-hoc identity).
     var completionAttention: () -> Void = {
         // `NSApp` is nil until the application object exists (never the case in
         // the headless test runner), and `isRunning` keeps the request out of

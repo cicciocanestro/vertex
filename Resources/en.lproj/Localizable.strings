@@ -379,7 +379,7 @@
 "Connessione cifrata" = "Encrypted connection";
 "Notifiche di completamento" = "Completion notifications";
 "Mostra una notifica di macOS al termine di un download" = "Show a macOS notification when a download finishes";
-"Richiede un bundle firmato con Developer ID" = "Requires a Developer ID signed bundle";
+"Non disponibile nelle build senza firma" = "Not available in unsigned builds";
 
 "Non configurato" = "Not configured";
 
