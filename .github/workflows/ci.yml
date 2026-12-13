@@ -418,7 +418,8 @@ jobs:
           dmg=(canonical/Vertex-*.dmg)
           test ${#dmg[@]} -eq 1 || { echo "::error::Atteso esattamente un DMG, trovati ${#dmg[@]}"; exit 1; }
           source Scripts/app.env
-          mountpoint="$RUNNER_TEMP/vertex-dmg"
+          # diskutil on macOS 26 requires an existing mount point (27 creates it).
+          mountpoint="$(mktemp -d "$RUNNER_TEMP/vertex-dmg.XXXXXX")"
           # Same choice as Scripts/make-dmg.sh: macOS 26+ deprecates
           # `hdiutil attach` in favour of `diskutil image attach`.
           if diskutil image attach --help 2>/dev/null | grep -q -- '--mountPoint'; then
