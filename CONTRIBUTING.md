@@ -72,5 +72,5 @@ which sentence to fix.
 
 ## Releases
 
-Releases are built and published by CI from a version tag; the procedure is in section 6
+Releases are built and published by CI from a version tag; the procedure is in section 5
 of `HANDOFF.txt`.

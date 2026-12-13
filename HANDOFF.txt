@@ -1,127 +1,114 @@
 VERTEX — DOCUMENTO DI HANDOFF
 =============================
 
-Scopo: fornire a un agente AI o a uno sviluppatore i vincoli non ovvi, le invarianti di sicurezza/concorrenza, il contesto locale e le procedure operative senza dover ricostruire il progetto.
-Documento versionato nel repository: versioni, conteggi dei test, soglie di copertura e dettagli implementativi vivono nel repository e qui non vengono duplicati per evitare disallineamenti.
-
-Ordine di lettura consigliato:
-1. `README.md` / `README.it.md` e `CHANGELOG.md` (panoramica e storia delle release)
-2. Questo file (`HANDOFF.txt`)
-3. `Package.swift`, `build.sh`, `Scripts/{app,deps,toolchain,geoip}.env`
-4. `docs/adr/0001-session-actor.md`, `0002-snapshot-cache.md`, `0003-adaptive-polling.md`, `docs/threat-model.md`, `docs/queue-and-limits.md`
-5. `Sources/CTorrent/include/vertex_torrent.h`, `Sources/VertexKit/Engine/SessionController.swift`, `TorrentEngine.swift`
+Scopo: dare a un agente AI o a uno sviluppatore i vincoli non ovvi, le invarianti di sicurezza/concorrenza e le procedure operative senza dover ricostruire il progetto.
+Riferimento completo e versionato. `CONTRIBUTING.md` ne è il riassunto in inglese; i comandi di sviluppo stanno nel README. Versioni, conteggi dei test e soglie non si duplicano qui: vivono nei file sotto e `Scripts/check-docs.sh` verifica che i documenti li citino correttamente.
 
 
-1. IDENTITÀ, DISTRIBUZIONE E AMBIENTE (LOCALE VS CI)
-----------------------------------------------------
+1. DA LEGGERE E FONTI DI VERITÀ
+-------------------------------
 
-- Progetto: client BitTorrent nativo macOS `arm64` (SwiftUI + AppKit + bridge C/C++17 su `libtorrent`), istanza singola (`LSMultipleInstancesProhibited` in `Resources/Info.plist`).
-- Repository pubblico (MIT): `https://github.com/cicciocanestro/vertex`
-- Tap Homebrew ufficiale: `https://github.com/cicciocanestro/homebrew-tap` (`brew install --cask cicciocanestro/tap/vertex`). La Cask in `Casks/vertex.rb` rimuove `com.apple.quarantine` in `postflight_steps` e viene sincronizzata dall'workflow orario del tap (`update-cask.yml`) o subito via `Scripts/update-homebrew-tap.sh`.
-- Ambiente locale vs CI:
-  • Mac locale: usa Xcode Command Line Tools (`/Library/Developer/CommandLineTools`, nessun `Xcode.app` completo né certificato `Developer ID`).
-  • Dipendenze C++ compilate dai tarball fissati in `Scripts/deps.env` dentro `.build/vertex-deps` (nessuna dipendenza runtime da Homebrew).
-  • Artefatti canonici di release: la DMG ufficiale va sempre prodotta dalla CI GitHub Actions su tag `v*` usando il toolchain registrato in `Scripts/toolchain.env` e la firma stabile `"Vertex Self-Signed"` (secret GitHub); una build locale resta ad-hoc e non è riproducibile bit-for-bit rispetto alla CI.
-
-
-2. VINCOLI CRITICI E INVARIANTI NON OVVI (DA NON VIOLARE)
----------------------------------------------------------
-
-2.1 Protezione dell'ambiente utente locale
-- Non modificare né cancellare `~/Library/Application Support/Vertex`, `~/Downloads/Vertex`, `~/Downloads` o `/Applications/Vertex.app` durante test o esperimenti senza permesso esplicito dell'utente.
-- Ogni esecuzione locale diretta di `VertexTestRunner` o smoke test deve sempre isolare `VERTEX_DATA_DIR`, `VERTEX_DOWNLOADS_DIR`, `VERTEX_DEFAULTS_SUITE`, `VERTEX_KEYCHAIN_DISABLED=1` e `VERTEX_NOTIFICATIONS_DISABLED=1` (già configurati negli script `run-tests.sh`, `run-sanitizers.sh`, `stress-tests.sh`, `check-launch.sh`).
-
-2.2 SwiftUI, SwiftPM e convenzioni UI
-- NON usare `@State` nelle viste SwiftUI: i Command Line Tools non includono il plugin macro `SwiftUIMacros.StateMacro` e la compilazione fallisce. Usare sempre `UIState<T>` (`Sources/VertexKit/Design/UIState.swift`) con `@StateObject` / `@ObservedObject`. (`@StateObject`, `@ObservedObject`, `@Environment`, `@AppStorage`, `@FocusState` e `@Binding` funzionano regolarmente).
-- `@testable import VertexKit` va usato solo nei file di test racchiusi in `#if DEBUG`: in build release SwiftPM non passa `-enable-testing` sui target eseguibili. Mantenere espliciti i costruttori `package init` sui modelli condivisi con `VertexTestRunner`.
-- Formattazione e localizzazione: `.swift-format` impone 4 spazi e 120 colonne (`Scripts/check-format.sh`). Ogni chiave UI e ogni errore C++ `last_error` devono esistere in entrambe le tabelle `Resources/{en,it}.lproj/Localizable.strings` (`Scripts/check-localization.sh`); usare `Text(verbatim:)` o `String` per i literal tecnici e di brand.
-- Regole UI:
-  • Tema applicato a livello AppKit via `AppAppearance.apply()`, mai con `.preferredColorScheme`.
-  • Tipografia basata sui token semantici Dynamic Type in `Typography.swift` (nessun `.system(size:)` fisso); usare i token `Palette.*Text` per il contrasto su tema chiaro.
-  • Le modali usano `ModalHeader` + `ModalFooterBar`; non rimuovere `.allowsHitTesting(false)` dagli overlay decorativi né `.contentShape(...)` dai pulsanti custom.
-  • `MenuBarController` (`NSStatusItem` + `NSMenu`) congela gli aggiornamenti mentre il menu è aperto tramite `NSMenuDelegate` per evitare glitch di hover durante il polling.
-- Preferenze: negli `init` delle viste usare `Preferences.rawDownloadPath` (non `downloadPath`, che invoca `stat`/bridge); non registrare in `PrefDefault.dictionary` le chiavi `@AppStorage` di solo stato finestra/lista (`uiFilter`, `uiSort`, `uiSortAscending`, `uiInspectorWidth`; `uiDensity` invece è registrata).
-
-2.3 Sessione, bridge C++ (`CTorrent`) e filesystem
-- `SessionController` (`actor`) è l'unico proprietario di `vt_session*` (`docs/adr/0001-session-actor.md`). Nessuna chiamata sincrona al bridge, I/O disco o lettura Portachiavi sul `@MainActor` (`Preferences.proxyPassword` legge solo la cache in memoria precaricata sull'actor; il backend Portachiavi/file è serializzato su `ProxyPasswordStore.ioQueue`).
-- Contratto ABI C: nessuna eccezione C++ attraversa `extern "C"` (`VT_CATCH_ALL`); `vt_session::mutex` (`VT_LOCK_SESSION`) non è ricorsivo, quindi le funzioni `vt_*` non vanno chiamate l'una dall'altra; ogni `char*` restituito va liberato con `vt_free_string`.
-- Codici d'errore espliciti: gli errori generati dal bridge viaggiano con un codice `VT_ERR_*` (`vertex_torrent.h`) oltre al messaggio; `vt_last_error_code` va letto **prima** di `vt_last_error` (che azzera entrambi) e `vt_error_message(code)` è la fonte unica dei messaggi canonici. Gli errori di libtorrent/POSIX restano con codice `VT_ERR_NONE` e vengono classificati per messaggio; lo snapshot espone `proxy.error_code` e il fail-close usa `vt_fail_close_proxy_ex` con codice esplicito. La coerenza enum ↔ switch ↔ call-site ↔ localizzazione è sorvegliata da `Scripts/check-localization.sh` (punto 4 dell'intestazione dello script).
-- Prestazioni e polling: mantenere la cache snapshot O(1) basata su `state_update_alert` (`post_torrent_updates`) con `query_accurate_download_counters` (`docs/adr/0002-snapshot-cache.md`, sorvegliata dal benchmark `Snapshot: 300 torrent`) e il polling adattivo (`docs/adr/0003-adaptive-polling.md`).
-- Resume e coda: preservare sempre `save_info_dict` nei resume data; su `vt_add_*` / `vt_control` impostare o azzerare esplicitamente sia `paused` sia `auto_managed` (`active_limit = -1` per illimitato, mai `0`; vedi `docs/queue-and-limits.md`).
-- Anti-symlink e permessi: `.resume`, `proxy-password` e importazioni Watch Folder devono usare `O_NOFOLLOW` / `lstat` / `symlink_status` (cartelle `0700`, file sensibili o `.resume` `0600`) senza mai seguire symlink (`docs/threat-model.md`).
-- Portachiavi nei test: `Keychain` espone `Backend` + `useBackendForTesting` / `setEnabledForTesting` **solo sotto `DEBUG`** (`Sources/VertexKit/Utilities/Keychain.swift`). I test devono coprire la logica tramite quel finto e mai creare, leggere o cancellare un item reale nel Portachiavi dell'utente: le quattro chiamate `SecItem*` in `Backend.security` sono l'unico punto non coperto per scelta, e restano raggiungibili solo dal binario dell'app.
-
-2.4 Rete fail-closed, firma e determinismo dei test
-- Fail-closed di rete: proxy SOCKS5 e `bindAddress` non devono mai degradare in chiaro. Con proxy attivo e host/porta non validi `applySettings` impegna per primo `vt_fail_close_proxy` (anche se `downloadPath` non è scrivibile); cambi validi di proxy o `bindAddress` chiudono subito i socket peer (`drop_all_peer_connections`) e forzano il re-annuncio dei torrent attivi (`reannounce_active_torrents`); sotto SOCKS5 UPnP/NAT-PMP restano sempre spenti e la DHT resta spenta salvo opt-in esplicito `proxyAllowDHT`.
-- Firma del bundle: `--options runtime` e `--timestamp` vanno abilitati **solo** con certificato `Developer ID Application`. Con identità self-signed, `dyld` rifiuta al lancio le dylib incluse per Team ID diversi (`Scripts/check-launch.sh` verifica il lancio reale in CI).
-- Determinismo nei test: mai `Thread.sleep` o porte fisse come prova; usare porte effimere, `TestsSupport.waitUntilStable` per asserzioni negative e `IntegrationFixture.isFullyWritten` per verificare la scrittura su disco.
+- Panoramica e storia: `README.md` / `README.it.md`, `CHANGELOG.md` (note EN + IT).
+- Architettura e sicurezza: `docs/adr/0001-session-actor.md`, `0002-snapshot-cache.md`, `0003-adaptive-polling.md`, `docs/threat-model.md`, `docs/queue-and-limits.md`.
+- Contratto ABI C e threading: `Sources/CTorrent/include/vertex_torrent.h`; poi `Sources/VertexKit/Engine/SessionController.swift` e `TorrentEngine.swift`.
+- Versione app, build e vincoli bundle: `Resources/Info.plist`, `Scripts/app.env`.
+- Dipendenze, GeoIP e toolchain fissati: `Scripts/deps.env`, `Scripts/geoip.env`, `Scripts/toolchain.env`.
+- Test, sanitizer, fuzzing e soglia di copertura: `Scripts/run-tests.sh`, `run-sanitizers.sh`, `stress-tests.sh`, `run-fuzz.sh`.
 
 
-3. FONTI DI VERITÀ NEL REPOSITORY
---------------------------------
+2. IDENTITÀ, DISTRIBUZIONE E AMBIENTE
+-------------------------------------
 
-- Versione app, build e vincoli bundle: `Resources/Info.plist`, `Scripts/app.env`
-- Versioni e SHA-256 dipendenze/GeoIP: `Scripts/deps.env`, `Scripts/geoip.env`
-- Toolchain canonico CI e finestra ammessa: `Scripts/toolchain.env`
-- Contratto ABI C e threading: `Sources/CTorrent/include/vertex_torrent.h`
-- Fatti dichiarati nei documenti (versione, test, soglia, dipendenze, link): `Scripts/check-docs.sh`
-- Architettura, coda e modello di minaccia: `docs/adr/0001..0003.md`, `docs/queue-and-limits.md`, `docs/threat-model.md`
-- Suite test, sanitizer, fuzzing e coverage gate: `Scripts/run-tests.sh`, `run-sanitizers.sh`, `stress-tests.sh`, `run-fuzz.sh`
-- Storia release (note EN + IT): `CHANGELOG.md`
+- Client BitTorrent nativo macOS `arm64` (SwiftUI + AppKit + bridge C/C++17 su `libtorrent`), istanza singola (`LSMultipleInstancesProhibited` in `Resources/Info.plist`).
+- Repository pubblico (MIT): `https://github.com/cicciocanestro/vertex`.
+- Tap Homebrew: `https://github.com/cicciocanestro/homebrew-tap`. La Cask `Casks/vertex.rb` rimuove `com.apple.quarantine` in `postflight_steps`. Viene aggiornata da `Scripts/update-homebrew-tap.sh` (lanciato dal workflow orario del tap o a mano) solo dopo verifica dell'attestazione e dopo 24 ore dalla pubblicazione della release; `VERTEX_TAP_SKIP_COOLDOWN=1` salta l'attesa per le patch urgenti.
+- Mac locale: solo Xcode Command Line Tools, nessun `Xcode.app` né certificato `Developer ID`. Le build locali sono firmate ad-hoc.
+- Dipendenze C++ compilate dai tarball fissati in `Scripts/deps.env` dentro `.build/vertex-deps`; nessuna dipendenza runtime da Homebrew.
+- La DMG ufficiale si produce solo in CI su tag `v*`, con il toolchain di `Scripts/toolchain.env` e la firma stabile `"Vertex Self-Signed"` (secret GitHub). Una build locale non è riproducibile bit-for-bit rispetto alla CI.
 
 
-4. COMANDI RAPIDI E VARIABILI DEBUG/ISOLAMENTO
-----------------------------------------------
+3. VINCOLI E INVARIANTI (DA NON VIOLARE)
+----------------------------------------
 
-Verifiche e build locali:
-  ./Scripts/check-toolchain.sh --warn
-  ./Scripts/check-format.sh
-  ./Scripts/check-localization.sh
-  ./Scripts/check-docs.sh
-  ./build.sh test
-  ./build.sh
-  ./Scripts/run-sanitizers.sh thread|address
-  ./Scripts/stress-tests.sh [run]
-  ./Scripts/run-fuzz.sh [secondi]
-  ./Scripts/generate-sbom.sh && ./Scripts/check-deps.sh
+3.1 Ambiente dell'utente
+- Non modificare né cancellare `~/Library/Application Support/Vertex`, `~/Downloads/Vertex`, `~/Downloads` o `/Applications/Vertex.app` senza permesso esplicito dell'utente.
+- Ogni esecuzione diretta di `VertexTestRunner` o di uno smoke test isola `VERTEX_DATA_DIR`, `VERTEX_DOWNLOADS_DIR`, `VERTEX_DEFAULTS_SUITE`, `VERTEX_KEYCHAIN_DISABLED=1` e `VERTEX_NOTIFICATIONS_DISABLED=1` (già fatto da `run-tests.sh`, `run-sanitizers.sh`, `stress-tests.sh`, `check-launch.sh`).
 
-Nota sandbox agente: se il sandbox blocca `sandbox-exec` di SwiftPM, eseguire `swift build` con `--disable-sandbox` e cache in `/tmp` (`CLANG_MODULE_CACHE_PATH=/tmp/clang-cache SWIFTPM_MODULECACHE_OVERRIDE=/tmp/swiftpm-cache TMPDIR=/tmp`).
+3.2 SwiftUI e SwiftPM
+- Niente `@State`: i Command Line Tools non hanno il plugin `SwiftUIMacros.StateMacro`. Usare `UIState<T>` (`Sources/VertexKit/Design/UIState.swift`) con `@StateObject` / `@ObservedObject`. `@StateObject`, `@ObservedObject`, `@Environment`, `@AppStorage`, `@FocusState` e `@Binding` funzionano.
+- `@testable import VertexKit` solo nei file di test racchiusi in `#if DEBUG` (in release SwiftPM non passa `-enable-testing`). Tenere espliciti i `package init` dei modelli condivisi con `VertexTestRunner`.
+- `.swift-format` impone 4 spazi e 120 colonne (`Scripts/check-format.sh`).
+- Ogni chiave UI e ogni errore C++ `last_error` esiste in `Resources/en.lproj/Localizable.strings` e `Resources/it.lproj/Localizable.strings` (`Scripts/check-localization.sh`). `Text(verbatim:)` o `String` per i literal tecnici e di brand.
+- Tema via `AppAppearance.apply()`, mai `.preferredColorScheme`. Tipografia con i token Dynamic Type di `Typography.swift` (niente `.system(size:)`), colori con i token `Palette.*Text`.
+- Le modali usano `ModalHeader` + `ModalFooterBar`. Non togliere `.allowsHitTesting(false)` dagli overlay decorativi né `.contentShape(...)` dai pulsanti custom.
+- `MenuBarController` congela gli aggiornamenti mentre il menu è aperto (`NSMenuDelegate`), per evitare glitch di hover durante il polling.
+- Negli `init` delle viste usare `Preferences.rawDownloadPath`, non `downloadPath` (che chiama `stat`/bridge). Non registrare in `PrefDefault.dictionary` le chiavi `@AppStorage` di solo stato finestra/lista (`uiFilter`, `uiSort`, `uiSortAscending`, `uiInspectorWidth`); `uiDensity` invece è registrata.
 
-Variabili `DEBUG` (demo e screenshot):
+3.3 Sessione e bridge C++ (`CTorrent`)
+- `SessionController` (`actor`) è l'unico proprietario di `vt_session*`. Nessuna chiamata sincrona al bridge, I/O disco o lettura Portachiavi sul `@MainActor`: `Preferences.proxyPassword` legge solo la cache precaricata sull'actor e il backend Portachiavi/file è serializzato su `ProxyPasswordStore.ioQueue`.
+- Nessuna eccezione C++ attraversa `extern "C"` (`VT_CATCH_ALL`).
+- `vt_session::mutex` (`VT_LOCK_SESSION`) non è ricorsivo: le funzioni `vt_*` non si chiamano tra loro.
+- Ogni `char*` restituito si libera con `vt_free_string`.
+- Errori del bridge: codice `VT_ERR_*` più messaggio. Leggere `vt_last_error_code` **prima** di `vt_last_error`, che azzera entrambi; `vt_error_message(code)` è l'unica fonte dei messaggi canonici. Gli errori libtorrent/POSIX restano `VT_ERR_NONE` e si classificano per messaggio. Il fail-close usa `vt_fail_close_proxy_ex` con codice esplicito. `Scripts/check-localization.sh` sorveglia la coerenza enum ↔ switch ↔ call-site ↔ localizzazione.
+- Prestazioni: cache snapshot O(1) su `state_update_alert` (`post_torrent_updates`) con `query_accurate_download_counters`, sorvegliata dal benchmark `Snapshot: 300 torrent`; polling adattivo (ADR 0002 e 0003).
+- Resume e coda: preservare sempre `save_info_dict` nei resume data. Su `vt_add_*` / `vt_control` impostare o azzerare esplicitamente sia `paused` sia `auto_managed`; `active_limit = -1` per illimitato, mai `0` (`docs/queue-and-limits.md`).
+- File sensibili (`.resume`, `proxy-password`, importazioni Watch Folder): `O_NOFOLLOW` / `lstat` / `symlink_status`, mai seguire symlink; cartelle `0700`, file `0600` (`docs/threat-model.md`).
+- Portachiavi nei test: `Keychain` espone `Backend`, `useBackendForTesting` e `setEnabledForTesting` solo sotto `DEBUG` (`Sources/VertexKit/Utilities/Keychain.swift`). I test usano il finto e non toccano mai il Portachiavi reale; le quattro chiamate `SecItem*` di `Backend.security` restano scoperte per scelta.
+
+3.4 Rete fail-closed, firma e test
+- Proxy SOCKS5 e `bindAddress` non degradano mai in chiaro:
+  • con proxy attivo e host/porta non validi, `applySettings` chiama per primo `vt_fail_close_proxy` (anche se `downloadPath` non è scrivibile);
+  • i cambi validi di proxy o `bindAddress` chiudono i socket peer (`drop_all_peer_connections`) e ri-annunciano i torrent attivi (`reannounce_active_torrents`);
+  • sotto SOCKS5 UPnP/NAT-PMP restano spenti e la DHT resta spenta salvo opt-in `proxyAllowDHT`.
+- Firma: `--options runtime` e `--timestamp` **solo** con certificato `Developer ID Application`. Con l'identità self-signed `dyld` rifiuterebbe al lancio le dylib incluse per Team ID diversi (`Scripts/check-launch.sh` verifica il lancio reale in CI).
+- Notifiche: funzionano con qualsiasi firma non ad-hoc, self-signed compresa (verificato sulla 1.23.4); `SystemNotifications` le disattiva solo sulle build ad-hoc e nel test runner.
+- Test deterministici: mai `Thread.sleep` o porte fisse come prova. Porte effimere, `TestsSupport.waitUntilStable` per le asserzioni negative, `IntegrationFixture.isFullyWritten` per la scrittura su disco.
+
+
+4. VARIABILI D'AMBIENTE E NOTE PER AGENTI
+-----------------------------------------
+
+I comandi di build, test e verifica sono nel README ("Sviluppo e test") e in `CONTRIBUTING.md`.
+
+Isolamento test/avvio:
+  VERTEX_DATA_DIR=/path/dir            isola `resumeDirectory`, `ProxyPasswordStore` e `.Trash` Watch Folder
+  VERTEX_DOWNLOADS_DIR=/path/dir       isola `Preferences.suggestedDownloadPath`
+  VERTEX_DEFAULTS_SUITE=suite.name     isola `Preferences.userDefaults` e `@AppStorage`
+  VERTEX_KEYCHAIN_DISABLED=1           disabilita l'accesso al Portachiavi
+  VERTEX_NOTIFICATIONS_DISABLED=1      sopprime le notifiche nei test
+  VERTEX_TEST_UPNP=1                   abilita lo smoke test UPnP/NAT-PMP (solo CI)
+
+Solo build `DEBUG` (demo e screenshot):
   VERTEX_DEMO=1, VERTEX_DEMO_SELECT=1, VERTEX_DEMO_SHEET=add|settings|diagnostics,
   VERTEX_DEMO_TOAST=1, VERTEX_SNAPSHOT=/path/out.png, VERTEX_DYNAMIC_TYPE=large|xxLarge|...,
   VERTEX_WINDOW_WIDTH=..., VERTEX_WINDOW_HEIGHT=...
 
-Variabili di isolamento test/avvio:
-  VERTEX_DATA_DIR=/path/dir            isola `resumeDirectory`, `ProxyPasswordStore` e `.Trash` Watch Folder
-  VERTEX_DOWNLOADS_DIR=/path/dir       isola `Preferences.suggestedDownloadPath`
-  VERTEX_DEFAULTS_SUITE=suite.name     isola `Preferences.userDefaults` e `@AppStorage`
-  VERTEX_KEYCHAIN_DISABLED=1           disabilita accesso al Portachiavi
-  VERTEX_NOTIFICATIONS_DISABLED=1      sopprime le notifiche utente nei test
-  VERTEX_TEST_UPNP=1                   abilita lo smoke test UPnP/NAT-PMP (solo in CI)
+Sandbox degli agenti: se blocca `sandbox-exec` di SwiftPM, eseguire `swift build --disable-sandbox` con le cache in `/tmp` (`CLANG_MODULE_CACHE_PATH=/tmp/clang-cache SWIFTPM_MODULECACHE_OVERRIDE=/tmp/swiftpm-cache TMPDIR=/tmp`).
+
+Rete dietro CGNAT (WAN in `100.64.0.0/10`): il test porta su connessione diretta risulta legittimamente "chiusa", non è un bug. Per uscire via tunnel WireGuard/VPS si usa **Impostazioni > Rete > Interfaccia di rete** (`PrefKey.bindAddress`), che vincola `listen_interfaces` e `outgoing_interfaces` all'IPv4 del tunnel in modalità fail-closed.
 
 
-5. CONTESTO RETE TIPICO (CGNAT E VPN)
--------------------------------------
-
-- Molte connessioni domestiche sono dietro CGNAT (WAN in `100.64.0.0/10`): il port forwarding sul router non apre porte verso Internet e il test porta su connessione diretta riporta legittimamente "chiusa". Non è un bug del client.
-- Per operare dietro CGNAT via tunnel VPN/WireGuard su VPS, usare **Impostazioni > Rete > Interfaccia di rete** (`PrefKey.bindAddress`), che vincola `listen_interfaces` e `outgoing_interfaces` all'IPv4 del tunnel in modalità fail-closed.
-
-
-6. PROCEDURA PER UNA NUOVA RELEASE
+5. PROCEDURA PER UNA NUOVA RELEASE
 ----------------------------------
 
-Esportare `VERSION=<X.Y.Z>` e `BUILD=<N>`:
-1. Verificare che `main` sia pulito e allineato a `origin/main`.
-2. Aggiornare `CFBundleShortVersionString` (`$VERSION`) e `CFBundleVersion` (`$BUILD`) in `Resources/Info.plist` e la versione fallback in `Sources/CTorrent/session.cpp`. Il `peer_fingerprint` (`-VT<maj><min_base36><patch2>-`) deriva automaticamente dalla versione passata al bridge (`vertex::peer_fingerprint_from_version` in `Sources/CTorrent/vertex_strings.hpp`), senza modifiche manuali; il test «Bridge: il peer fingerprint segue la versione di Info.plist» verifica la coerenza. Ed eventuali test del bridge che asseriscono la versione.
-3. Aggiungere in testa a `CHANGELOG.md` la sezione `## [$VERSION] — YYYY-MM-DD` con `### English` e `### Italiano` (pubblicata automaticamente sulla GitHub Release da `.github/workflows/ci.yml`), e aggiornare `docs/screenshot.jpg` se il badge versione/UI è cambiato.
-   Stile delle voci: il changelog è per chi usa l'app. Una riga per voce che dica cosa cambia per l'utente (non come); nomi di funzioni, hook di test e meccanismi interni vanno nei messaggi di commit. Una patch release nasce solo per un bug che l'utente vede o per un problema di sicurezza: le altre correzioni si raggruppano nella release successiva. Quando `CHANGELOG.md` supera una decina di release, spostare le più vecchie in testa a `CHANGELOG-archive.md` (dopo l'intestazione) e aggiornare i rimandi in entrambi i file.
-   L'allineamento di `README.md` / `README.it.md` non si controlla a occhio: `./Scripts/check-docs.sh` verifica che il conteggio dei test citato in entrambi coincida con le chiamate `TestRunner.run(` della suite, che le aree coperte menzionate esistano, che la soglia di copertura citata sia quella di `Scripts/run-tests.sh` e che versione, dipendenze, piattaforma, link, percorsi e simboli `vt_*` citati siano reali. Va eseguito **dopo** i punti 2 e 3 (legge la versione e la sezione di changelog appena scritte).
-4. Eseguire i controlli locali, nell'ordine: `./Scripts/check-format.sh`, `./Scripts/check-localization.sh`, `./Scripts/check-docs.sh`, `./build.sh test`. Se `check-docs.sh` fallisce, la correzione è nel documento (o nel fatto), non nello script: un `[144 tests]` rimasto nel README è la deriva che questo gate esiste per fermare.
-5. Fare commit su `main`, push (`git push origin main`), creare il tag annotato `v$VERSION` (`git tag -a "v$VERSION" -m "Vertex $VERSION"`) e fare push del tag.
-6. Attendere il completamento verde di entrambi i workflow CI (`main` e tag `v$VERSION` via `gh run list`); se GitHub aggiorna l'immagine runner, aggiornare `Scripts/toolchain.env` solo dopo aver validato l'artefatto.
-7. Scaricare e verificare gli asset canonici CI (`gh release download "v$VERSION" --dir /tmp/verify`, `shasum -a 256 -c *.sha256`, `hdiutil verify Vertex-*.dmg`) e aggiornare il Tap Homebrew (`./Scripts/update-homebrew-tap.sh "$VERSION"`).
+Versione: patch (X.Y.Z+1) solo per un bug che l'utente vede o per un problema di sicurezza; il resto si raggruppa nella release successiva. Esportare `VERSION=<X.Y.Z>` e `BUILD=<N>`.
+
+1. `main` pulito e allineato a `origin/main`.
+2. Versione:
+   • `Resources/Info.plist`: `CFBundleShortVersionString` = `$VERSION`, `CFBundleVersion` = `$BUILD`;
+   • `Sources/CTorrent/session.cpp`: versione di fallback;
+   • eventuali test del bridge che asseriscono la versione.
+   Il `peer_fingerprint` deriva da solo dalla versione (`vertex::peer_fingerprint_from_version` in `Sources/CTorrent/vertex_strings.hpp`); il test «Bridge: il peer fingerprint segue la versione di Info.plist» lo verifica.
+3. `CHANGELOG.md`: in testa `## [$VERSION] — YYYY-MM-DD` con `### English` e `### Italiano` (la CI la pubblica sulla GitHub Release).
+   • Una riga per voce, scritta per chi usa l'app: cosa cambia, non come. Funzioni, hook di test e meccanismi interni vanno nei messaggi di commit.
+   • Oltre una decina di release, spostare le più vecchie in testa a `CHANGELOG-archive.md` (dopo l'intestazione) e aggiornare i rimandi in entrambi i file.
+   • Aggiornare `docs/screenshot.jpg` se badge versione o UI sono cambiati.
+4. Controlli, in quest'ordine: `./Scripts/check-format.sh`, `./Scripts/check-localization.sh`, `./Scripts/check-docs.sh`, `./build.sh test`. `check-docs.sh` legge versione e changelog appena scritti, quindi va dopo i punti 2 e 3; se fallisce si corregge il documento (o il fatto), mai lo script.
+5. Commit su `main` e `git push origin main`; poi `git tag -a "v$VERSION" -m "Vertex $VERSION"` e push del tag.
+6. Attendere il verde di entrambi i workflow CI (`main` e tag, `gh run list`). Se GitHub aggiorna l'immagine runner, aggiornare `Scripts/toolchain.env` solo dopo aver validato l'artefatto.
+7. Verificare gli asset canonici: `gh release download "v$VERSION" --dir /tmp/verify`, `shasum -a 256 -c *.sha256`, `hdiutil verify Vertex-*.dmg`, `gh attestation verify` (comando nel README, sezione "Verificare il download").
+8. Tap Homebrew: `./Scripts/update-homebrew-tap.sh "$VERSION"`. Entro 24 ore dalla pubblicazione rimanda da solo e ci pensa il workflow orario del tap.
 
 Firma e notarizzazione:
-- I tre secret GitHub (`VERTEX_SIGN_P12`, `VERTEX_SIGN_P12_PASSWORD`, `VERTEX_SIGN_IDENTITY="Vertex Self-Signed"`) garantiscono un'identità stabile tra aggiornamenti senza prompt del Portachiavi, ma non eliminano l'avviso Gatekeeper.
-- Quando sarà disponibile un certificato `Developer ID Application`, configurare `VERTEX_NOTARY_PROFILE` (locale con `Scripts/notarize.sh`) o `VERTEX_ENABLE_NOTARIZATION=1` in CI.
+- I secret `VERTEX_SIGN_P12`, `VERTEX_SIGN_P12_PASSWORD` e `VERTEX_SIGN_IDENTITY="Vertex Self-Signed"` danno un'identità stabile tra gli aggiornamenti (niente nuovi prompt del Portachiavi), ma non tolgono l'avviso di Gatekeeper.
+- Con un certificato `Developer ID Application`: `VERTEX_NOTARY_PROFILE` in locale (`Scripts/notarize.sh`) o `VERTEX_ENABLE_NOTARIZATION=1` in CI.
