@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.23.4] — 2026-12-13
+
+### English
+- **DHT stops when the tunnel drops at runtime**: with SOCKS5, the DHT opt-in and a bound interface, a tunnel that disappeared between two polls (no settings change) paused the session but left the DHT node running, because `lt::session::pause()` does not stop it. The bound-interface guard now switches the DHT off when it pauses the session and back on when it releases it. 1.23.3 only covered the settings-change path.
+- **Test hook**: `vt_simulate_bound_address_absent` lets the suite drop the bound interface without root; it can only tighten the guard. Every presence check goes through one helper, so the hook covers them all.
+- 204 tests.
+
+### Italiano
+- **La DHT si ferma quando il tunnel cade a runtime**: con SOCKS5, opt-in DHT e interfaccia associata, un tunnel sparito tra due poll (senza cambi di impostazioni) metteva in pausa la sessione ma lasciava attivo il nodo DHT, perché `lt::session::pause()` non lo ferma. La guardia dell'interfaccia ora spegne la DHT quando mette in pausa la sessione e la riaccende quando la rilascia. La 1.23.3 copriva solo il percorso del cambio di impostazioni.
+- **Hook di test**: `vt_simulate_bound_address_absent` permette alla suite di far sparire l'interfaccia associata senza root; può solo rendere la guardia più restrittiva. Ogni controllo di presenza passa da un unico helper, così l'hook li copre tutti.
+- 204 test.
+
 ## [1.23.3] — 2026-12-13
 
 ### English

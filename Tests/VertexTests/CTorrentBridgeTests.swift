@@ -2078,7 +2078,7 @@ enum CTorrentBridgeTests {
         )
     }
 
-    /// Regression for 1.23.3: the bound-interface guard paused the session
+    /// Fixed in 1.23.4: the bound-interface guard paused the session
     /// when the tunnel disappeared at runtime (no settings change), but
     /// lt::session::pause() leaves the DHT node running, so with the SOCKS5
     /// DHT opt-in it kept talking while the session was meant to be closed.
