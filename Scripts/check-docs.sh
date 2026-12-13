@@ -22,17 +22,10 @@ source "$ROOT/Scripts/app.env"
 # shellcheck source=Scripts/deps.env
 source "$ROOT/Scripts/deps.env"
 
-# HANDOFF.txt is a local-only document (excluded from Git on purpose): the
-# checks that read it still run on a developer machine and are skipped in CI.
+# HANDOFF.txt is versioned: its claims are checked everywhere, CI included.
 HANDOFF="HANDOFF.txt"
-if [ ! -f "$HANDOFF" ]; then
-    HANDOFF=""
-fi
 
-DOC_FILES=(README.md README.it.md)
-if [ -n "$HANDOFF" ]; then
-    DOC_FILES+=("$HANDOFF")
-fi
+DOC_FILES=(README.md README.it.md "$HANDOFF")
 for extra in docs/*.md docs/adr/*.md; do
     [ -f "$extra" ] && DOC_FILES+=("$extra")
 done
@@ -154,8 +147,8 @@ FORMAT_LENGTH="$(python3 -c 'import json;print(json.load(open(".swift-format"))[
 FORMAT_SPACES="$(python3 -c 'import json;print(json.load(open(".swift-format"))["indentation"]["spaces"])' 2>/dev/null || true)"
 if [ -z "$FORMAT_LENGTH" ] || [ -z "$FORMAT_SPACES" ]; then
     fail ".swift-format: impossibile leggere lineLength/indentation"
-elif [ -z "$HANDOFF" ]; then
-    ok "HANDOFF.txt assente (documento locale): controllo del formato citato saltato"
+elif [ ! -f "$HANDOFF" ]; then
+    fail "HANDOFF.txt mancante"
 elif ! grep -q "${FORMAT_SPACES} spazi e ${FORMAT_LENGTH} colonne" "$HANDOFF"; then
     fail "HANDOFF.txt: non cita il formato reale (${FORMAT_SPACES} spazi e ${FORMAT_LENGTH} colonne)"
 else
