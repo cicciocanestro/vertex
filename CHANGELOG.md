@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.23.5] — 2026-12-13
+
+### English
+- **Completion notifications now show a banner while Vertex is in front.** Before, they went silently into Notification Center if the Vertex window was active.
+- **How to verify a download**: the README explains how to check with `gh attestation verify` that a DMG was built by this repository's CI.
+- Internal cleanup with no behavior change; new `CONTRIBUTING.md` for contributors.
+
+### Italiano
+- **Le notifiche di completamento mostrano il banner anche con Vertex in primo piano.** Prima, se la finestra di Vertex era attiva, finivano senza avviso nel Centro Notifiche.
+- **Come verificare un download**: il README spiega come controllare con `gh attestation verify` che una DMG sia stata compilata dalla CI di questo repository.
+- Riordino interno senza cambi di comportamento; nuovo `CONTRIBUTING.md` per chi vuole contribuire.
+
 ## [1.23.4] — 2026-12-13
 
 ### English
