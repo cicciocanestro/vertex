@@ -218,18 +218,9 @@ int vt_dht_announce_active(vt_session* session)
 
     try
     {
-        // Same guards as reannounce_active_torrents: a fail-closed state or a
-        // missing bound interface must never turn into DHT traffic.
-        if (session->session_guard_paused
-            || session->bound_interface_down
-            || session->proxy_config_guard_paused)
-            return 1;
-        if (!session->bind_address.empty()
-            && !bound_address_present(session))
-            return 1;
-        bool const dht_active = session->dht_enabled
-            && ((session->proxy_type == 0) || session->proxy_allow_dht);
-        if (!dht_active)
+        // A fail-closed state, a missing bound interface or a DHT that is
+        // off or blocked by the proxy must never turn into DHT traffic.
+        if (!dht_may_send_now(session))
             return 1;
 
         int announced = 0;
@@ -261,19 +252,10 @@ int vt_dht_rebootstrap(vt_session* session)
 
     try
     {
-        bool const dht_active = session->dht_enabled
-            && ((session->proxy_type == 0) || session->proxy_allow_dht)
-            && !session->proxy_config_guard_paused;
-        if (!dht_active)
-            return 1;
-
-        // Same fail-closed guards as vt_dht_announce_active: restarting
-        // the node re-runs bootstrap (system DNS) and must not happen
-        // while guard-paused or pinned to an absent interface.
-        if (session->session_guard_paused
-            || session->bound_interface_down
-            || (!session->bind_address.empty()
-                && !bound_address_present(session)))
+        // Restarting the node re-runs bootstrap (system DNS): it must not
+        // happen while the DHT is off or blocked, guard-paused or pinned to
+        // an absent interface.
+        if (!dht_may_send_now(session))
             return 1;
 
         // libtorrent 2.x has no start_dht(): toggling enable_dht off and on

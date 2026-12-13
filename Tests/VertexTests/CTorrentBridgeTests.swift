@@ -1105,6 +1105,31 @@ enum CTorrentBridgeTests {
             }
             let snapshot = try decodeSnapshot(session)
             try TestRunner.assertTrue(snapshot.counters.hasSample)
+
+            // Bound interface gone without a proxy: the DHT stays configured
+            // (documented VPN-only behaviour), but nothing may be announced or
+            // bootstrapped until the interface returns.
+            let boundApplied = "127.0.0.1".withCString { loopback in
+                vt_apply_settings_ex(session, Int32(0), 0, 0, 1, 0, 0, loopback)
+            }
+            try TestRunner.assertEqual(boundApplied, 0)
+            try TestRunner.assertEqual(vt_dht_rebootstrap(session), 0)
+            try TestRunner.assertEqual(vt_simulate_bound_address_absent(session, 1), 0)
+            vt_session_poll(session)
+            try TestRunner.assertEqual(
+                vt_dht_enabled(session), 1,
+                "Senza proxy la regola delle impostazioni lascia la DHT configurata"
+            )
+            try TestRunner.assertEqual(
+                vt_dht_announce_active(session), 1,
+                "Nessun annuncio DHT con l'interfaccia associata assente"
+            )
+            try TestRunner.assertEqual(
+                vt_dht_rebootstrap(session), 1,
+                "Nessun re-bootstrap (DNS di sistema) con l'interfaccia associata assente"
+            )
+            try TestRunner.assertEqual(vt_simulate_bound_address_absent(session, 0), 0)
+            try TestRunner.assertEqual(vt_dht_rebootstrap(session), 0)
         }
     }
 

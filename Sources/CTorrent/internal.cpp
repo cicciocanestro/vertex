@@ -493,6 +493,27 @@ bool dht_effectively_enabled(vt_session const* session)
     return true;
 }
 
+// The fail-closed guards that stop any traffic right now: a guard pause, a
+// missing bound interface or an invalid proxy configuration. Every action that
+// makes the session send something immediately (tracker reannounce, DHT
+// announce, DHT re-bootstrap) checks it first.
+bool link_may_send_now(vt_session const* session)
+{
+    return session
+        && !session->session_guard_paused
+        && !session->bound_interface_down
+        && !session->proxy_config_guard_paused
+        && bound_address_present(session);
+}
+
+// Stricter than dht_effectively_enabled(): without a proxy that rule keeps the
+// DHT node configured while the bound interface is absent, but nothing is
+// announced or bootstrapped until the interface returns.
+bool dht_may_send_now(vt_session const* session)
+{
+    return link_may_send_now(session) && dht_effectively_enabled(session);
+}
+
 // Single source of truth for every discovery/port-mapping feature that can
 // send traffic outside the proxy or the bound interface. Every path that
 // writes enable_dht, enable_upnp, enable_natpmp or enable_lsd (session
@@ -772,20 +793,10 @@ void reannounce_active_torrents(vt_session* session)
 {
     if (!session || !session->session)
         return;
-    if (session->session_guard_paused
-        || session->bound_interface_down
-        || session->proxy_config_guard_paused)
-    {
+    if (!link_may_send_now(session))
         return;
-    }
-    if (!session->bind_address.empty()
-        && !bound_address_present(session))
-    {
-        return;
-    }
 
-    bool const dht_active = session->dht_enabled
-        && ((session->proxy_type == 0) || session->proxy_allow_dht);
+    bool const dht_active = dht_may_send_now(session);
 
     try
     {

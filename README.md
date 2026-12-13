@@ -73,11 +73,11 @@ shasum -a 256 -c Vertex-*.dmg.sha256
 ### Requirements
 
 - **macOS 15.0 (Sequoia)** or later.
-- **Apple Silicon (arm64)**. Intel is not supported yet.
+- **Apple Silicon (arm64)**. Intel Macs are not supported, and support is not planned for now.
 
 ### Signing and notarization
 
-Releases are signed with a stable self-signed identity but are **not notarized** yet, so on
+Releases are signed with a stable self-signed identity but are **not notarized** (not planned for now), so on
 first launch macOS may block the app. Right-click **Vertex** in Finder and choose **Open**, or
 use **System Settings → Privacy & Security → Open Anyway**. The Homebrew cask clears the
 quarantine attribute during installation, so it skips this prompt. To check that a release
@@ -353,8 +353,8 @@ release requires dependencies for both architectures.
 
 #### Developer ID and notarization
 
-Developer ID signing, hardened runtime and Apple notarization are the next distribution
-step. The build already supports them: `VERTEX_SIGN_IDENTITY` selects the signing identity
+Developer ID signing, hardened runtime and Apple notarization are not planned for now, but
+the build already supports them for anyone building with a Developer ID: `VERTEX_SIGN_IDENTITY` selects the signing identity
 (Developer ID builds get the hardened runtime and timestamp) and `Scripts/notarize.sh`
 submits the DMG to `notarytool` and staples the ticket.
 
@@ -454,10 +454,10 @@ DEBUG builds provide demo data, window capture and a sample actionable toast
 
 ## Limitations
 
-- macOS 15.0+ on Apple Silicon (arm64); Intel requires a universal build with dependencies
-  for both architectures.
+- macOS 15.0+ on Apple Silicon (arm64) only; Intel is out of scope for now (it would need a
+  universal build with dependencies for both architectures).
 - Self-signed, not notarized signature: expect a Gatekeeper confirmation on another Mac.
-  Developer ID signing and notarization are already supported (see above).
+  Notarization is out of scope for now; the build already supports it (see above).
 - Italian or English interface based on the system language; no other translations.
 - Deliberately minimal: no RSS, built-in torrent search or scheduler.
 - The DMG is specific to the build Mac's architecture (arm64 on Apple Silicon).

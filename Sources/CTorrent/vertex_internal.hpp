@@ -332,6 +332,8 @@ void drop_all_peer_connections(vt_session* session);
 void reannounce_active_torrents(vt_session* session);
 void enforce_bound_proxy_guard(vt_session* session);
 bool dht_effectively_enabled(vt_session const* session);
+bool link_may_send_now(vt_session const* session);
+bool dht_may_send_now(vt_session const* session);
 struct link_features
 {
     bool dht;
