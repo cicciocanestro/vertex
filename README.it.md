@@ -388,7 +388,7 @@ eliminarlo servono Developer ID e notarizzazione.
 - `Sources/VertexKit` — libreria principale:
   - `Engine/Preferences.swift` — chiavi, default, validazione preferenze, configurazione sessione e migrazione della password proxy verso il Portachiavi;
   - `Engine/SessionController.swift` — actor che possiede il puntatore libtorrent: creazione, poll, dettagli e comandi non escono mai da lì;
-  - `Engine/TorrentEngine.swift`, `TorrentEngine+Polling.swift`, `TorrentEngine+Actions.swift`, `TorrentEngine+Settings.swift` — stato UI, polling adattivo, comandi globali, velocità ridotta e azioni utente instradate dall'actor;
+  - `Engine/TorrentEngine.swift`, `TorrentEngine+Polling.swift`, `TorrentEngine+Actions.swift`, `TorrentEngine+Adding.swift`, `TorrentEngine+TorrentOptions.swift`, `TorrentEngine+Selection.swift`, `TorrentEngine+Settings.swift` — stato UI, polling adattivo, comandi globali, velocità ridotta, aggiunta dei torrent, opzioni per torrent, selezione e azioni utente instradate dall'actor;
   - `Engine/WatchFolderMonitor.swift` — monitoraggio directory basato su `DispatchSourceFileSystemObject` con verifiche symlink, debounce e isolamento Cestino;
   - `Engine/PortReachabilityTester.swift` — test TCP esterno;
   - `Views/` — lista (pill di stato, colonne estese, navigazione da tastiera), inspector ridimensionabile (con tooltip peer immuni al polling), `MenuBarController` AppKit, impostazioni a sidebar, sheet di aggiunta, diagnostica, status bar;

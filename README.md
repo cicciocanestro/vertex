@@ -380,7 +380,7 @@ requires a Developer ID and notarization.
 - `Sources/VertexKit` — core application library:
   - `Engine/Preferences.swift` — preference keys, defaults, validation, session configuration and proxy-password Keychain migration;
   - `Engine/SessionController.swift` — actor that owns the libtorrent pointer: creation, polling, details and commands never leave it;
-  - `Engine/TorrentEngine.swift`, `TorrentEngine+Polling.swift`, `TorrentEngine+Actions.swift`, `TorrentEngine+Settings.swift` — UI state, adaptive polling, bulk controls, reduced-speed mode and user actions routed through the actor;
+  - `Engine/TorrentEngine.swift`, `TorrentEngine+Polling.swift`, `TorrentEngine+Actions.swift`, `TorrentEngine+Adding.swift`, `TorrentEngine+TorrentOptions.swift`, `TorrentEngine+Selection.swift`, `TorrentEngine+Settings.swift` — UI state, adaptive polling, bulk controls, reduced-speed mode, adding torrents, per-torrent options, selection and user actions routed through the actor;
   - `Engine/WatchFolderMonitor.swift` — `DispatchSourceFileSystemObject` directory watcher with symlink checks, debounce and Trash isolation;
   - `Engine/PortReachabilityTester.swift` — external TCP test;
   - `Views/` — list (state pills, wide columns, keyboard navigation), resizable inspector (with poll-proof peer hover tooltips), AppKit `MenuBarController`, settings sidebar, add sheet, diagnostics, status bar;
