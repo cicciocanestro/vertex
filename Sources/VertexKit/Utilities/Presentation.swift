@@ -89,28 +89,6 @@ package enum PeerBadgeTooltipLayout {
 }
 
 package enum MenuBarPresentation {
-    package static func iconSymbolName(
-        downloadRate: Int64,
-        uploadRate: Int64,
-        altSpeedEnabled: Bool
-    ) -> String {
-        if altSpeedEnabled {
-            return "tortoise.fill"
-        }
-        let hasDown = downloadRate > 0
-        let hasUp = uploadRate > 0
-        if hasDown && hasUp {
-            return "arrow.up.arrow.down.circle.fill"
-        }
-        if hasDown {
-            return "arrow.down.circle.fill"
-        }
-        if hasUp {
-            return "arrow.up.circle.fill"
-        }
-        return "arrow.up.arrow.down.circle"
-    }
-
     package static func liveSpeedLabel(downloadRate: Int64, uploadRate: Int64) -> String? {
         let hasDown = downloadRate > 0
         let hasUp = uploadRate > 0

@@ -93,8 +93,17 @@
 
             TestRunner.run("Engine: limiti per torrent, riapplicazione e rollback") {
                 let workspace = try IntegrationWorkspace()
+                // A cap left behind by a torrent that vanished outside the app
+                // (lost .resume file) is pruned on the session's first snapshot.
+                let orphan = "1111111111111111111111111111111111111111"
+                Preferences.setTorrentLimit(Preferences.TorrentLimit(downloadKB: 32), keyedBy: orphan)
                 let engine = try makeEngine(in: workspace, name: "limits")
                 defer { shutdown(engine) }
+                // The test initializer does not start the polling loop.
+                onMain { engine.poll() }
+                try waitUntil("limite orfano rimosso al primo snapshot") {
+                    Preferences.torrentLimits()[orphan] == nil
+                }
 
                 let fixture = IntegrationFixture.v1
                 try TestRunner.assertNil(
@@ -549,7 +558,7 @@
                 onMain { engine.setAltSpeedEnabled(true, showFeedback: true) }
                 try TestRunner.assertNotNil(onMain { engine.toast }, "La modalità ridotta avvisa l'utente")
                 try TestRunner.assertTrue(Preferences.userDefaults.bool(forKey: PrefKey.altSpeedEnabled))
-                onMain { engine.toggleAltSpeed(showFeedback: true) }
+                onMain { engine.setAltSpeedEnabled(false, showFeedback: true) }
                 try TestRunner.assertFalse(Preferences.userDefaults.bool(forKey: PrefKey.altSpeedEnabled))
                 try waitFor(engine) { !engine.isApplyingSettings }
 

@@ -563,27 +563,6 @@
             }
 
             TestRunner.run("Presentation: Menu Bar Extra e validazione Watch Folder / velocità ridotta") {
-                try TestRunner.assertEqual(
-                    MenuBarPresentation.iconSymbolName(downloadRate: 0, uploadRate: 0, altSpeedEnabled: false),
-                    "arrow.up.arrow.down.circle"
-                )
-                try TestRunner.assertEqual(
-                    MenuBarPresentation.iconSymbolName(downloadRate: 1024, uploadRate: 0, altSpeedEnabled: false),
-                    "arrow.down.circle.fill"
-                )
-                try TestRunner.assertEqual(
-                    MenuBarPresentation.iconSymbolName(downloadRate: 0, uploadRate: 1024, altSpeedEnabled: false),
-                    "arrow.up.circle.fill"
-                )
-                try TestRunner.assertEqual(
-                    MenuBarPresentation.iconSymbolName(downloadRate: 1024, uploadRate: 512, altSpeedEnabled: false),
-                    "arrow.up.arrow.down.circle.fill"
-                )
-                try TestRunner.assertEqual(
-                    MenuBarPresentation.iconSymbolName(downloadRate: 1024, uploadRate: 512, altSpeedEnabled: true),
-                    "tortoise.fill"
-                )
-
                 try TestRunner.assertNil(MenuBarPresentation.liveSpeedLabel(downloadRate: 0, uploadRate: 0))
                 try TestRunner.assertTrue(
                     MenuBarPresentation.liveSpeedLabel(downloadRate: 2048, uploadRate: 0)?.hasPrefix("↓ ") == true

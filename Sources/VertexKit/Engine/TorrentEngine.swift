@@ -74,6 +74,11 @@ package final class TorrentEngine: ObservableObject {
     /// current session. libtorrent does not keep per-torrent limits in the
     /// resume data, so they must be reapplied after every (re)start.
     var appliedTorrentLimitIDs: Set<String> = []
+    /// Limits of torrents that vanished outside the app (e.g. a lost `.resume`
+    /// file) are pruned once per session, on its first snapshot: the bridge
+    /// adds every resumed torrent synchronously while creating the session,
+    /// so that snapshot already lists the whole library.
+    var torrentLimitsPrunedThisSession = false
     var configurationOverride: SessionConfiguration?
     var lastAppliedConfiguration: SessionConfiguration?
     var lastAppliedProxyFailCloseReason: String?
@@ -186,6 +191,7 @@ package final class TorrentEngine: ObservableObject {
         // A fresh session knows nothing about per-torrent limits (they are not
         // in the resume data): let the next poll reapply the persisted ones.
         appliedTorrentLimitIDs.removeAll()
+        torrentLimitsPrunedThisSession = false
         cachedRawDownloadPath = Preferences.userDefaults.string(forKey: PrefKey.downloadPath)
         cachedResolvedDownloadPath = outcome.configuration.downloadPath
         startPolling()

@@ -292,10 +292,6 @@ package enum Preferences {
         return url.path
     }
 
-    package static var rawWatchFolderPath: String {
-        userDefaults.string(forKey: PrefKey.watchFolderPath) ?? PrefDefault.watchFolderPath
-    }
-
     package static var startPaused: Bool {
         userDefaults.bool(forKey: PrefKey.startPaused)
     }

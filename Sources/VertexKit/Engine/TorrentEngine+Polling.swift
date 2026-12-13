@@ -478,6 +478,10 @@ extension TorrentEngine {
             snapshot.torrents.map { ($0.id, $0) },
             uniquingKeysWith: { _, latest in latest }
         )
+        if !torrentLimitsPrunedThisSession, hasSession {
+            torrentLimitsPrunedThisSession = true
+            Preferences.pruneTorrentLimits(keeping: Set(next.torrentsByID.keys))
+        }
 
         // Idle poll: libtorrent answers every 800 ms, and most of the time
         // nothing changed. Skipping the publish keeps the UI out of re-render

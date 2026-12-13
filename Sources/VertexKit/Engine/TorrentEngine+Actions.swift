@@ -242,11 +242,6 @@ extension TorrentEngine {
         }
     }
 
-    package func toggleAltSpeed(showFeedback: Bool = false) {
-        let current = Preferences.userDefaults.bool(forKey: PrefKey.altSpeedEnabled)
-        setAltSpeedEnabled(!current, showFeedback: showFeedback)
-    }
-
     func togglePause(_ list: [Torrent]) {
         guard !list.isEmpty else { return }
         if list.count == 1, let single = list.first {
@@ -340,15 +335,8 @@ extension TorrentEngine {
     /// blocked the main actor behind the session work (up to seconds with a
     /// large library), which is exactly what the actor exists to avoid.
     func magnetURI(for torrent: Torrent, completion: @escaping @MainActor (String) -> Void) {
-        let box = StringBox()
-        let queued = enqueueSessionOperation { session in
-            let pointer = torrent.id.withCString { vt_magnet_uri(session, $0) }
-            guard let pointer else { return -1 }
-            defer { vt_free_string(pointer) }
-            box.value = String(cString: pointer)
-            return 0
-        } onSuccess: {
-            completion(box.value)
+        let queued = fetchMagnetURI(torrentID: torrent.id) { uri in
+            completion(uri)
         } onFailure: { _ in
             completion("")
         }
@@ -358,32 +346,38 @@ extension TorrentEngine {
     }
 
     func copyMagnet(for torrent: Torrent) {
-        let id = torrent.id
+        let queued = fetchMagnetURI(torrentID: torrent.id) { [weak self] uri in
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(uri, forType: .string)
+            self?.showToast(L("Link magnet copiato"), kind: .info)
+        } onFailure: { [weak self] message in
+            self?.showToast(message, kind: .error)
+        }
+        if !queued {
+            showToast(L("Motore non disponibile."), kind: .error)
+        }
+    }
+
+    /// Shared by `magnetURI` and `copyMagnet`: an empty URI counts as a
+    /// failure, so `onSuccess` always receives a usable link. Returns false
+    /// when the operation could not be queued (no session).
+    private func fetchMagnetURI(
+        torrentID: String,
+        onSuccess: @escaping @MainActor (String) -> Void,
+        onFailure: @escaping @MainActor (String) -> Void
+    ) -> Bool {
         let box = StringBox()
-        let queued = enqueueSessionOperation(
+        return enqueueSessionOperation(
             operation: { session in
-                let pointer = id.withCString { vt_magnet_uri(session, $0) }
+                let pointer = torrentID.withCString { vt_magnet_uri(session, $0) }
                 guard let pointer else { return -1 }
                 defer { vt_free_string(pointer) }
                 box.value = String(cString: pointer)
                 return box.value.isEmpty ? -1 : 0
             },
-            onSuccess: { [weak self] in
-                guard !box.value.isEmpty else {
-                    self?.showToast(L("Operazione non riuscita."), kind: .error)
-                    return
-                }
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(box.value, forType: .string)
-                self?.showToast(L("Link magnet copiato"), kind: .info)
-            },
-            onFailure: { [weak self] message in
-                self?.showToast(message, kind: .error)
-            }
+            onSuccess: { onSuccess(box.value) },
+            onFailure: onFailure
         )
-        if !queued {
-            showToast(L("Motore non disponibile."), kind: .error)
-        }
     }
 
     nonisolated static func safeTorrentChildURL(savePath: String, name: String) -> URL? {
