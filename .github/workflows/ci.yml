@@ -353,6 +353,82 @@ jobs:
         if: always()
         run: ./Scripts/cleanup-signing-cert.sh
 
+  compatibility:
+    name: Compatibility (${{ matrix.runner }})
+    # Every other job runs on macOS 15 with the canonical Xcode 16.4, so newer
+    # releases of macOS were never exercised. This job runs the suite on the
+    # newer runner images and launches the DMG that build-and-test produced,
+    # i.e. the binary users download. It reports without blocking: a red job
+    # here is a warning about the next macOS, not a broken release.
+    if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+    needs: build-and-test
+    continue-on-error: true
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        # macos-26: macOS 26 with its default Xcode. xcode-27: macOS 27 with Xcode 27.
+        runner: [macos-26, xcode-27]
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify runner architecture
+        run: |
+          source Scripts/app.env
+          test "$(uname -m)" = "$VERTEX_ARCH"
+          sw_vers
+          xcodebuild -version
+
+      - name: Cache pinned engine dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .build/vertex-deps
+          # Per runner: the dependency stamp includes the toolchain, so a cache
+          # built with another Xcode would be rebuilt anyway.
+          key: vertex-deps-${{ matrix.runner }}-${{ runner.arch }}-${{ hashFiles('Scripts/app.env', 'Scripts/deps.env', 'Scripts/build-deps.sh', 'Scripts/lib/macho.sh', 'Scripts/toolchain.env') }}
+          restore-keys: |
+            vertex-deps-${{ matrix.runner }}-${{ runner.arch }}-
+
+      - name: Build pinned engine dependencies
+        run: ./Scripts/build-deps.sh
+
+      - name: Run test suite on the newer macOS
+        env:
+          # A deprecation in a newer SDK must not hide the runtime result this
+          # job exists for; the warnings stay visible in the log.
+          VERTEX_WARNINGS_AS_ERRORS: "0"
+        run: ./build.sh test
+
+      - name: Download the canonical DMG
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Vertex-${{ github.sha }}
+          path: canonical
+
+      - name: Launch the canonical app on the newer macOS
+        run: |
+          shopt -s nullglob
+          dmg=(canonical/Vertex-*.dmg)
+          test ${#dmg[@]} -eq 1 || { echo "::error::Atteso esattamente un DMG, trovati ${#dmg[@]}"; exit 1; }
+          source Scripts/app.env
+          mountpoint="$RUNNER_TEMP/vertex-dmg"
+          # Same choice as Scripts/make-dmg.sh: macOS 26+ deprecates
+          # `hdiutil attach` in favour of `diskutil image attach`.
+          if diskutil image attach --help 2>/dev/null | grep -q -- '--mountPoint'; then
+            diskutil image attach --nobrowse --readOnly --mountPoint "$mountpoint" "${dmg[0]}"
+          else
+            hdiutil attach "${dmg[0]}" -nobrowse -readonly -mountpoint "$mountpoint"
+          fi
+          trap 'diskutil eject "$mountpoint" >/dev/null 2>&1 || hdiutil detach -force "$mountpoint" || true' EXIT
+          ./Scripts/check-launch.sh "$mountpoint/${VERTEX_APP_NAME}.app"
+
   release:
     name: Publish GitHub Release
     if: startsWith(github.ref, 'refs/tags/v')
