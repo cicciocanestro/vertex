@@ -3,9 +3,11 @@
 ## [Unreleased]
 
 ### English
+- **Interface binding no longer leaves a local-discovery socket open.** With an interface bound, Local Service Discovery (LSD) kept a UDP socket on port 6771 open on all interfaces. Choosing an interface now switches LSD off (you can re-enable it in Settings, which warns about it).
 - The macOS "local network" prompt now explains that Vertex uses it only for BitTorrent (LAN peers and listening sockets). README gains a FAQ on what a network monitor shows.
 
 ### Italiano
+- **L'associazione a un'interfaccia non lascia più aperto un socket di scoperta locale.** Con un'interfaccia associata la LSD teneva aperto un socket UDP sulla porta 6771 su tutte le interfacce. Scegliere un'interfaccia ora spegne la LSD (puoi riattivarla nelle Impostazioni, che avvisano).
 - L'avviso di macOS sulla "rete locale" ora spiega che Vertex la usa solo per BitTorrent (peer in LAN e socket in ascolto). Il README ha una FAQ su cosa mostra un monitor di rete.
 
 ## [2.0.0] — 2026-12-13

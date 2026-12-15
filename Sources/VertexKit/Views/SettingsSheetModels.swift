@@ -118,7 +118,12 @@ struct SettingsSheetChangeHandlers: ViewModifier {
             .onChange(of: listenPort) { engine.applySettingsSoon() }
             .onChange(of: maxActiveTorrents) { engine.applySettingsSoon() }
             .onChange(of: connectionsLimit) { engine.applySettingsSoon() }
-            .onChange(of: bindAddress) { engine.applySettingsNow() }
+            .onChange(of: bindAddress) { old, new in
+                // LSD opens a UDP socket on every interface, so pinning the engine to one
+                // interface switches it off once; the user can still turn it back on.
+                if old.isEmpty && !new.isEmpty { lsdEnabled = false }
+                engine.applySettingsNow()
+            }
             .onChange(of: dhtEnabled) { engine.applySettingsSoon() }
 
         let v2 =

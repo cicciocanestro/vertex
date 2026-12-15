@@ -375,7 +375,9 @@ extension SettingsSheet {
                 toggleRow(
                     icon: "dot.radiowaves.left.and.right",
                     title: "Local Service Discovery (LSD)",
-                    subtitle: "Scopre peer sulla rete locale",
+                    subtitle: bindAddress.isEmpty
+                        ? "Scopre peer sulla rete locale"
+                        : "Con l'interfaccia associata è meglio spenta",
                     isOn: $lsdEnabled,
                     palette: palette
                 )
@@ -410,6 +412,18 @@ extension SettingsSheet {
                 .foregroundStyle(palette.tertiary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 4)
+
+                if lsdEnabled {
+                    Text(
+                        L(
+                            "La LSD apre una porta UDP su tutte le interfacce e annuncia i tuoi torrent sulla rete locale, fuori dal tunnel. Lasciala spenta se vuoi che tutto passi dall'interfaccia associata."
+                        )
+                    )
+                    .font(Typography.captionTinyNarrowText)
+                    .foregroundStyle(palette.tertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 4)
+                }
             }
         case .proxy:
             section(.proxy, palette) {

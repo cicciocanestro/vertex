@@ -141,6 +141,8 @@
 "Peer Exchange (PEX)" = "Peer Exchange (PEX)";
 "Scambia peer con i client connessi" = "Share peers with connected clients";
 "Local Service Discovery (LSD)" = "Local Service Discovery (LSD)";
+"Con l'interfaccia associata è meglio spenta" = "Better off when an interface is bound";
+"La LSD apre una porta UDP su tutte le interfacce e annuncia i tuoi torrent sulla rete locale, fuori dal tunnel. Lasciala spenta se vuoi che tutto passi dall'interfaccia associata." = "LSD opens a UDP port on every interface and announces your torrents on the local network, outside the tunnel. Leave it off if you want everything to go through the bound interface.";
 "Scopre peer sulla rete locale" = "Discover peers on the local network";
 "Apri automaticamente la porta sul router" = "Open the port on the router automatically";
 "Avvia i nuovi torrent in pausa" = "Start new torrents paused";

@@ -213,7 +213,8 @@ compila le dipendenze fissate in `Scripts/deps.env`; le build successive riusano
   (`listen_interfaces`) sia come sorgente delle connessioni in uscita
   (`outgoing_interfaces`), e libtorrent rifiuta il traffico che arriva sulle altre
   interfacce. Togliendo l'associazione torna il comportamento predefinito su tutte le
-  interfacce. Sono accettati solo indirizzi IPv4 letterali; se l'indirizzo sparisce mentre il
+  interfacce. Scegliendo un'interfaccia la LSD viene spenta (apre un socket UDP su tutte le
+  interfacce); puoi riattivarla dalle Impostazioni. Sono accettati solo indirizzi IPv4 letterali; se l'indirizzo sparisce mentre il
   client è in esecuzione l'ascolto fallisce e la diagnostica spiega perché (con il SOCKS5
   attivo viene messa in pausa anche l'intera sessione; vedi sotto).
 - **Comportamento**: avvio in pausa e download sequenziale predefiniti per i nuovi torrent (le
@@ -467,7 +468,8 @@ Le build DEBUG offrono dati demo, cattura finestra e un toast di prova
 - **"Consentire a Vertex di trovare dispositivi sulle reti locali?"** macOS 15+ mostra questo
   avviso quando un'app usa il multicast o raggiunge indirizzi LAN. A Vertex serve solo per la
   scoperta locale dei peer (LSD) e per i socket in ascolto. Con un proxy SOCKS5 la LSD è sempre
-  spenta. Puoi negarlo: si perdono solo i peer nella tua LAN.
+  spenta, e si spegne quando scegli un'interfaccia di rete (puoi riattivarla, con un avviso nelle
+  Impostazioni). Puoi negarlo: si perdono solo i peer nella tua LAN.
 - **Molte righe `SynSent`.** Tentativi di connessione in uscita verso peer che non hanno ancora
   risposto. Normale per BitTorrent.
 - **Righe `Listen` su `lo0`, `en0`, `utun*`.** Socket in ascolto con 0 byte trasferiti. Il

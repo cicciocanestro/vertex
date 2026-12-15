@@ -88,7 +88,9 @@ really comes from this repository, see [Verify the download](#verify-the-downloa
 ### Privacy and network
 
 - **Interface binding**: pin the engine to one local address so traffic leaves only through
-  it; if the address disappears the engine stops instead of falling back.
+  it; if the address disappears the engine stops instead of falling back. Selecting an interface
+  switches local peer discovery (LSD) off, because LSD opens a UDP socket on every interface;
+  you can turn it back on in Settings.
 - **SOCKS5 proxy, fail-closed** (e.g. Tor on `127.0.0.1:9050` or a VPN's proxy), with optional
   authentication stored in the Keychain. Enables strict `anonymous_mode`, disables
   UPnP/NAT-PMP and local peer discovery (LSD) and keeps DHT off unless you opt in for proxies with `UDP ASSOCIATE`. On a valid
@@ -456,7 +458,8 @@ DEBUG builds provide demo data, window capture and a sample actionable toast
 
 - **"Allow Vertex to find devices on local networks?"** macOS 15+ shows this prompt when an app
   uses multicast or reaches LAN addresses. Vertex needs it only for local peer discovery (LSD)
-  and for listening sockets. LSD is always off with a SOCKS5 proxy. You can deny it; the only
+  and for listening sockets. LSD is always off with a SOCKS5 proxy and is switched off when you pick a network
+  interface (you can re-enable it, with a warning in Settings). You can deny it; the only
   loss is peers on your own LAN.
 - **Lots of `SynSent` rows.** Outgoing connection attempts to peers that have not answered yet.
   Normal for BitTorrent.
