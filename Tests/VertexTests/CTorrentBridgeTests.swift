@@ -881,6 +881,10 @@ enum CTorrentBridgeTests {
                 "Il minor 0 in base36 è '0' e il patch è zero-padded su due cifre"
             )
             try TestRunner.assertEqual(
+                fingerprint("2.0.1"), "-VT2001-",
+                "Il patch 1 è zero-padded su due cifre"
+            )
+            try TestRunner.assertEqual(
                 fingerprint("1.9.3"), "-VT1903-",
                 "Il patch deve essere zero-padded su due cifre"
             )

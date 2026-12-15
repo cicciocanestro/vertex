@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [2.0.1] — 2026-12-15
 
 ### English
 - **Interface binding no longer leaves a local-discovery socket open.** With an interface bound, Local Service Discovery (LSD) kept a UDP socket on port 6771 open on all interfaces. Choosing an interface now switches LSD off (you can re-enable it in Settings, which warns about it).
