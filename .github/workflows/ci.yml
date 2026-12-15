@@ -4,8 +4,15 @@ on:
   push:
     branches: [ main ]
     tags: [ "v*" ]
+    # Website-only changes are deployed by pages.yml and need no macOS build.
+    paths-ignore:
+      - "site/**"
+      - ".github/workflows/pages.yml"
   pull_request:
     branches: [ main ]
+    paths-ignore:
+      - "site/**"
+      - ".github/workflows/pages.yml"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
