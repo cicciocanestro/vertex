@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#0b1622">
 <meta property="og:title" content="Vertex — native macOS BitTorrent client">
 <meta property="og:description" content="Fail-closed by design: bind to your tunnel or a SOCKS5 proxy, and if it goes away, traffic stops.">
-<meta property="og:image" content="assets/screenshot.jpg">
+<meta property="og:image" content="assets/screenshot-dark.jpg">
 <meta property="og:type" content="website">
 <link rel="icon" type="image/png" href="assets/favicon.png">
 <link rel="apple-touch-icon" href="assets/icon.png">
@@ -95,7 +95,14 @@
       <div class="shot-glow" aria-hidden="true"></div>
       <div class="window">
         <div class="titlebar"><i></i><i></i><i></i></div>
-        <img src="assets/screenshot.jpg" width="2000" height="1055" alt="Vertex main window with a list of torrents, filters and live speeds">
+        <div class="compare" id="compare" style="--pos:50%">
+          <img src="assets/screenshot-light.jpg" width="2000" height="1055" alt="Vertex main window, light appearance">
+          <img class="dark" src="assets/screenshot-dark.jpg" width="2000" height="1055" alt="Vertex main window, dark appearance">
+          <span class="tag-l"><span lang="en">Light</span><span lang="it">Chiaro</span></span>
+          <span class="tag-r"><span lang="en">Dark</span><span lang="it">Scuro</span></span>
+          <div class="handle" aria-hidden="true"><i><svg viewBox="0 0 24 24" width="18" height="18"><path d="M9 6l-6 6 6 6M15 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></i></div>
+          <input type="range" min="0" max="100" value="50" aria-label="Compare light and dark appearance">
+        </div>
       </div>
     </div>
   </section>

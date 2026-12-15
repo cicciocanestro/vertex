@@ -32,6 +32,13 @@
     diagram.setAttribute("data-up", String(up));
   });
 
+  // Light / dark compare slider
+  var cmp = document.getElementById("compare");
+  if (cmp) {
+    var range = cmp.querySelector("input");
+    range.addEventListener("input", function () { cmp.style.setProperty("--pos", range.value + "%"); });
+  }
+
   // Reveal on scroll
   var items = document.querySelectorAll(".reveal, .card, .dl, .split");
   if ("IntersectionObserver" in window) {
