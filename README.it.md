@@ -462,6 +462,19 @@ PMP gira solo con `VERTEX_TEST_UPNP=1` in CI.
 Le build DEBUG offrono dati demo, cattura finestra e un toast di prova
 (`VERTEX_DEMO=1`, `VERTEX_SNAPSHOT=/percorso/immagine.png`, `VERTEX_DEMO_TOAST=1`).
 
+## FAQ: cosa vedo in un monitor di rete?
+
+- **"Consentire a Vertex di trovare dispositivi sulle reti locali?"** macOS 15+ mostra questo
+  avviso quando un'app usa il multicast o raggiunge indirizzi LAN. A Vertex serve solo per la
+  scoperta locale dei peer (LSD) e per i socket in ascolto. Con un proxy SOCKS5 la LSD è sempre
+  spenta. Puoi negarlo: si perdono solo i peer nella tua LAN.
+- **Molte righe `SynSent`.** Tentativi di connessione in uscita verso peer che non hanno ancora
+  risposto. Normale per BitTorrent.
+- **Righe `Listen` su `lo0`, `en0`, `utun*`.** Socket in ascolto con 0 byte trasferiti. Il
+  traffico dei torrent passa solo dall'interfaccia a cui hai legato il motore (es. l'`utun` di
+  WireGuard). Se vedi traffico diverso da zero su `en0` con il tunnel attivo, apri una issue con
+  i passi per riprodurlo.
+
 ## Limitazioni
 
 - macOS 15.0+ solo su Apple Silicon (arm64); Intel per ora è fuori dagli obiettivi (servirebbe

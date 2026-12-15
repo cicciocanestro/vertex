@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+
+### English
+- The macOS "local network" prompt now explains that Vertex uses it only for BitTorrent (LAN peers and listening sockets). README gains a FAQ on what a network monitor shows.
+
+### Italiano
+- L'avviso di macOS sulla "rete locale" ora spiega che Vertex la usa solo per BitTorrent (peer in LAN e socket in ascolto). Il README ha una FAQ su cosa mostra un monitor di rete.
+
 ## [2.0.0] — 2026-12-13
 
 ### English

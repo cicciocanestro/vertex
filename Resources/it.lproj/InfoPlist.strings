@@ -2,3 +2,4 @@
 "Torrent file" = "File torrent";
 "org.bittorrent.torrent" = "File torrent";
 "NSHumanReadableCopyright" = "Vertex — client BitTorrent nativo per macOS.";
+"NSLocalNetworkUsageDescription" = "Vertex usa la rete locale solo per BitTorrent: trovare peer sulla tua LAN e restare in ascolto di connessioni. Negare l'accesso disattiva soltanto i peer in LAN.";

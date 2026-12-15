@@ -63,6 +63,8 @@
 	<true/>
 	<key>NSHumanReadableCopyright</key>
 	<string>Vertex — native macOS BitTorrent client.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Vertex uses the local network only for BitTorrent: finding peers on your LAN and listening for connections. Denying access only disables LAN peers.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>UTImportedTypeDeclarations</key>

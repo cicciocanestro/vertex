@@ -452,6 +452,19 @@ with `VERTEX_TEST_UPNP=1` in CI.
 DEBUG builds provide demo data, window capture and a sample actionable toast
 (`VERTEX_DEMO=1`, `VERTEX_SNAPSHOT=/path/image.png`, `VERTEX_DEMO_TOAST=1`).
 
+## FAQ: what am I seeing in a network monitor?
+
+- **"Allow Vertex to find devices on local networks?"** macOS 15+ shows this prompt when an app
+  uses multicast or reaches LAN addresses. Vertex needs it only for local peer discovery (LSD)
+  and for listening sockets. LSD is always off with a SOCKS5 proxy. You can deny it; the only
+  loss is peers on your own LAN.
+- **Lots of `SynSent` rows.** Outgoing connection attempts to peers that have not answered yet.
+  Normal for BitTorrent.
+- **`Listen` rows on `lo0`, `en0`, `utun*`.** Listening sockets with 0 bytes transferred.
+  Torrent traffic goes only through the interface you bound the engine to (e.g. your WireGuard
+  `utun`). If you see non-zero traffic on `en0` while the tunnel is up, please open an issue
+  with the steps to reproduce.
+
 ## Limitations
 
 - macOS 15.0+ on Apple Silicon (arm64) only; Intel is out of scope for now (it would need a
