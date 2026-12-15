@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en" data-lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vertex — native macOS BitTorrent client</title>
+<meta name="description" content="A native macOS BitTorrent client that never leaks around your VPN. SwiftUI on libtorrent 2.1. No Electron, no ads, no telemetry. MIT licensed.">
+<meta name="theme-color" content="#0b1622">
+<meta property="og:title" content="Vertex — native macOS BitTorrent client">
+<meta property="og:description" content="Fail-closed by design: bind to your tunnel or a SOCKS5 proxy, and if it goes away, traffic stops.">
+<meta property="og:image" content="assets/screenshot.jpg">
+<meta property="og:type" content="website">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="apple-touch-icon" href="assets/icon.png">
+<link rel="stylesheet" href="style.css">
+<script>
+  (function () {
+    var saved = null;
+    try { saved = localStorage.getItem("vertex-lang"); } catch (e) {}
+    var lang = saved || ((navigator.language || "").toLowerCase().indexOf("it") === 0 ? "it" : "en");
+    document.documentElement.setAttribute("data-lang", lang);
+    document.documentElement.setAttribute("lang", lang);
+  })();
+</script>
+</head>
+<body>
+
+<div class="bg" aria-hidden="true">
+  <div class="orb orb-a"></div>
+  <div class="orb orb-b"></div>
+  <div class="orb orb-c"></div>
+  <div class="grid"></div>
+</div>
+
+<header class="nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="#top">
+      <img src="assets/icon.png" alt="" width="32" height="32">
+      <span>Vertex</span>
+    </a>
+    <nav class="nav-links">
+      <a href="#failclosed"><span lang="en">How it works</span><span lang="it">Come funziona</span></a>
+      <a href="#features"><span lang="en">Features</span><span lang="it">Funzioni</span></a>
+      <a href="#download">Download</a>
+      <a href="https://github.com/cicciocanestro/vertex" class="gh" aria-label="GitHub">
+        <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+        <span class="hide-sm">GitHub</span>
+      </a>
+      <button class="lang" type="button" id="langToggle" aria-label="Switch language">
+        <span lang="en">IT</span><span lang="it">EN</span>
+      </button>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+
+  <!-- HERO -->
+  <section class="hero wrap">
+    <a class="pill reveal" href="https://github.com/cicciocanestro/vertex/releases/latest">
+      <span class="dot"></span>
+      <span lang="en">Latest release: <b class="ver">2.0.0</b></span>
+      <span lang="it">Ultima versione: <b class="ver">2.0.0</b></span>
+      <span class="arrow">→</span>
+    </a>
+
+    <h1 class="reveal">
+      <span lang="en">The torrent client that<br><span class="grad">never leaks</span> around your VPN.</span>
+      <span lang="it">Il client torrent che<br><span class="grad">non scavalca mai</span> la tua VPN.</span>
+    </h1>
+
+    <p class="lead reveal">
+      <span lang="en">A native macOS BitTorrent client built with SwiftUI on top of libtorrent 2.1.
+      No Electron, no ads, no telemetry. Open source, MIT licensed.</span>
+      <span lang="it">Un client BitTorrent nativo per macOS, scritto in SwiftUI sopra libtorrent 2.1.
+      Niente Electron, niente pubblicità, niente telemetria. Open source, licenza MIT.</span>
+    </p>
+
+    <div class="cta reveal">
+      <a class="btn btn-primary" href="https://github.com/cicciocanestro/vertex/releases/latest">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M16.37 12.6c-.02-2.3 1.88-3.4 1.96-3.46-1.07-1.56-2.73-1.78-3.32-1.8-1.41-.14-2.76.83-3.47.83-.72 0-1.82-.81-3-.79-1.54.02-2.96.9-3.76 2.28-1.6 2.78-.41 6.9 1.15 9.16.76 1.1 1.67 2.34 2.86 2.3 1.15-.05 1.58-.74 2.97-.74 1.38 0 1.77.74 2.98.72 1.23-.02 2.01-1.12 2.76-2.23.87-1.28 1.23-2.52 1.25-2.58-.03-.01-2.4-.92-2.42-3.65zM14.1 5.86c.63-.77 1.06-1.83.94-2.89-.91.04-2.01.61-2.66 1.37-.58.67-1.09 1.76-.96 2.8 1.02.08 2.05-.51 2.68-1.28z"/></svg>
+        <span lang="en">Download for Mac</span><span lang="it">Scarica per Mac</span>
+      </a>
+      <button class="btn btn-code copy" type="button" data-copy="brew install --cask cicciocanestro/tap/vertex">
+        <span class="prompt">$</span> brew install --cask cicciocanestro/tap/vertex
+        <svg class="ico-copy" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" d="M9 9h10v10H9zM5 15V5h10"/></svg>
+      </button>
+    </div>
+    <p class="meta reveal">
+      <span lang="en">macOS 15 Sequoia or later · Apple Silicon · Free and open source</span>
+      <span lang="it">macOS 15 Sequoia o successivo · Apple Silicon · Gratuito e open source</span>
+    </p>
+
+    <div class="shot reveal">
+      <div class="shot-glow" aria-hidden="true"></div>
+      <div class="window">
+        <div class="titlebar"><i></i><i></i><i></i></div>
+        <img src="assets/screenshot.jpg" width="2000" height="1055" alt="Vertex main window with a list of torrents, filters and live speeds">
+      </div>
+    </div>
+  </section>
+
+  <!-- STRIP -->
+  <section class="strip">
+    <div class="wrap strip-inner">
+      <div><b>SwiftUI</b><span lang="en">+ AppKit, truly native</span><span lang="it">+ AppKit, davvero nativo</span></div>
+      <div><b>libtorrent 2.1</b><span lang="en">v1 &amp; v2 torrents</span><span lang="it">torrent v1 e v2</span></div>
+      <div><b>0</b><span lang="en">telemetry, ads, trackers</span><span lang="it">telemetria, pubblicità, tracciamenti</span></div>
+      <div><b>MIT</b><span lang="en">open source license</span><span lang="it">licenza open source</span></div>
+    </div>
+  </section>
+
+  <!-- FAIL-CLOSED -->
+  <section class="section wrap" id="failclosed">
+    <div class="split">
+      <div class="copy-col">
+        <p class="eyebrow">Fail-closed</p>
+        <h2>
+          <span lang="en">A guarantee,<br>not a setting.</span>
+          <span lang="it">Una garanzia,<br>non un'impostazione.</span>
+        </h2>
+        <p>
+          <span lang="en">Bind the engine to one interface — say, your WireGuard tunnel — or put it behind a SOCKS5 proxy.
+          If the tunnel or the proxy goes away, traffic <b>stops</b>. It never falls back to your physical
+          connection, and DHT, UPnP and NAT-PMP are switched off wherever they could leak.</span>
+          <span lang="it">Lega il motore a una sola interfaccia — per esempio il tuo tunnel WireGuard — oppure mettilo dietro un proxy SOCKS5.
+          Se il tunnel o il proxy spariscono, il traffico <b>si ferma</b>. Non ripiega mai sulla connessione fisica,
+          e DHT, UPnP e NAT-PMP vengono spenti dove potrebbero far trapelare qualcosa.</span>
+        </p>
+        <p class="muted">
+          <span lang="en">Try it: drop the tunnel and watch where the packets go.</span>
+          <span lang="it">Provalo: fai cadere il tunnel e guarda dove vanno i pacchetti.</span>
+        </p>
+        <button class="switch" type="button" id="tunnelToggle" aria-pressed="true">
+          <span class="knob"></span>
+          <span class="switch-label">
+            <span class="on"><span lang="en">Tunnel up</span><span lang="it">Tunnel attivo</span></span>
+            <span class="off"><span lang="en">Tunnel down</span><span lang="it">Tunnel caduto</span></span>
+          </span>
+        </button>
+      </div>
+
+      <div class="diagram" id="diagram" data-up="true">
+        <div class="node node-app">
+          <img src="assets/icon.png" alt="" width="40" height="40">
+          <span>Vertex</span>
+          <small>bind 10.8.0.2</small>
+        </div>
+
+        <div class="lane lane-tunnel">
+          <div class="wire"><i></i><i></i><i></i><i></i></div>
+          <div class="node node-mid"><span>utun4</span><small>WireGuard</small></div>
+          <div class="wire"><i></i><i></i><i></i><i></i></div>
+          <div class="node node-end"><span>Swarm</span><small>peers · trackers</small></div>
+        </div>
+
+        <div class="lane lane-phys">
+          <div class="wire blocked"></div>
+          <div class="node node-mid"><span>en0</span><small lang="en">your ISP</small><small lang="it">il tuo ISP</small></div>
+          <div class="wire blocked"></div>
+          <div class="node node-end ghost"><span lang="en">Your real IP</span><span lang="it">Il tuo IP reale</span><small lang="en">never exposed</small><small lang="it">mai esposto</small></div>
+        </div>
+
+        <div class="status">
+          <span class="s-up"><span class="led"></span><span lang="en">Traffic flows only through the tunnel</span><span lang="it">Il traffico passa solo dal tunnel</span></span>
+          <span class="s-down"><span class="led"></span><span lang="en">Tunnel gone → transfers stop. No fallback to en0.</span><span lang="it">Tunnel sparito → i trasferimenti si fermano. Nessun ripiego su en0.</span></span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FEATURES -->
+  <section class="section wrap" id="features">
+    <p class="eyebrow center"><span lang="en">Features</span><span lang="it">Funzioni</span></p>
+    <h2 class="center">
+      <span lang="en">Everything you need.<br>Nothing watching you.</span>
+      <span lang="it">Tutto quello che serve.<br>Nessuno che ti osserva.</span>
+    </h2>
+
+    <div class="cards">
+      <article class="card">
+        <div class="ic"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6l8-3z"/><path d="M9 12l2 2 4-4"/></svg></div>
+        <h3><span lang="en">SOCKS5, fail-closed</span><span lang="it">SOCKS5, fail-closed</span></h3>
+        <p><span lang="en">Tor or your VPN's proxy, with credentials in the Keychain. Strict anonymous mode, no UPnP, no LSD, DHT only if you opt in.</span>
+        <span lang="it">Tor o il proxy della tua VPN, con credenziali nel Portachiavi. Modalità anonima rigorosa, niente UPnP né LSD, DHT solo se lo scegli.</span></p>
+      </article>
+      <article class="card">
+        <div class="ic"><svg viewBox="0 0 24 24"><path d="M4 12h4l2-6 4 12 2-6h4"/></svg></div>
+        <h3><span lang="en">Works behind CGNAT</span><span lang="it">Funziona dietro CGNAT</span></h3>
+        <p><span lang="en">Interface binding plus a WireGuard tunnel to a VPS with port forwarding gives you an open port even when your ISP doesn't.</span>
+        <span lang="it">Binding dell'interfaccia più un tunnel WireGuard verso un VPS con port forwarding: porta aperta anche quando il tuo ISP non la dà.</span></p>
+      </article>
+      <article class="card">
+        <div class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg></div>
+        <h3><span lang="en">Offline peer flags</span><span lang="it">Bandiere peer offline</span></h3>
+        <p><span lang="en">Country tables ship inside the app. No peer address is ever looked up online.</span>
+        <span lang="it">Le tabelle dei paesi sono incluse nell'app. Nessun indirizzo di peer viene mai cercato online.</span></p>
+      </article>
+      <article class="card">
+        <div class="ic"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1018 0 9 9 0 00-18 0z"/><path d="M12 7v5l3 2"/></svg></div>
+        <h3><span lang="en">Network diagnostics</span><span lang="it">Diagnostica di rete</span></h3>
+        <p><span lang="en">One checklist (<kbd>⌘⇧D</kbd>) for listening, port mapping, proxy and DHT, plus an on-demand TCP reachability test.</span>
+        <span lang="it">Una checklist (<kbd>⌘⇧D</kbd>) per ascolto, mappatura porte, proxy e DHT, più un test di raggiungibilità TCP su richiesta.</span></p>
+      </article>
+      <article class="card">
+        <div class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M8 4v5"/></svg></div>
+        <h3><span lang="en">Menu bar &amp; Finder</span><span lang="it">Barra dei menu e Finder</span></h3>
+        <p><span lang="en">Live speeds in the menu bar, magnet links from the browser, drag and drop, a watch folder and native notifications.</span>
+        <span lang="it">Velocità in tempo reale nella barra dei menu, magnet dal browser, drag and drop, cartella monitorata e notifiche native.</span></p>
+      </article>
+      <article class="card">
+        <div class="ic"><svg viewBox="0 0 24 24"><path d="M5 18c1.5-4 4-6 7-6s5.5 2 7 6"/><circle cx="12" cy="7" r="3"/><path d="M3 21h18"/></svg></div>
+        <h3><span lang="en">Turtle mode</span><span lang="it">Modalità tartaruga</span></h3>
+        <p><span lang="en">Global or per-torrent speed limits that survive restarts, plus one-click reduced speed when you need the bandwidth back.</span>
+        <span lang="it">Limiti di velocità globali o per torrent che sopravvivono ai riavvii, più la velocità ridotta con un clic quando ti serve banda.</span></p>
+      </article>
+      <article class="card">
+        <div class="ic"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h6"/><path d="M17 15l3 3-3 3"/></svg></div>
+        <h3><span lang="en">Full torrent control</span><span lang="it">Controllo completo</span></h3>
+        <p><span lang="en">Magnet and .torrent, v1 and v2, sequential download, file priorities, move files, queue, ratio limit.</span>
+        <span lang="it">Magnet e .torrent, v1 e v2, download sequenziale, priorità dei file, spostamento file, coda, limite di ratio.</span></p>
+      </article>
+      <article class="card">
+        <div class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg></div>
+        <h3><span lang="en">Light, dark, Italian, English</span><span lang="it">Chiaro, scuro, italiano, inglese</span></h3>
+        <p><span lang="en">Follows the system appearance, comfortable or compact rows, full keyboard navigation and a resizable inspector.</span>
+        <span lang="it">Segue l'aspetto di sistema, righe comode o compatte, navigazione completa da tastiera e inspector ridimensionabile.</span></p>
+      </article>
+      <article class="card">
+        <div class="ic"><svg viewBox="0 0 24 24"><path d="M12 2l3 6 6 1-4.5 4.5L18 20l-6-3-6 3 1.5-6.5L3 9l6-1 3-6z"/></svg></div>
+        <h3><span lang="en">Verifiable builds</span><span lang="it">Build verificabili</span></h3>
+        <p><span lang="en">Every DMG is built by public CI and carries a GitHub build-provenance attestation you can check yourself.</span>
+        <span lang="it">Ogni DMG è compilato dalla CI pubblica e ha un'attestazione di provenienza GitHub che puoi verificare tu stesso.</span></p>
+      </article>
+    </div>
+  </section>
+
+  <!-- DOWNLOAD -->
+  <section class="section wrap" id="download">
+    <div class="dl">
+      <div class="dl-head">
+        <img src="assets/icon.png" alt="" width="88" height="88" class="dl-icon">
+        <h2><span lang="en">Get Vertex</span><span lang="it">Scarica Vertex</span></h2>
+        <p class="muted"><span lang="en">Version</span><span lang="it">Versione</span> <b class="ver">2.0.0</b> · macOS 15+ · Apple Silicon</p>
+      </div>
+
+      <div class="dl-grid">
+        <div class="dl-box">
+          <h3>Homebrew <span class="tag"><span lang="en">recommended</span><span lang="it">consigliato</span></span></h3>
+          <button class="code copy" type="button" data-copy="brew install --cask cicciocanestro/tap/vertex">
+            <span><span class="prompt">$</span> brew install --cask cicciocanestro/tap/vertex</span>
+            <svg class="ico-copy" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" d="M9 9h10v10H9zM5 15V5h10"/></svg>
+          </button>
+          <p class="small muted"><span lang="en">Updates with</span><span lang="it">Si aggiorna con</span> <code>brew upgrade --cask cicciocanestro/tap/vertex</code>.
+          <span lang="en">The cask skips the first-launch Gatekeeper prompt.</span><span lang="it">Il cask evita l'avviso di Gatekeeper al primo avvio.</span></p>
+        </div>
+
+        <div class="dl-box">
+          <h3><span lang="en">Disk image</span><span lang="it">Immagine disco</span></h3>
+          <a class="btn btn-primary wide" href="https://github.com/cicciocanestro/vertex/releases/latest">
+            <span lang="en">Download the latest DMG</span><span lang="it">Scarica l'ultimo DMG</span>
+          </a>
+          <p class="small muted">
+            <span lang="en">Open it and drag Vertex into Applications. The app is signed but not notarized: on first launch, right-click it and choose <b>Open</b>.</span>
+            <span lang="it">Aprilo e trascina Vertex in Applicazioni. L'app è firmata ma non notarizzata: al primo avvio fai clic destro e scegli <b>Apri</b>.</span>
+          </p>
+        </div>
+      </div>
+
+      <details class="verify">
+        <summary><span lang="en">Verify the download</span><span lang="it">Verifica il download</span></summary>
+        <p class="small muted">
+          <span lang="en">Check that the DMG is exactly what this repository's CI built from a release tag:</span>
+          <span lang="it">Controlla che il DMG sia esattamente quello compilato dalla CI di questo repository a partire da un tag di release:</span>
+        </p>
+        <pre><code>gh attestation verify Vertex-*.dmg --repo cicciocanestro/vertex \
+  --signer-workflow cicciocanestro/vertex/.github/workflows/ci.yml</code></pre>
+        <p class="small muted"><span lang="en">Quick integrity check:</span><span lang="it">Controllo rapido di integrità:</span></p>
+        <pre><code>shasum -a 256 -c Vertex-*.dmg.sha256</code></pre>
+      </details>
+    </div>
+  </section>
+
+</main>
+
+<footer class="footer">
+  <div class="wrap foot-inner">
+    <div class="brand"><img src="assets/icon.png" alt="" width="24" height="24"><span>Vertex</span></div>
+    <p class="small muted">
+      <span lang="en">MIT licensed. Built on libtorrent, OpenSSL and Boost. Peer country data by DB-IP Lite (CC BY 4.0). BitTorrent is not anonymous: use it responsibly.</span>
+      <span lang="it">Licenza MIT. Basato su libtorrent, OpenSSL e Boost. Dati dei paesi da DB-IP Lite (CC BY 4.0). BitTorrent non è anonimo: usalo in modo responsabile.</span>
+    </p>
+    <nav class="foot-links small">
+      <a href="https://github.com/cicciocanestro/vertex">GitHub</a>
+      <a href="https://github.com/cicciocanestro/vertex/releases">Releases</a>
+      <a href="https://github.com/cicciocanestro/vertex/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/cicciocanestro/vertex/blob/main/docs/threat-model.md">Threat model</a>
+      <a href="https://github.com/cicciocanestro/vertex/issues"><span lang="en">Issues</span><span lang="it">Segnalazioni</span></a>
+    </nav>
+  </div>
+</footer>
+
+<script src="main.js" defer></script>
+</body>
+</html>
