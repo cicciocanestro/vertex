@@ -3,13 +3,47 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Vertex — native macOS BitTorrent client</title>
-<meta name="description" content="A native macOS BitTorrent client that never leaks around your VPN. SwiftUI on libtorrent 2.1. No Electron, no ads, no telemetry. MIT licensed.">
+<title>Vertex — Native macOS BitTorrent client for VPN and SOCKS5</title>
+<meta name="description" content="Vertex is a free, open source BitTorrent client for macOS that never leaks around your VPN: fail-closed interface binding and SOCKS5, built with SwiftUI on libtorrent. No ads, no telemetry.">
+<meta name="robots" content="index, follow, max-image-preview:large">
 <meta name="theme-color" content="#0b1622">
-<meta property="og:title" content="Vertex — native macOS BitTorrent client">
-<meta property="og:description" content="Fail-closed by design: bind to your tunnel or a SOCKS5 proxy, and if it goes away, traffic stops.">
-<meta property="og:image" content="assets/screenshot-dark.jpg">
+<link rel="canonical" href="https://cicciocanestro.github.io/vertex/">
 <meta property="og:type" content="website">
+<meta property="og:site_name" content="Vertex">
+<meta property="og:url" content="https://cicciocanestro.github.io/vertex/">
+<meta property="og:title" content="Vertex — Native macOS BitTorrent client for VPN and SOCKS5">
+<meta property="og:description" content="Fail-closed by design: bind to your VPN tunnel or a SOCKS5 proxy, and if it goes away, traffic stops. Free, open source, no telemetry.">
+<meta property="og:image" content="https://cicciocanestro.github.io/vertex/assets/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Vertex, a native macOS BitTorrent client, in dark appearance">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="it_IT">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Vertex — Native macOS BitTorrent client for VPN and SOCKS5">
+<meta name="twitter:description" content="Fail-closed by design: bind to your VPN tunnel or a SOCKS5 proxy, and if it goes away, traffic stops.">
+<meta name="twitter:image" content="https://cicciocanestro.github.io/vertex/assets/og.jpg">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Vertex",
+  "alternateName": "Vertex BitTorrent client",
+  "description": "A native macOS BitTorrent client that never leaks around your VPN. Fail-closed interface binding and SOCKS5 proxy, built with SwiftUI on libtorrent 2.1. No ads, no telemetry.",
+  "applicationCategory": "UtilitiesApplication",
+  "operatingSystem": "macOS 15 or later (Apple Silicon)",
+  "url": "https://cicciocanestro.github.io/vertex/",
+  "image": "https://cicciocanestro.github.io/vertex/assets/og.jpg",
+  "downloadUrl": "https://github.com/cicciocanestro/vertex/releases/latest",
+  "installUrl": "https://github.com/cicciocanestro/vertex/releases/latest",
+  "license": "https://opensource.org/licenses/MIT",
+  "codeRepository": "https://github.com/cicciocanestro/vertex",
+  "inLanguage": ["en", "it"],
+  "isAccessibleForFree": true,
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EUR" },
+  "author": { "@type": "Person", "name": "cicciocanestro", "url": "https://github.com/cicciocanestro" }
+}
+</script>
 <link rel="icon" type="image/png" href="assets/favicon.png">
 <link rel="apple-touch-icon" href="assets/icon.png">
 <link rel="stylesheet" href="style.css?v=202612151351">
@@ -20,6 +54,11 @@
     var lang = saved || ((navigator.language || "").toLowerCase().indexOf("it") === 0 ? "it" : "en");
     document.documentElement.setAttribute("data-lang", lang);
     document.documentElement.setAttribute("lang", lang);
+    if (lang === "it") {
+      document.title = "Vertex — Client BitTorrent nativo per macOS, per VPN e SOCKS5";
+      var d = document.querySelector('meta[name="description"]');
+      if (d) d.setAttribute("content", "Vertex è un client BitTorrent gratuito e open source per macOS che non scavalca mai la tua VPN: binding dell'interfaccia e SOCKS5 fail-closed, scritto in SwiftUI su libtorrent. Niente pubblicità, niente telemetria.");
+    }
   })();
 </script>
 </head>
