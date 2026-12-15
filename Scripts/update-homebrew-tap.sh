@@ -145,7 +145,7 @@ cask "vertex" do
   url "https://github.com/cicciocanestro/vertex/releases/download/v#{version}/Vertex-#{version}-macOS${VERTEX_MIN_MACOS}-${VERTEX_ARCH}.dmg"
   name "Vertex"
   desc "Native BitTorrent client built with SwiftUI and libtorrent"
-  homepage "https://github.com/cicciocanestro/vertex"
+  homepage "https://cicciocanestro.github.io/vertex/"
 
   livecheck do
     url :url
