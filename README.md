@@ -1,6 +1,6 @@
 # Vertex
 
-[Italiano](README.it.md) · **English**
+[Italiano](README.it.md) · **English** · [Website](https://cicciocanestro.github.io/vertex/)
 
 **A native macOS BitTorrent client that never leaks around your VPN.**
 SwiftUI on top of libtorrent 2.1. No Electron, no ads, no telemetry. MIT licensed.
