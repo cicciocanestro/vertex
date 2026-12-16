@@ -470,6 +470,10 @@ Le build DEBUG offrono dati demo, cattura finestra e un toast di prova
   scoperta locale dei peer (LSD) e per i socket in ascolto. Con un proxy SOCKS5 la LSD è sempre
   spenta, e si spegne quando scegli un'interfaccia di rete (puoi riattivarla, con un avviso nelle
   Impostazioni). Puoi negarlo: si perdono solo i peer nella tua LAN.
+- **Molti listener su `lo0`, `en0`, `utun*` con "Automatica".** Senza un'interfaccia scelta,
+  Vertex ascolta su ogni indirizzo locale (un socket TCP e uno UDP ciascuno, compresi loopback e
+  link-local inattivi). Scegli il tunnel in Impostazioni → Rete → Interfaccia di rete e viene
+  usato solo quell'indirizzo.
 - **Molte righe `SynSent`.** Tentativi di connessione in uscita verso peer che non hanno ancora
   risposto. Normale per BitTorrent.
 - **Righe `Listen` su `lo0`, `en0`, `utun*`.** Socket in ascolto con 0 byte trasferiti. Il

@@ -461,6 +461,10 @@ DEBUG builds provide demo data, window capture and a sample actionable toast
   and for listening sockets. LSD is always off with a SOCKS5 proxy and is switched off when you pick a network
   interface (you can re-enable it, with a warning in Settings). You can deny it; the only
   loss is peers on your own LAN.
+- **Many listeners on `lo0`, `en0`, `utun*` with "Automatic".** With no interface selected,
+  Vertex listens on every local address (one TCP and one UDP socket each, including loopback and
+  idle link-local ones). Pick your tunnel in Settings → Network → Network interface and only that
+  address is used.
 - **Lots of `SynSent` rows.** Outgoing connection attempts to peers that have not answered yet.
   Normal for BitTorrent.
 - **`Listen` rows on `lo0`, `en0`, `utun*`.** Listening sockets with 0 bytes transferred.
