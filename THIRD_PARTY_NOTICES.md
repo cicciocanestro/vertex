@@ -28,7 +28,7 @@ Vertex bundles the following third-party libraries in the application bundle.
 - Website: https://www.boost.org/
 - Full text: [`Resources/Licenses/boost-BSL-1.0.txt`](Resources/Licenses/boost-BSL-1.0.txt)
 
-### DB-IP "IP to Country Lite" 2026-11
+### DB-IP "IP to Country Lite" 2026-12
 
 - License: Creative Commons Attribution 4.0 International (CC BY 4.0)
 - Copyright: © DB-IP (https://db-ip.com)
@@ -70,7 +70,7 @@ Vertex include nel bundle applicativo le seguenti librerie di terze parti.
 - Sito: https://www.boost.org/
 - Testo completo: [`Resources/Licenses/boost-BSL-1.0.txt`](Resources/Licenses/boost-BSL-1.0.txt)
 
-### DB-IP "IP to Country Lite" 2026-11
+### DB-IP "IP to Country Lite" 2026-12
 
 - Licenza: Creative Commons Attribution 4.0 International (CC BY 4.0)
 - Copyright: © DB-IP (https://db-ip.com)
