@@ -400,14 +400,9 @@ int vt_control(vt_session* session, const char* torrent_id_value, const char* ac
                 session->session->remove_torrent(handle, lt::session::delete_files);
             else
                 session->session->remove_torrent(handle);
-            if (!session->resume_dir.empty())
-            {
-                std::error_code ec;
-                if (!best_id.empty())
-                    fs::remove(fs::path(session->resume_dir) / (best_id + ".resume"), ec);
-                if (!v1_id.empty() && v1_id != best_id)
-                    fs::remove(fs::path(session->resume_dir) / (v1_id + ".resume"), ec);
-            }
+            remove_resume_files(session, best_id);
+            if (v1_id != best_id)
+                remove_resume_files(session, v1_id);
             break;
         }
 

@@ -324,6 +324,7 @@ void vt_session_poll(vt_session* session)
     try
     {
         enforce_bound_proxy_guard(session);
+        retry_waiting_resumes(session);
         auto now = std::chrono::steady_clock::now();
 
         if (now - session->last_stats > std::chrono::milliseconds(1500))

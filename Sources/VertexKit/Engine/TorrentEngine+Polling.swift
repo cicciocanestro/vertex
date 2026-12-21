@@ -336,6 +336,18 @@ extension TorrentEngine {
                 recordErrorToast(message)
             }
         }
+        // Saved torrents whose disk is not connected are missing from the list:
+        // say so once, and again only if more of them end up waiting.
+        let waiting = snapshot.waitingTorrents
+        let waitingIDs = Set(waiting.map(\.id))
+        if !waitingIDs.isSubset(of: reportedWaitingIDs) {
+            unseenAlerts.append(LF("Torrent in attesa del disco: %ld", waiting.count))
+            unseenAlerts.append(
+                L("Torneranno nell'elenco quando la cartella sarà di nuovo disponibile:")
+                    + " " + Set(waiting.map(\.savePath)).sorted().joined(separator: ", ")
+            )
+        }
+        reportedWaitingIDs = waitingIDs
         if let firstAlert = unseenAlerts.first {
             let extraDetails = unseenAlerts.dropFirst()
             let combinedDetail = extraDetails.isEmpty ? nil : extraDetails.joined(separator: "\n")
@@ -480,7 +492,11 @@ extension TorrentEngine {
         )
         if !torrentLimitsPrunedThisSession, hasSession {
             torrentLimitsPrunedThisSession = true
-            Preferences.pruneTorrentLimits(keeping: Set(next.torrentsByID.keys))
+            // Torrents waiting for their disk still own their limits.
+            let waitingLimitIDs = snapshot.waitingTorrents.flatMap { [$0.id, $0.v1ID].compactMap { $0 } }
+            Preferences.pruneTorrentLimits(
+                keeping: Set(next.torrentsByID.keys).union(waitingLimitIDs)
+            )
         }
 
         // Idle poll: libtorrent answers every 800 ms, and most of the time

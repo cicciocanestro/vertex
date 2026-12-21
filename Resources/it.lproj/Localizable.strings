@@ -231,6 +231,9 @@
 "Verifica dati non riuscita (pezzi corrotti)." = "Verifica dati non riuscita (pezzi corrotti).";
 "File incompleto o modificato esternamente." = "File incompleto o modificato esternamente.";
 "Impossibile salvare i dati di ripresa." = "Impossibile salvare i dati di ripresa.";
+"Dati di ripresa non validi: %@" = "Dati di ripresa non validi: %@";
+"Torrent in attesa del disco: %ld" = "Torrent in attesa del disco: %ld";
+"Torneranno nell'elenco quando la cartella sarà di nuovo disponibile:" = "Torneranno nell'elenco quando la cartella sarà di nuovo disponibile:";
 "Errore sconosciuto." = "Errore sconosciuto.";
 "Errore sconosciuto" = "Errore sconosciuto";
 "Torrent non trovato" = "Torrent non trovato";

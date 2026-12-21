@@ -238,6 +238,23 @@ package struct SessionStats: Equatable {
     }
 }
 
+/// A saved torrent that is not loaded because its download folder is
+/// unreachable (typically an external disk that is not connected). The bridge
+/// keeps its resume file untouched and loads it when the folder comes back.
+package struct WaitingTorrent: Decodable, Equatable {
+    package let id: String
+    /// v1 id of a hybrid torrent: limits saved before metadata use it as key.
+    package let v1ID: String?
+    package let name: String
+    package let savePath: String
+
+    enum CodingKeys: String, CodingKey {
+        case id, name
+        case v1ID = "v1_id"
+        case savePath = "save_path"
+    }
+}
+
 package struct VertexSnapshot: Decodable {
     package let torrents: [Torrent]
     package let downloadRate: Int64
@@ -258,9 +275,11 @@ package struct VertexSnapshot: Decodable {
     package let proxy: ProxyInfo
     /// Session counters from `session_stats_alert`; absent until the first sample.
     package let counters: SessionCounters
+    package let waitingTorrents: [WaitingTorrent]
 
     enum CodingKeys: String, CodingKey {
         case torrents
+        case waitingTorrents = "waiting_torrents"
         case downloadRate = "download_rate"
         case uploadRate = "upload_rate"
         case active
@@ -314,5 +333,6 @@ package struct VertexSnapshot: Decodable {
         alertErrors = try c.decodeIfPresent([String].self, forKey: .alertErrors) ?? []
         proxy = try c.decodeIfPresent(ProxyInfo.self, forKey: .proxy) ?? ProxyInfo()
         counters = try c.decodeIfPresent(SessionCounters.self, forKey: .counters) ?? SessionCounters()
+        waitingTorrents = try c.decodeIfPresent([WaitingTorrent].self, forKey: .waitingTorrents) ?? []
     }
 }

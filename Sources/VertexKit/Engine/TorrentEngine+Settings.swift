@@ -776,6 +776,11 @@ extension TorrentEngine {
     func localizedError(_ raw: String) -> String {
         let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if value.isEmpty { return L("Operazione non riuscita.") }
+        let invalidResumePrefix = "Dati di ripresa non validi: "
+        if value.hasPrefix(invalidResumePrefix) {
+            // The bridge appends the file name.
+            return LF("Dati di ripresa non validi: %@", String(value.dropFirst(invalidResumePrefix.count)))
+        }
         let lower = value.lowercased()
         if lower.contains("torrent already exists") || lower.contains("duplicate") {
             return L("Questo torrent è già presente.")

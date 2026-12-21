@@ -154,6 +154,28 @@
                 )
             }
 
+            TestRunner.run("Engine: i torrent in attesa del disco sono annunciati e tengono i limiti") {
+                let waitingID = "2222222222222222222222222222222222222222"
+                let limit = Preferences.TorrentLimit(downloadKB: 48)
+                Preferences.setTorrentLimit(limit, keyedBy: waitingID)
+                defer { Preferences.setTorrentLimit(nil, keyedBy: waitingID) }
+                let workspace = try IntegrationWorkspace()
+                let engine = try makeEngine(in: workspace, name: "waiting")
+                defer { shutdown(engine) }
+
+                let snapshot = VertexSnapshot.test(waiting: [(id: waitingID, savePath: "/Volumes/Disco")])
+                onMain { engine.applySnapshotForTesting(snapshot) }
+                try TestRunner.assertEqual(
+                    onMain { engine.toast?.text }, Optional(LF("Torrent in attesa del disco: %ld", 1))
+                )
+                try TestRunner.assertTrue(onMain { engine.toast?.detail?.contains("/Volumes/Disco") } == true)
+                try TestRunner.assertEqual(Preferences.torrentLimits()[waitingID], limit)
+
+                onMain { engine.dismissToast() }
+                onMain { engine.applySnapshotForTesting(snapshot) }
+                try TestRunner.assertNil(onMain { engine.toast }, "Lo stesso avviso non va ripetuto a ogni poll")
+            }
+
             TestRunner.run("Engine: precedenza dell'errore proxy nel poll") {
                 let workspace = try IntegrationWorkspace()
                 let engine = try makeEngine(in: workspace, name: "proxy-priority")

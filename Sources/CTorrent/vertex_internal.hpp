@@ -132,6 +132,16 @@ struct portmap_state
     }
 };
 
+// Saved torrent whose download folder is unreachable: not in the session.
+struct waiting_resume
+{
+    std::string path;
+    std::string id;
+    std::string v1_id; // hybrid torrents only
+    std::string name;
+    std::string save_path;
+};
+
 struct vt_session
 {
     std::unique_ptr<lt::session> session;
@@ -239,6 +249,8 @@ struct vt_session
     std::chrono::steady_clock::time_point last_stats;
     std::chrono::steady_clock::time_point last_resume_save;
     bool resume_save_failed = false;
+    std::vector<waiting_resume> waiting_resumes;
+    std::chrono::steady_clock::time_point last_waiting_retry;
     // Last known status per torrent, refreshed by state_update_alert. The
     // snapshot reads this cache instead of calling status() on every handle:
     // with a large library that per-handle query dominates the poll.
@@ -310,7 +322,6 @@ double sanitize_unit_interval(double value) noexcept;
 bool ensure_private_resume_dir(std::string const& path, std::string* error_out = nullptr);
 bool is_usable_directory(std::string const& path);
 void set_unusable_destination_error(vt_session* session, std::string const& destination);
-std::string prepared_save_path(std::string const& requested, std::string const& fallback);
 bool has_flag(lt::torrent_flags_t flags, lt::torrent_flags_t flag);
 std::string portmap_transport_string(lt::portmap_transport transport);
 bool normalize_bind_address_c(const char* raw, std::string& out);
@@ -349,6 +360,10 @@ bool configure_proxy_pack(vt_session* session, lt::settings_pack& settings, int 
 std::string format_peer_flags(lt::peer_info const& peer);
 std::string format_peer_source(lt::peer_info const& peer);
 int add_torrent_common(vt_session* session, lt::add_torrent_params& params, const char* save_path, int paused, int sequential);
+void load_resume_directory(vt_session* session);
+void retry_waiting_resumes(vt_session* session);
+void drop_waiting_resumes(vt_session* session, lt::info_hash_t const& hashes);
+void remove_resume_files(vt_session* session, std::string const& id);
 bool write_resume_impl(std::string const& resume_dir, lt::add_torrent_params const& params);
 void append_torrent_json(std::ostringstream& out, lt::torrent_status const& status, std::string const& fallback_disk_error);
 

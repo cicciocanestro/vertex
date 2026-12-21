@@ -79,6 +79,8 @@ package final class TorrentEngine: ObservableObject {
     /// adds every resumed torrent synchronously while creating the session,
     /// so that snapshot already lists the whole library.
     var torrentLimitsPrunedThisSession = false
+    /// Torrents waiting for an unreachable folder that the user already knows of.
+    var reportedWaitingIDs: Set<String> = []
     var configurationOverride: SessionConfiguration?
     var lastAppliedConfiguration: SessionConfiguration?
     var lastAppliedProxyFailCloseReason: String?

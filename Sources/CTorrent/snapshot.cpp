@@ -183,6 +183,20 @@ char* vt_snapshot_json(vt_session* session)
             out << '"' << json_escape(alert_errors[i]) << '"';
         }
         out << "],";
+        out << "\"waiting_torrents\":[";
+        first = true;
+        for (auto const& entry : session->waiting_resumes)
+        {
+            if (!first)
+                out << ',';
+            first = false;
+            out << "{\"id\":\"" << entry.id << "\",";
+            if (!entry.v1_id.empty())
+                out << "\"v1_id\":\"" << entry.v1_id << "\",";
+            out << "\"name\":\"" << json_escape(entry.name) << "\",";
+            out << "\"save_path\":\"" << json_escape(entry.save_path) << "\"}";
+        }
+        out << "],";
 
         try
         {

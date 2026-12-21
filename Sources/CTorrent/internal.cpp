@@ -118,14 +118,6 @@ void set_unusable_destination_error(vt_session* session, std::string const& dest
         set_last_error(session, VT_ERR_DESTINATION_NOT_WRITABLE, "La cartella di destinazione non è scrivibile.");
 }
 
-std::string prepared_save_path(std::string const& requested, std::string const& fallback)
-{
-    std::string candidate = normalized_save_path(requested, fallback);
-    if (!is_usable_directory(candidate) && is_usable_directory(fallback))
-        candidate = fallback;
-    return candidate;
-}
-
 bool has_flag(lt::torrent_flags_t flags, lt::torrent_flags_t flag)
 {
     return bool(flags & flag);
@@ -873,8 +865,7 @@ int add_torrent_common(vt_session* session,
 {
     // An unusable destination is reported, not silently replaced with the
     // session default: the user would find the torrent in a folder they did not
-    // choose. (Loading resume data still uses prepared_save_path: there the
-    // original folder may legitimately be gone.)
+    // choose.
     std::string const requested = save_path && *save_path ? save_path : session->default_save_path;
     std::string const destination = normalized_save_path(requested, session->default_save_path);
     if (!is_usable_directory(destination))
@@ -910,6 +901,8 @@ int add_torrent_common(vt_session* session,
         return -1;
     }
     unmark_removed_hashes(session, added_hashes);
+    // Adding a torrent that was waiting for its disk picks the new folder.
+    drop_waiting_resumes(session, added_hashes);
     if (added_handle.is_valid())
     {
         try

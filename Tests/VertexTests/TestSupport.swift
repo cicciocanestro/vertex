@@ -246,8 +246,12 @@ extension VertexSnapshot {
         torrents: [Torrent] = [],
         stats: SessionStats = SessionStats(),
         proxy: ProxyInfo = ProxyInfo(),
-        alertErrors: [String] = []
+        alertErrors: [String] = [],
+        waiting: [(id: String, savePath: String)] = []
     ) -> VertexSnapshot {
+        let waitingJSON = waiting.map {
+            "{\"id\":\"\($0.id.jsonEscaped)\",\"name\":\"\",\"save_path\":\"\($0.savePath.jsonEscaped)\"}"
+        }.joined(separator: ",")
         let proxyJSON = """
             {
                 "enabled": \(proxy.enabled),
@@ -299,6 +303,7 @@ extension VertexSnapshot {
                 "dht_nodes": \(stats.dhtNodes),
                 "alert_error": "",
                 "alert_errors": [\(alertErrorsJSON)],
+                "waiting_torrents": [\(waitingJSON)],
                 "proxy": \(proxyJSON),
                 "listen_actual_port": \(stats.actualPort),
                 "listening": \(stats.isListening),
