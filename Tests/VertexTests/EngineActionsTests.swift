@@ -332,9 +332,18 @@
                 onMain { engine.dismissToast() }
                 onMain { engine.dhtAnnounceNow() }
                 try waitUntil("toast di annuncio DHT") { onMain { engine.toast != nil } }
+                // The test session runs without DHT: nothing was announced.
+                try TestRunner.assertEqual(
+                    onMain { engine.toast?.text },
+                    Optional(L("Nessun annuncio DHT: il DHT è spento o bloccato, oppure nessun torrent è attivo"))
+                )
                 onMain { engine.dismissToast() }
                 onMain { engine.dhtRebootstrap() }
                 try waitUntil("toast di ricollegamento DHT") { onMain { engine.toast != nil } }
+                try TestRunner.assertEqual(
+                    onMain { engine.toast?.text },
+                    Optional(L("DHT non disponibile: è spento o bloccato dalla configurazione di rete"))
+                )
 
                 onMain { engine.setDHTEnabled(false) }
                 try TestRunner.assertFalse(

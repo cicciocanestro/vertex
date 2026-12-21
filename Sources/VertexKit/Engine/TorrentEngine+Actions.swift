@@ -8,6 +8,11 @@ private final class StringBox: @unchecked Sendable {
     var value = ""
 }
 
+/// Same hand-over for the DHT commands: true when the bridge had nothing to do.
+private final class NothingToDoBox: @unchecked Sendable {
+    var value = false
+}
+
 /// Per-item outcome of a batch removal: written on the session actor, read
 /// on the main actor after completion (like StringBox).
 private final class BatchRemovalBox: @unchecked Sendable {
@@ -287,14 +292,22 @@ extension TorrentEngine {
     /// A `1` result means there was nothing to do (DHT off or no active
     /// torrent): the popover explains why instead of showing a success toast.
     package func dhtAnnounceNow() {
+        let nothingToDo = NothingToDoBox()
         let queued = enqueueSessionOperation(
             errorTitle: L("Annuncio DHT non inviato")
         ) { session in
             // Bridge contract: 0 done, 1 nothing to do. Both are a success for
             // the queued operation; only -1 is a real failure.
-            vt_dht_announce_active(session) < 0 ? -1 : 0
+            let result = vt_dht_announce_active(session)
+            nothingToDo.value = result == 1
+            return result < 0 ? -1 : 0
         } onSuccess: { [weak self] in
-            self?.showToast(L("Annuncio DHT inviato"), kind: .info)
+            self?.showToast(
+                nothingToDo.value
+                    ? L("Nessun annuncio DHT: il DHT è spento o bloccato, oppure nessun torrent è attivo")
+                    : L("Annuncio DHT inviato"),
+                kind: .info
+            )
             self?.poll()
         }
         if !queued {
@@ -304,13 +317,18 @@ extension TorrentEngine {
 
     /// Restarts the DHT node with the default bootstrap nodes.
     package func dhtRebootstrap() {
+        let nothingToDo = NothingToDoBox()
         let queued = enqueueSessionOperation(
             errorTitle: L("Ricollegamento DHT non riuscito")
         ) { session in
-            vt_dht_rebootstrap(session) == 0 ? 0 : 1
+            let result = vt_dht_rebootstrap(session)
+            nothingToDo.value = result == 1
+            return result < 0 ? -1 : 0
         } onSuccess: { [weak self] in
             self?.showToast(
-                L("DHT riavviato: riconnessione ai nodi di bootstrap"),
+                nothingToDo.value
+                    ? L("DHT non disponibile: è spento o bloccato dalla configurazione di rete")
+                    : L("DHT riavviato: riconnessione ai nodi di bootstrap"),
                 kind: .info
             )
             self?.poll()

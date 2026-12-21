@@ -498,6 +498,8 @@
 "Re-annuncia i torrent attivi ai nodi DHT" = "Re-announce active torrents to the DHT nodes";
 "Ricollega ai nodi di bootstrap" = "Reconnect to bootstrap nodes";
 "Riavvia il nodo DHT con i nodi di bootstrap predefiniti" = "Restart the DHT node with the default bootstrap nodes";
+"Nessun annuncio DHT: il DHT è spento o bloccato, oppure nessun torrent è attivo" = "No DHT announce: DHT is off or blocked, or no torrent is active";
+"DHT non disponibile: è spento o bloccato dalla configurazione di rete" = "DHT unavailable: it is off or blocked by the network settings";
 "Annuncio DHT inviato" = "DHT announce sent";
 "Annuncio DHT non inviato" = "DHT announce not sent";
 "Ricollegamento DHT non riuscito" = "DHT reconnect failed";
