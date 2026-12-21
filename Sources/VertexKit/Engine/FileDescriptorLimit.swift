@@ -22,24 +22,27 @@ package enum FileDescriptorLimit {
     /// import; compare against the same value explicitly.
     package static let infinity: rlim_t = rlim_t(Int64.max)
 
+    /// New soft limit, or nil when the current one is already enough. An
+    /// unlimited soft limit is the highest value, so it is never lowered.
+    package static func raisedLimit(soft: rlim_t, hard: rlim_t, desiredDescriptors: Int) -> rlim_t? {
+        let requested = rlim_t(max(desiredDescriptors, 0)) + extraDescriptors
+        let target = min(requested, hard)
+        return target > soft ? target : nil
+    }
+
     /// Returns the effective soft limit after the attempt.
     @discardableResult
     package static func raise(desiredDescriptors: Int) -> rlim_t? {
         var current = rlimit()
         guard getrlimit(RLIMIT_NOFILE, &current) == 0 else { return nil }
 
-        let requested = rlim_t(max(desiredDescriptors, 0)) + extraDescriptors
-        let target: rlim_t
-        if current.rlim_max == infinity {
-            target = requested
-        } else {
-            target = min(requested, current.rlim_max)
-        }
-
-        // Never lower a limit that is already higher.
-        guard target > current.rlim_cur || current.rlim_cur == infinity else {
-            return current.rlim_cur
-        }
+        guard
+            let target = raisedLimit(
+                soft: current.rlim_cur,
+                hard: current.rlim_max,
+                desiredDescriptors: desiredDescriptors
+            )
+        else { return current.rlim_cur }
         var updated = current
         updated.rlim_cur = target
         guard setrlimit(RLIMIT_NOFILE, &updated) == 0 else { return current.rlim_cur }

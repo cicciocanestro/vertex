@@ -564,6 +564,17 @@ enum PreferencesTests {
             }
         }
 
+        TestRunner.run("Limite connessioni: un limite di file illimitato non viene abbassato") {
+            let infinity = FileDescriptorLimit.infinity
+            func raised(_ soft: rlim_t, _ hard: rlim_t) -> rlim_t? {
+                FileDescriptorLimit.raisedLimit(soft: soft, hard: hard, desiredDescriptors: 400)
+            }
+            try TestRunner.assertNil(raised(infinity, infinity))
+            try TestRunner.assertNil(raised(4096, infinity))
+            try TestRunner.assertEqual(raised(256, infinity), 528)
+            try TestRunner.assertEqual(raised(256, 300), 300)
+        }
+
         TestRunner.run("Limiti per torrent: persistenza, rimozione, prune e JSON corrotto") {
             let defaults = Preferences.userDefaults
             let backup = defaults.object(forKey: PrefKey.torrentLimits)
