@@ -141,6 +141,48 @@
                 try waitUntil("la modifica riammette il file") { imports.value >= 2 }
             }
 
+            TestRunner.run("Watch Folder: un file completato sul posto viene importato") {
+                let workspace = try IntegrationWorkspace()
+                let inbox = try workspace.directory("slow-copy")
+                let empty = inbox.appendingPathComponent("vuoto.torrent")
+                let partial = inbox.appendingPathComponent("parziale.torrent")
+                try Data().write(to: empty)
+                try Data("met".utf8).write(to: partial)
+
+                let accepted = Locked<Set<String>>([])
+                let rejected = Locked(0)
+                let monitor = onMain {
+                    WatchFolderMonitor(
+                        settleInterval: 0.05,
+                        retryInterval: 0.05,
+                        importHandler: { url, data, complete in
+                            if data == Data("completo".utf8) {
+                                accepted.mutate { $0.insert(url.lastPathComponent) }
+                            } else {
+                                rejected.mutate { $0 += 1 }
+                            }
+                            complete(.keepSourceAndIgnoreUntilModified)
+                        },
+                        trashHandler: { _, _, _ in }
+                    )
+                }
+                defer { onMain { monitor.stop() } }
+                onMain { monitor.configure(enabled: true, path: inbox.path) }
+                try waitUntil("il file parziale viene rifiutato") { rejected.value == 1 }
+
+                // Written in place: the directory itself does not change, so the
+                // monitor gets no event.
+                for url in [empty, partial] {
+                    let handle = try FileHandle(forWritingTo: url)
+                    try handle.write(contentsOf: Data("completo".utf8))
+                    try handle.close()
+                }
+                try waitUntil("i file completati vengono importati") {
+                    accepted.value == ["vuoto.torrent", "parziale.torrent"]
+                }
+                try TestRunner.assertEqual(rejected.value, 1, "Il file parziale non va riproposto uguale")
+            }
+
             TestRunner.run("Watch Folder: i candidati non regolari non vengono importati") {
                 let workspace = try IntegrationWorkspace()
                 let inbox = try workspace.directory("candidates")

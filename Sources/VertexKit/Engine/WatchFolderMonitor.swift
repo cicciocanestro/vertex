@@ -46,6 +46,20 @@ final class WatchFolderMonitor {
         var inFlightPaths: Set<String> = []
         var failedSignatures: [String: FileSignature] = [:]
 
+        /// Files to look at again without waiting for a directory event: writing
+        /// into an existing file does not produce one, so a slow copy that was
+        /// empty, still growing or rejected would otherwise never be imported.
+        private struct FollowUp {
+            var signature: FileSignature?
+            var attempts = 0
+        }
+        /// Consecutive looks at an unchanged file before giving up. With the
+        /// default settle interval and the doubling delay this is about 5 minutes.
+        private static let maxFollowUpAttempts = 15
+        private static let maxFollowUpDelay: TimeInterval = 30
+        private var followUps: [String: FollowUp] = [:]
+        private var followUpWorkItem: DispatchWorkItem?
+
         init(
             settleInterval: TimeInterval,
             retryInterval: TimeInterval,
@@ -104,6 +118,9 @@ final class WatchFolderMonitor {
         private func teardownLocked() {
             debounceWorkItem?.cancel()
             debounceWorkItem = nil
+            followUpWorkItem?.cancel()
+            followUpWorkItem = nil
+            followUps.removeAll()
             retryTimer?.cancel()
             retryTimer = nil
             source?.cancel()
@@ -183,7 +200,60 @@ final class WatchFolderMonitor {
             queue.asyncAfter(deadline: .now() + settleInterval, execute: work)
         }
 
-        private func scanDirectoryLocked(expectedGeneration: UInt64) {
+        /// Records a file that needs another look. The attempts restart whenever
+        /// the file changes, so a copy in progress is followed until it ends.
+        private func noteFollowUpLocked(path: String, signature: FileSignature?, isFollowUp: Bool) {
+            if let current = followUps[path], current.signature == signature {
+                if isFollowUp { followUps[path]?.attempts += 1 }
+            } else {
+                followUps[path] = FollowUp(signature: signature)
+            }
+        }
+
+        private func scheduleFollowUpLocked(expectedGeneration: UInt64) {
+            followUpWorkItem?.cancel()
+            followUpWorkItem = nil
+            guard
+                let attempts = followUps.values.map(\.attempts).min(),
+                attempts < Self.maxFollowUpAttempts
+            else { return }
+            let work = DispatchWorkItem { [weak self] in
+                guard let self, self.generation == expectedGeneration, self.isEnabled else { return }
+                self.followUpWorkItem = nil
+                self.scanDirectoryLocked(expectedGeneration: expectedGeneration, isFollowUp: true)
+            }
+            followUpWorkItem = work
+            let delay = min(settleInterval * pow(2, Double(attempts)), Self.maxFollowUpDelay)
+            queue.asyncAfter(deadline: .now() + delay, execute: work)
+        }
+
+        /// A file is settled when it was last written before the settle interval,
+        /// or when it has not changed since the previous look (which also covers
+        /// a modification date in the future).
+        private func isSettledLocked(path: String, signature: FileSignature) -> Bool {
+            if let previous = followUps[path], previous.signature == signature { return true }
+            let modified = Double(signature.mtimeSec) + Double(signature.mtimeNsec) / 1_000_000_000
+            return Date().timeIntervalSince1970 - modified >= settleInterval
+        }
+
+        /// Signature of a regular file that may still become importable, or nil
+        /// for symlinks, directories and files over the size cap.
+        private func pendingSignature(path: String) -> FileSignature? {
+            var fileStat = stat()
+            guard Darwin.lstat(path, &fileStat) == 0,
+                (fileStat.st_mode & S_IFMT) == S_IFREG,
+                Int64(fileStat.st_size) <= Self.maxTorrentBytes
+            else { return nil }
+            return FileSignature(
+                dev: fileStat.st_dev,
+                ino: fileStat.st_ino,
+                size: Int64(fileStat.st_size),
+                mtimeSec: Int(fileStat.st_mtimespec.tv_sec),
+                mtimeNsec: Int(fileStat.st_mtimespec.tv_nsec)
+            )
+        }
+
+        private func scanDirectoryLocked(expectedGeneration: UInt64, isFollowUp: Bool = false) {
             guard isEnabled, generation == expectedGeneration, !currentPath.isEmpty else { return }
 
             let directoryURL = URL(fileURLWithPath: currentPath, isDirectory: true)
@@ -196,6 +266,8 @@ final class WatchFolderMonitor {
 
             let existingSet = Set(names.map { directoryURL.appendingPathComponent($0).path })
             failedSignatures = failedSignatures.filter { existingSet.contains($0.key) }
+            followUps = followUps.filter { existingSet.contains($0.key) }
+            defer { scheduleFollowUpLocked(expectedGeneration: expectedGeneration) }
 
             var candidates: [(url: URL, signature: FileSignature, contents: Data)] = []
             for name in names {
@@ -203,10 +275,22 @@ final class WatchFolderMonitor {
                 let fileURL = directoryURL.appendingPathComponent(name)
                 guard fileURL.pathExtension.lowercased() == "torrent" else { continue }
 
-                guard let snapshot = readTorrentCandidate(path: fileURL.path) else { continue }
-                if inFlightPaths.contains(fileURL.path) { continue }
-                if failedSignatures[fileURL.path] == snapshot.signature { continue }
+                let path = fileURL.path
+                if inFlightPaths.contains(path) { continue }
+                guard let snapshot = readTorrentCandidate(path: path) else {
+                    if let pending = pendingSignature(path: path) {
+                        noteFollowUpLocked(path: path, signature: pending, isFollowUp: isFollowUp)
+                    }
+                    continue
+                }
+                if failedSignatures[path] == snapshot.signature
+                    || !isSettledLocked(path: path, signature: snapshot.signature)
+                {
+                    noteFollowUpLocked(path: path, signature: snapshot.signature, isFollowUp: isFollowUp)
+                    continue
+                }
 
+                followUps.removeValue(forKey: path)
                 candidates.append((fileURL, snapshot.signature, snapshot.contents))
             }
 
@@ -265,6 +349,9 @@ final class WatchFolderMonitor {
                     }
                 case .keepSourceAndIgnoreUntilModified:
                     failedSignatures[url.path] = expectedSignature
+                    // It may be a copy that paused halfway: keep an eye on it.
+                    noteFollowUpLocked(path: url.path, signature: expectedSignature, isFollowUp: false)
+                    scheduleFollowUpLocked(expectedGeneration: expectedGeneration)
                 case .deferUntilReady:
                     break
                 }
