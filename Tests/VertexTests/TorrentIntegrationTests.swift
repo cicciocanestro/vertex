@@ -42,6 +42,10 @@ enum TorrentIntegrationTests {
             try activeLimitQueue()
         }
 
+        TestRunner.run("Errore disco: sparisce quando libtorrent riprende da solo") {
+            try diskErrorRecovery()
+        }
+
         TestRunner.run("Tracker: sostituzione della lista tramite vt_set_trackers") {
             try trackerEditing()
         }
@@ -604,6 +608,34 @@ enum TorrentIntegrationTests {
         }
         try TestRunner.assertEqual(cleared, 0, "Una lista vuota deve essere accettata")
         try TestRunner.assertEqual(try session.detail(torrentID: torrent.id).trackers.count, 0)
+    }
+
+    private static func diskErrorRecovery() throws {
+        let fixture = IntegrationFixture.v1
+        let workspace = try IntegrationWorkspace()
+        defer { workspace.cleanup() }
+        let seed = try IntegrationSwarm.makeSeed(fixture, workspace: workspace)
+        defer { seed.session.close() }
+
+        let downloads = try workspace.directory("leech")
+        func setMode(_ mode: Int) throws {
+            try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: downloads.path)
+        }
+        defer { try? setMode(0o755) }
+        let leech = try IntegrationSwarm.makeLeech(fixture, workspace: workspace, seedPort: seed.port) { _, _ in
+            try setMode(0o555)
+        }
+        defer { leech.session.close() }
+        try TestsSupport.waitFor("errore di scrittura visibile", timeout: 20) {
+            try leech.session.snapshot().torrents.first?.error.isEmpty == false
+        }
+
+        // The folder is writable again and nobody presses Resume.
+        try setMode(0o755)
+        try TestRunner.assertEqual(vt_set_disk_retry_interval(leech.session.pointer, 1), 0)
+        try TestsSupport.waitFor("errore rimosso dopo la ripresa automatica", timeout: 20) {
+            try leech.session.snapshot().torrents.first?.error.isEmpty == true
+        }
     }
 
     private static func moveStoragePath() throws {

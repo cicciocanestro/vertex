@@ -232,6 +232,11 @@ int vt_lsd_enabled(vt_session* session);
    NULL or invalid. */
 int vt_simulate_bound_address_absent(vt_session* session, int absent);
 
+/* Test hook: seconds libtorrent waits before retrying a torrent stopped by a
+   disk write error (600 by default). Returns 0 on success, -1 if session is
+   NULL or invalid. */
+int vt_set_disk_retry_interval(vt_session* session, int seconds);
+
 /* Clears any active proxy error recorded in the session. */
 void vt_clear_proxy_error(vt_session* session);
 

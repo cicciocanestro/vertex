@@ -83,9 +83,19 @@ char* vt_snapshot_json(vt_session* session)
                 // writes dozens of fields, and an exception in the middle of it
                 // would leave the shared document truncated, invalidating the
                 // snapshot (and the poll) for every other torrent as well.
-                auto const disk_err_it = session->disk_errors.find(cache_id);
+                auto disk_err_it = session->disk_errors.find(cache_id);
+                if (disk_err_it != session->disk_errors.end())
+                {
+                    if (has_flag(status.flags, lt::torrent_flags::upload_mode))
+                        disk_err_it->second.seen_upload_mode = true;
+                    else if (disk_err_it->second.seen_upload_mode)
+                    {
+                        session->disk_errors.erase(disk_err_it);
+                        disk_err_it = session->disk_errors.end();
+                    }
+                }
                 std::string const& fallback_disk_error =
-                    disk_err_it != session->disk_errors.end() ? disk_err_it->second : empty_disk_error;
+                    disk_err_it != session->disk_errors.end() ? disk_err_it->second.message : empty_disk_error;
                 std::ostringstream entry;
                 entry.imbue(std::locale::classic());
                 append_torrent_json(entry, status, fallback_disk_error);

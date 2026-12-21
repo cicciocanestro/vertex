@@ -210,6 +210,22 @@ int vt_simulate_bound_address_absent(vt_session* session, int absent)
     return 0;
 }
 
+int vt_set_disk_retry_interval(vt_session* session, int seconds)
+{
+    if (!session || !session->session)
+        return -1;
+    VT_LOCK_SESSION(session);
+
+    try
+    {
+        lt::settings_pack settings;
+        settings.set_int(lt::settings_pack::optimistic_disk_retry, (std::max)(seconds, 1));
+        session->session->apply_settings(settings);
+        return 0;
+    }
+    VT_CATCH_ALL(session, -1)
+}
+
 int vt_dht_announce_active(vt_session* session)
 {
     if (!session || !session->session)

@@ -262,7 +262,14 @@ struct vt_session
     std::unordered_set<std::string> invalidated_status_ids;
     // Per-torrent disk I/O errors reported by file_error_alert (libtorrent sets
     // upload_mode without populating torrent_status::errc on write failures).
-    std::unordered_map<std::string, std::string> disk_errors;
+    struct disk_error
+    {
+        std::string message;
+        // Set once a status shows upload_mode: when the flag goes away again,
+        // libtorrent has retried the disk and the error is over.
+        bool seen_upload_mode = false;
+    };
+    std::unordered_map<std::string, disk_error> disk_errors;
     // Serializes every public entry point: the bridge owns mutable state
     // (errors, portmap, config) and libtorrent calls are synchronous. A caller
     // may therefore use one session from several threads.

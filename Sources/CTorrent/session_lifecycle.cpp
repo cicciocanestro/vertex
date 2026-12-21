@@ -460,7 +460,7 @@ void vt_session_poll(vt_session* session)
                     {
                         auto const id = to_hex(file_err->handle.info_hashes().get_best());
                         if (!id.empty() && !is_removed(session, id))
-                            session->disk_errors[id] = msg;
+                            session->disk_errors[id] = {msg, false};
                     }
                     catch (...)
                     {
