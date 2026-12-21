@@ -1,5 +1,25 @@
 # Changelog
 
+## [Unreleased]
+
+### English
+- **Large v2 and hybrid torrents no longer disappear after a restart.** From a few GB up, their saved data exceeded an internal limit and was set aside without notice. Torrents lost this way come back by themselves, and any unreadable file is now reported.
+- **An external disk that is not connected no longer moves your torrents.** At launch they wait, with a notice, and return when the disk is back; before, they switched to the default folder and could download again. To use another folder, add the torrent again.
+- The Watch folder now imports `.torrent` files that are copied slowly.
+- A disk error disappears from the list when the download resumes by itself.
+- Hybrid magnets keep their speed limit and selection once the metadata arrives.
+- The DHT panel says when there was nothing to announce or reconnect.
+- An invalid "Maximum connections" value is now flagged in the Settings sidebar, and an unlimited system file limit is no longer lowered.
+
+### Italiano
+- **I torrent v2 e ibridi grandi non spariscono più dopo un riavvio.** Da pochi GB in su i loro dati salvati superavano un limite interno e venivano messi da parte senza avviso. I torrent persi così tornano da soli, e ogni file illeggibile ora viene segnalato.
+- **Un disco esterno scollegato non sposta più i tuoi torrent.** All'avvio restano in attesa, con un avviso, e tornano quando il disco è di nuovo collegato; prima passavano alla cartella predefinita e potevano riscaricarsi. Per usare un'altra cartella, aggiungi di nuovo il torrent.
+- La cartella monitorata ora importa anche i file `.torrent` copiati lentamente.
+- Un errore del disco sparisce dall'elenco quando il download riprende da solo.
+- I magnet ibridi mantengono limite di velocità e selezione all'arrivo dei metadati.
+- Il pannello DHT avvisa quando non c'era nulla da annunciare o ricollegare.
+- Un valore non valido di "Connessioni massime" ora è segnalato nella barra laterale delle Impostazioni, e un limite di file di sistema illimitato non viene più abbassato.
+
 ## [2.0.1] — 2026-12-15
 
 ### English

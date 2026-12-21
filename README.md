@@ -434,7 +434,7 @@ CI uploads both, treats every compiler warning as an error, enforces a coverage 
 of regions, raised as the suite grows), runs the suite under ThreadSanitizer and
 AddressSanitizer, and fuzzes the JSON escaping and UTF-8 validation used by the snapshot on
 every non-tag build. A non-blocking compatibility job runs the suite on the macOS 26 and
-macOS 27 runner images and launches there the DMG built on macOS 15. The suite (206 tests) covers formatters, snapshot JSON decoding,
+macOS 27 runner images and launches there the DMG built on macOS 15. The suite (217 tests) covers formatters, snapshot JSON decoding,
 models, preferences, the SOCKS5 password storage (both the Keychain and the `0600` file
 backend, against a fake keychain), watch-folder Trash isolation, menu-bar controller state,
 reduced-speed limits, per-torrent speed limits and session statistics counters, the offline
