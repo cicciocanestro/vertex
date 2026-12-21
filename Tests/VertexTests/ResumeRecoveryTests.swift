@@ -1,4 +1,5 @@
 import CTorrent
+import CryptoKit
 import Foundation
 import VertexKit
 
@@ -118,6 +119,31 @@ enum ResumeRecoveryTests {
             let snapshot = try session.snapshot()
             try TestRunner.assertEqual(snapshot.torrents.first?.savePath, session.downloadDirectory.path)
             try TestRunner.assertTrue(snapshot.waitingTorrents.isEmpty, "L'attesa finisce con la nuova aggiunta")
+        }
+
+        TestRunner.run("Snapshot: un torrent ibrido espone anche l'id v1") {
+            let workspace = try IntegrationWorkspace()
+            defer { workspace.cleanup() }
+            // Single 16 KiB block: its SHA-256 is the whole v2 merkle tree.
+            let payload = Data(repeating: 7, count: 16_384)
+            var info = Data("d9:file treed5:h.bind0:d6:lengthi16384e11:pieces root32:".utf8)
+            info.append(contentsOf: SHA256.hash(data: payload))
+            info.append(Data("eee6:lengthi16384e12:meta versioni2e4:name5:h.bin".utf8))
+            info.append(Data("12:piece lengthi16384e6:pieces20:".utf8))
+            info.append(contentsOf: Insecure.SHA1.hash(data: payload))
+            info.append(UInt8(ascii: "e"))
+            let file = workspace.root.appendingPathComponent("hybrid.torrent")
+            try (Data("d4:info".utf8) + info + Data("12:piece layersdee".utf8)).write(to: file)
+
+            func hex(_ bytes: some Sequence<UInt8>) -> String {
+                bytes.map { String(format: "%02x", $0) }.joined()
+            }
+            let session = try openSession(workspace)
+            defer { session.close() }
+            try session.addTorrentFile(file.path, savePath: session.downloadDirectory.path, paused: true)
+            let torrent = try TestRunner.assertNotNil(try session.snapshot().torrents.first)
+            try TestRunner.assertEqual(torrent.id, hex(SHA256.hash(data: info).prefix(20)))
+            try TestRunner.assertEqual(torrent.v1ID, Optional(hex(Insecure.SHA1.hash(data: info))))
         }
     }
 

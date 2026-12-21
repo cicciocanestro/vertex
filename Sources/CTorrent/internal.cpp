@@ -1064,6 +1064,9 @@ void append_torrent_json(std::ostringstream& out,
 
     out << "{";
     out << "\"id\":\"" << torrent_id(status) << "\",";
+    // Hybrid torrents: the id was the v1 hash until the metadata arrived.
+    if (status.info_hashes.has_v1() && status.info_hashes.has_v2())
+        out << "\"v1_id\":\"" << to_hex(status.info_hashes.v1) << "\",";
     out << "\"name\":\"" << json_escape(status.name) << "\",";
     out << "\"state_code\":" << static_cast<int>(status.state) << ",";
     out << "\"progress\":" << std::fixed << std::setprecision(5) << progress << ",";

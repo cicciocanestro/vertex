@@ -192,7 +192,8 @@ extension Torrent {
         savePath: String = "/tmp",
         ratio: Double = 0.0,
         added: Int64 = 0,
-        error: String = ""
+        error: String = "",
+        v1ID: String? = nil
     ) -> Torrent {
         Torrent(
             id: id,
@@ -216,7 +217,8 @@ extension Torrent {
             savePath: savePath,
             ratio: ratio,
             added: added,
-            error: error
+            error: error,
+            v1ID: v1ID
         )
     }
 }
@@ -269,6 +271,7 @@ extension VertexSnapshot {
             """
             {
                 "id": "\(t.id.jsonEscaped)",
+                "v1_id": \(t.v1ID.map { "\"\($0.jsonEscaped)\"" } ?? "null"),
                 "name": "\(t.name.jsonEscaped)",
                 "state_code": \(t.stateCode),
                 "progress": \(t.progress),

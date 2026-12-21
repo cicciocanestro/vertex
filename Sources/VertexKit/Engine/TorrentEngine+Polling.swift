@@ -490,6 +490,7 @@ extension TorrentEngine {
             snapshot.torrents.map { ($0.id, $0) },
             uniquingKeysWith: { _, latest in latest }
         )
+        adoptHybridIDs(in: snapshot.torrents)
         if !torrentLimitsPrunedThisSession, hasSession {
             torrentLimitsPrunedThisSession = true
             // Torrents waiting for their disk still own their limits.
@@ -544,6 +545,29 @@ extension TorrentEngine {
                 }
             } else {
                 select(nil)
+            }
+        }
+    }
+
+    /// A hybrid torrent added from a v1 magnet changes id when its metadata
+    /// arrives: move the saved speed limit and the selection to the new id.
+    private func adoptHybridIDs(in torrents: [Torrent]) {
+        for torrent in torrents where pollState.torrentsByID[torrent.id] == nil {
+            guard let oldID = torrent.v1ID, oldID != torrent.id else { continue }
+            let limits = Preferences.torrentLimits()
+            if let limit = limits[oldID] {
+                if limits[torrent.id] == nil {
+                    Preferences.setTorrentLimit(limit, keyedBy: torrent.id)
+                }
+                Preferences.setTorrentLimit(nil, keyedBy: oldID)
+            }
+            if selectedIDs.contains(oldID) {
+                setSelection(
+                    TorrentListSelection.State(
+                        selectedIDs: selectedIDs.subtracting([oldID]).union([torrent.id]),
+                        anchorID: selectionAnchorID == oldID ? torrent.id : selectionAnchorID
+                    )
+                )
             }
         }
     }

@@ -83,6 +83,9 @@ package struct Torrent: Decodable, Identifiable, Equatable {
     /// The bridge does not persist them in the resume data, so the app owns them.
     package let downloadLimitBytes: Int
     package let uploadLimitBytes: Int
+    /// v1 hash of a hybrid torrent, which was its `id` before the metadata of a
+    /// v1 magnet arrived. Nil for every other torrent.
+    package let v1ID: String?
 
     package init(
         id: String,
@@ -108,7 +111,8 @@ package struct Torrent: Decodable, Identifiable, Equatable {
         added: Int64,
         error: String,
         downloadLimitBytes: Int = -1,
-        uploadLimitBytes: Int = -1
+        uploadLimitBytes: Int = -1,
+        v1ID: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -134,6 +138,7 @@ package struct Torrent: Decodable, Identifiable, Equatable {
         self.error = error
         self.downloadLimitBytes = max(downloadLimitBytes, -1)
         self.uploadLimitBytes = max(uploadLimitBytes, -1)
+        self.v1ID = v1ID
     }
 
     /// MEDIUM #4: decode with bounds instead of trusting the JSON. A negative
@@ -171,6 +176,7 @@ package struct Torrent: Decodable, Identifiable, Equatable {
         // to the "unlimited" sentinel instead of failing the whole poll.
         downloadLimitBytes = max(try c.decodeIfPresent(Int.self, forKey: .downloadLimit) ?? -1, -1)
         uploadLimitBytes = max(try c.decodeIfPresent(Int.self, forKey: .uploadLimit) ?? -1, -1)
+        v1ID = try c.decodeIfPresent(String.self, forKey: .v1ID)
     }
 
     enum CodingKeys: String, CodingKey {
@@ -185,6 +191,7 @@ package struct Torrent: Decodable, Identifiable, Equatable {
         case ratio, added, error
         case downloadLimit = "download_limit"
         case uploadLimit = "upload_limit"
+        case v1ID = "v1_id"
     }
 
     /// True when the user capped this torrent below the global limits. Zero and

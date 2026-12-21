@@ -176,6 +176,30 @@
                 try TestRunner.assertNil(onMain { engine.toast }, "Lo stesso avviso non va ripetuto a ogni poll")
             }
 
+            TestRunner.run("Engine: un magnet ibrido tiene limite e selezione al cambio di id") {
+                let oldID = "3333333333333333333333333333333333333333"
+                let newID = "4444444444444444444444444444444444444444"
+                let limit = Preferences.TorrentLimit(downloadKB: 24)
+                let workspace = try IntegrationWorkspace()
+                let engine = try makeEngine(in: workspace, name: "hybrid")
+                defer { shutdown(engine) }
+                defer {
+                    Preferences.setTorrentLimit(nil, keyedBy: oldID)
+                    Preferences.setTorrentLimit(nil, keyedBy: newID)
+                }
+
+                let magnet = Torrent.test(id: oldID, name: "ibrido")
+                onMain { engine.applySnapshotForTesting(VertexSnapshot.test(torrents: [magnet])) }
+                Preferences.setTorrentLimit(limit, keyedBy: oldID)
+                onMain { engine.select(oldID) }
+
+                let resolved = Torrent.test(id: newID, name: "ibrido", v1ID: oldID)
+                onMain { engine.applySnapshotForTesting(VertexSnapshot.test(torrents: [resolved])) }
+                try TestRunner.assertEqual(Preferences.torrentLimits()[newID], limit)
+                try TestRunner.assertNil(Preferences.torrentLimits()[oldID])
+                try TestRunner.assertEqual(onMain { engine.selectedID }, Optional(newID))
+            }
+
             TestRunner.run("Engine: precedenza dell'errore proxy nel poll") {
                 let workspace = try IntegrationWorkspace()
                 let engine = try makeEngine(in: workspace, name: "proxy-priority")
