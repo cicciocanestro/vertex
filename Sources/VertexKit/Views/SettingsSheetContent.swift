@@ -621,6 +621,7 @@ extension SettingsSheet {
                     proxyPort: proxyPort,
                     altDownloadLimitKB: altDownloadLimitKB,
                     altUploadLimitKB: altUploadLimitKB,
+                    connectionsLimit: connectionsLimit,
                     watchFolderEnabled: watchFolderEnabled,
                     watchFolderPath: watchFolderPath
                 )

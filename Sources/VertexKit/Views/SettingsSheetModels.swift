@@ -204,6 +204,7 @@ package enum SettingsFieldValidation {
         proxyPort: Int,
         altDownloadLimitKB: Int = 0,
         altUploadLimitKB: Int = 0,
+        connectionsLimit: Int = PrefDefault.connectionsLimit,
         watchFolderEnabled: Bool = false,
         watchFolderPath: String = ""
     ) -> Bool {
@@ -218,6 +219,7 @@ package enum SettingsFieldValidation {
                 || !Preferences.isValidLimitKB(altUploadLimitKB)
                 || !Preferences.isValidPort(listenPort)
                 || !Preferences.isValidActiveLimit(maxActiveTorrents)
+                || !Preferences.isValidConnectionsLimit(connectionsLimit)
         case .proxy:
             return !isProxyHostValid(proxyHost, proxyEnabled: proxyEnabled)
                 || !isProxyPortValid(proxyPort, proxyEnabled: proxyEnabled)

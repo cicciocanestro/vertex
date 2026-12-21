@@ -621,6 +621,21 @@
                         altUploadLimitKB: 0
                     )
                 )
+                try TestRunner.assertTrue(
+                    SettingsFieldValidation.hasSectionIssue(
+                        .performance,
+                        downloadLimitKB: 0,
+                        uploadLimitKB: 0,
+                        listenPort: 6881,
+                        maxActiveTorrents: 0,
+                        seedRatioLimit: 0,
+                        proxyEnabled: false,
+                        proxyHost: "127.0.0.1",
+                        proxyPort: 1080,
+                        connectionsLimit: 0
+                    ),
+                    "Un massimo di connessioni non valido va segnalato nella barra laterale"
+                )
             }
         }
     }
