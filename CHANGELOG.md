@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [2.0.2] — 2026-12-22
 
 ### English
 - **Large v2 and hybrid torrents no longer disappear after a restart.** From a few GB up, their saved data exceeded an internal limit and was set aside without notice. Torrents lost this way come back by themselves, and any unreadable file is now reported.
