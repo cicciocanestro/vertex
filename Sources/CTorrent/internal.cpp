@@ -449,38 +449,32 @@ void invalidate_status_cache(vt_session* session,
 void drop_all_peer_connections(vt_session* session);
 void reannounce_active_torrents(vt_session* session);
 
-// When both bind_address and SOCKS5 proxy are active, libtorrent 2.1's
-// use_proxy path binds its internal proxy listener to 0.0.0.0, ignoring
-// listen_interfaces for HTTP tracker SOCKS5 connections and suppressing
-// listen_failed_alert when the VPN interface goes down. Enforce fail-closed
-// semantics explicitly by pausing the libtorrent session whenever the bound
-// local address is absent (or when proxy_config_guard_paused is active), and
-// resuming only when all fail-closed guards are clear.
+// A bound local address that disappears must stop the session, with or without
+// a proxy. libtorrent does not do it on its own: it keeps the listen socket of
+// an explicit IP after the address is gone, so trackers stay scheduled and
+// their names are resolved by the system resolver; and it resolves the DHT
+// bootstrap nodes even with no listen socket at all. With SOCKS5 it is worse:
+// the use_proxy path binds its internal listener to 0.0.0.0, ignoring
+// listen_interfaces, and suppresses listen_failed_alert. So the bridge pauses
+// the libtorrent session whenever the bound address is absent (or while
+// proxy_config_guard_paused is set) and resumes only when all guards are clear.
 // Single source of truth for "may libtorrent's DHT node run right now?".
 // Every path that writes enable_dht (session creation, settings pass, proxy
 // pass, guard recovery) goes through it, so none of them can switch the DHT
-// on while the fail-closed guard is holding the session. With SOCKS5 active
-// and a bound interface, libtorrent resolves the DHT bootstrap nodes with the
-// system resolver: that must not happen while the interface is absent or the
-// session is guard-paused. Without a proxy the bound interface is not a
-// reason to stop the DHT (libtorrent already refuses to use an absent
-// address), so a VPN-only setup keeps its previous behaviour.
+// on while the fail-closed guard is holding the session.
 bool dht_effectively_enabled(vt_session const* session)
 {
     if (!session || !session->dht_enabled)
         return false;
     if (session->proxy_config_guard_paused)
         return false;
-    if (session->proxy_type == 1)
+    if (session->proxy_type == 1 && !session->proxy_allow_dht)
+        return false;
+    if (!session->bind_address.empty()
+        && (session->session_guard_paused || session->bound_interface_down
+            || !bound_address_present(session)))
     {
-        if (!session->proxy_allow_dht)
-            return false;
-        if (!session->bind_address.empty()
-            && (session->session_guard_paused || session->bound_interface_down
-                || !bound_address_present(session)))
-        {
-            return false;
-        }
+        return false;
     }
     return true;
 }
@@ -498,9 +492,7 @@ bool link_may_send_now(vt_session const* session)
         && bound_address_present(session);
 }
 
-// Stricter than dht_effectively_enabled(): without a proxy that rule keeps the
-// DHT node configured while the bound interface is absent, but nothing is
-// announced or bootstrapped until the interface returns.
+// Nothing is announced or bootstrapped unless the link is up as well.
 bool dht_may_send_now(vt_session const* session)
 {
     return link_may_send_now(session) && dht_effectively_enabled(session);
@@ -564,13 +556,12 @@ void restore_link_features_after_guard(vt_session* session)
         session->dht_nodes = 0;
 }
 
-void enforce_bound_proxy_guard(vt_session* session)
+void enforce_bound_address_guard(vt_session* session)
 {
     if (!session || !session->session)
         return;
 
-    bool const proxy_guarded = (session->proxy_type == 1) || session->proxy_config_guard_paused;
-    if (proxy_guarded && !session->bind_address.empty())
+    if (!session->bind_address.empty())
     {
         if (!bound_address_present(session))
         {
@@ -587,8 +578,7 @@ void enforce_bound_proxy_guard(vt_session* session)
     else if (session->bound_interface_down)
     {
         session->bound_interface_down = false;
-        if (session->bind_address.empty())
-            session->listen_error.clear();
+        session->listen_error.clear();
     }
 
     bool const should_pause = session->bound_interface_down || session->proxy_config_guard_paused;

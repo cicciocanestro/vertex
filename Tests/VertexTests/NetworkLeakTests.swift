@@ -1,6 +1,7 @@
 import CTorrent
 import Darwin
 import Foundation
+import VertexKit
 
 /// Minimal loopback listeners used by the leak test. They count TCP accepts,
 /// which is enough to prove where libtorrent tried to connect: a direct tracker
@@ -201,6 +202,131 @@ enum NetworkLeakTests {
         TestRunner.run("Rete: disattivazione proxy ri-annuncia subito i torrent attivi senza attese") {
             try assertImmediateReannounceOnProxyDisable()
         }
+
+        TestRunner.run("Rete: senza proxy, con l'interfaccia assente all'avvio nulla viene risolto") {
+            try assertNothingResolvesWithAbsentInterface()
+        }
+
+        TestRunner.run("Rete: senza proxy, il tunnel che cade ferma sessione e DHT e al ritorno riprende") {
+            try assertTunnelDropStopsSessionWithoutProxy()
+        }
+    }
+
+    /// Bound to an address this Mac does not have: libtorrent opens no socket,
+    /// so no tracker is announced, but the DHT would still resolve its
+    /// bootstrap hosts with the system resolver unless the bridge keeps it off.
+    private static func assertNothingResolvesWithAbsentInterface() throws {
+        let workspace = try IntegrationWorkspace()
+        defer { workspace.cleanup() }
+        let download = try workspace.directory("downloads")
+        let resume = try workspace.directory("resume")
+
+        let session = try createSession(
+            download: download,
+            resume: resume,
+            port: try TestsSupport.freeTCPPort(),
+            proxyPort: nil,
+            bindAddress: "203.0.113.9",
+            enableDHT: true
+        )
+        defer { vt_session_destroy(session) }
+
+        let id = String(repeating: "c", count: 40)
+        try addMagnet(
+            session, id: id, download: download,
+            tracker: "http://vertex-test.invalid/announce")
+
+        try TestRunner.assertEqual(
+            vt_dht_enabled(session), 0,
+            "DHT acceso con l'interfaccia assente: i nodi di bootstrap vengono risolti"
+        )
+        try TestsSupport.waitUntilStable("nessun annuncio al tracker", duration: 1.5) {
+            vt_session_poll(session)
+            return trackerMessages(session, id: id).allSatisfy(\.isEmpty)
+        }
+    }
+
+    private static func assertTunnelDropStopsSessionWithoutProxy() throws {
+        let tracker = try LocalTCPListener()
+        defer { tracker.stop() }
+        tracker.start { _ in }
+
+        let workspace = try IntegrationWorkspace()
+        defer { workspace.cleanup() }
+        let download = try workspace.directory("downloads")
+        let resume = try workspace.directory("resume")
+
+        let session = try createSession(
+            download: download,
+            resume: resume,
+            port: try TestsSupport.freeTCPPort(),
+            proxyPort: nil,
+            bindAddress: "127.0.0.1",
+            enableDHT: true
+        )
+        defer { vt_session_destroy(session) }
+
+        let id = String(repeating: "d", count: 40)
+        try addMagnet(
+            session, id: id, download: download,
+            tracker: "http://127.0.0.1:\(tracker.port)/announce")
+        _ = id.withCString { vt_control(session, $0, "reannounce") }
+        try waitUntil("primo annuncio dal loopback", timeout: 10) {
+            vt_session_poll(session)
+            return tracker.acceptedCount > 0
+        }
+        try TestRunner.assertEqual(vt_dht_enabled(session), 1)
+
+        try TestRunner.assertEqual(vt_simulate_bound_address_absent(session, 1), 0)
+        vt_session_poll(session)
+        try TestRunner.assertEqual(
+            vt_dht_enabled(session), 0, "DHT ancora acceso con il tunnel caduto")
+        try TestRunner.assertFalse(try snapshot(session).listening)
+
+        // The "stopped" announce that pausing sends may still be in flight.
+        Thread.sleep(forTimeInterval: 1.5)
+        let afterDrop = tracker.acceptedCount
+        _ = id.withCString { vt_control(session, $0, "reannounce") }
+        try TestsSupport.waitUntilStable("nessun annuncio a tunnel caduto", duration: 1.5) {
+            vt_session_poll(session)
+            return tracker.acceptedCount == afterDrop
+        }
+
+        try TestRunner.assertEqual(vt_simulate_bound_address_absent(session, 0), 0)
+        try waitUntil("ripresa al ritorno del tunnel", timeout: 10) {
+            vt_session_poll(session)
+            return tracker.acceptedCount > afterDrop
+        }
+        try TestRunner.assertEqual(vt_dht_enabled(session), 1)
+    }
+
+    private static func addMagnet(
+        _ session: OpaquePointer, id: String, download: URL, tracker: String
+    ) throws {
+        let magnet = "magnet:?xt=urn:btih:\(id)&dn=bound-test"
+        let added = magnet.withCString { uri in
+            download.path.withCString { vt_add_magnet(session, uri, $0, 0, 0) }
+        }
+        guard added == 0,
+            id.withCString({ idPtr in tracker.withCString { vt_set_trackers(session, idPtr, $0) } }) == 0
+        else {
+            throw IntegrationTestError.bridge("add magnet: \(lastError(session))")
+        }
+    }
+
+    private static func snapshot(_ session: OpaquePointer) throws -> VertexSnapshot {
+        guard let pointer = vt_snapshot_json(session) else {
+            throw IntegrationTestError.bridge("snapshot: \(lastError(session))")
+        }
+        defer { vt_free_string(pointer) }
+        return try JSONDecoder().decode(VertexSnapshot.self, from: Data(String(cString: pointer).utf8))
+    }
+
+    private static func trackerMessages(_ session: OpaquePointer, id: String) -> [String] {
+        guard let pointer = id.withCString({ vt_detail_json(session, $0) }) else { return [] }
+        defer { vt_free_string(pointer) }
+        let detail = try? JSONDecoder().decode(TorrentDetail.self, from: Data(String(cString: pointer).utf8))
+        return detail?.trackers.map(\.message) ?? []
     }
 
     /// Runs a direct tracker stub and a SOCKS5 stub, then adds a magnet whose
@@ -388,7 +514,9 @@ enum NetworkLeakTests {
         download: URL,
         resume: URL,
         port: Int,
-        proxyPort: Int?
+        proxyPort: Int?,
+        bindAddress: String = "",
+        enableDHT: Bool = false
     ) throws -> OpaquePointer {
         var errorPointer: UnsafeMutablePointer<CChar>?
         let host = proxyPort == nil ? "" : "127.0.0.1"
@@ -398,33 +526,31 @@ enum NetworkLeakTests {
                     "".withCString { userPointer in
                         "".withCString { passPointer in
                             "test".withCString { versionPointer in
-                                vt_session_create_configured_v4(
-                                    downloadPath,
-                                    resumePath,
-                                    Int32(port),
-                                    0,
-                                    0,
-                                    0,
-                                    // DHT
-                                    0,
-                                    // PEX
-                                    0,
-                                    // LSD
-                                    0,
-                                    1,
-                                    // UPnP
-                                    "",
-                                    proxyPort == nil ? 0 : 1,
-                                    hostPointer,
-                                    Int32(proxyPort ?? 0),
-                                    userPointer,
-                                    passPointer,
-                                    0,
-                                    0,
-                                    400,
-                                    versionPointer,
-                                    &errorPointer
-                                )
+                                bindAddress.withCString { bindPointer in
+                                    vt_session_create_configured_v4(
+                                        downloadPath,
+                                        resumePath,
+                                        Int32(port),
+                                        0,  // download limit
+                                        0,  // upload limit
+                                        enableDHT ? 1 : 0,
+                                        0,  // PEX
+                                        0,  // LSD
+                                        0,  // UPnP
+                                        1,  // uTP
+                                        bindPointer,
+                                        proxyPort == nil ? 0 : 1,
+                                        hostPointer,
+                                        Int32(proxyPort ?? 0),
+                                        userPointer,
+                                        passPointer,
+                                        0,  // DHT through the proxy
+                                        0,  // active torrent limit
+                                        400,
+                                        versionPointer,
+                                        &errorPointer
+                                    )
+                                }
                             }
                         }
                     }

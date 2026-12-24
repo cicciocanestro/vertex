@@ -84,12 +84,12 @@ int vt_apply_proxy_settings(vt_session* session,
         // Pause BEFORE applying proxy settings if the session is pinned to a
         // local address that is currently absent, preventing any packet over
         // libtorrent's 0.0.0.0 proxy listener before the guard runs.
-        if (session->proxy_type == 1 && !session->bind_address.empty()
+        if (!session->bind_address.empty()
             && !bound_address_present(session))
         {
             try
             {
-                enforce_bound_proxy_guard(session);
+                enforce_bound_address_guard(session);
             }
             catch (...)
             {
@@ -120,7 +120,7 @@ int vt_apply_proxy_settings(vt_session* session,
         // a throwing guard must not skip the peer drop below.
         try
         {
-            enforce_bound_proxy_guard(session);
+            enforce_bound_address_guard(session);
         }
         catch (...)
         {
@@ -364,7 +364,7 @@ static void internal_fail_close_proxy(vt_session* session, int error_code, const
         // (mirror already cleared) while libtorrent keeps the old proxy.
         try
         {
-            enforce_bound_proxy_guard(session);
+            enforce_bound_address_guard(session);
         }
         catch (...)
         {

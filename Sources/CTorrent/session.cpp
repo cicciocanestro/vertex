@@ -191,7 +191,7 @@ vt_session* vt_session_create_configured_v4(const char* download_dir,
         idx.dht_node_cache.index = lt::find_metric_idx("dht.dht_node_cache");
         session->last_stats = std::chrono::steady_clock::now();
         session->last_resume_save = std::chrono::steady_clock::now();
-        enforce_bound_proxy_guard(session.get());
+        enforce_bound_address_guard(session.get());
 
         load_resume_directory(session.get());
 

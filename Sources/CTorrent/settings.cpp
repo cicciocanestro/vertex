@@ -86,13 +86,12 @@ int vt_apply_settings_ex(vt_session* session,
             apply_link_settings(settings, session, download_limit_bytes, upload_limit_bytes);
 
             // Enforce fail-closed pause BEFORE applying settings when pinned to an
-            // absent local interface with a proxy active, closing the race window
-            // before session->pause() takes effect.
-            if (((session->proxy_type == 1) || session->proxy_config_guard_paused)
-                && !session->bind_address.empty()
+            // absent local interface, closing the race window before
+            // session->pause() takes effect.
+            if (!session->bind_address.empty()
                 && !bound_address_present(session))
             {
-                enforce_bound_proxy_guard(session);
+                enforce_bound_address_guard(session);
             }
             session->session->apply_settings(settings);
         }
@@ -105,7 +104,7 @@ int vt_apply_settings_ex(vt_session* session,
         // skip the peer drop for a changed bind below.
         try
         {
-            enforce_bound_proxy_guard(session);
+            enforce_bound_address_guard(session);
         }
         catch (...)
         {

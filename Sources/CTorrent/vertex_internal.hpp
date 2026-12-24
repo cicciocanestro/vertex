@@ -208,9 +208,9 @@ struct vt_session
     bool lsd_enabled = true;
     bool utp_enabled = true;
     bool proxy_allow_dht = false;
-    // True when both bind_address and SOCKS5 are active and bind_address is not
-    // present on any UP local interface: libtorrent's use_proxy listener binds
-    // 0.0.0.0, so the bridge pauses the session itself to stay fail-closed.
+    // True when bind_address is set and not present on any UP local interface:
+    // libtorrent does not stop on its own (see internal.cpp), so the bridge
+    // pauses the session itself to stay fail-closed.
     bool bound_interface_down = false;
     // Test hook (vt_simulate_bound_address_absent): treats bind_address as
     // missing from every interface. It can only tighten the fail-closed
@@ -348,7 +348,7 @@ void clear_disk_errors_for_handle(vt_session* session, lt::torrent_handle const&
 void invalidate_status_cache(vt_session* session, lt::torrent_handle const& handle, std::string const& raw_id = {});
 void drop_all_peer_connections(vt_session* session);
 void reannounce_active_torrents(vt_session* session);
-void enforce_bound_proxy_guard(vt_session* session);
+void enforce_bound_address_guard(vt_session* session);
 bool dht_effectively_enabled(vt_session const* session);
 bool link_may_send_now(vt_session const* session);
 bool dht_may_send_now(vt_session const* session);
