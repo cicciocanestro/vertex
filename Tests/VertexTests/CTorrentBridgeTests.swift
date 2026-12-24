@@ -1124,6 +1124,10 @@ enum CTorrentBridgeTests {
                 vt_dht_enabled(session), 0,
                 "Con l'interfaccia associata assente la DHT si spegne anche senza proxy"
             )
+            try TestRunner.assertTrue(
+                try decodeSnapshot(session).stats.isNetworkBlocked,
+                "Con l'interfaccia associata assente lo snapshot deve dire che la rete è bloccata"
+            )
             try TestRunner.assertEqual(
                 vt_dht_announce_active(session), 1,
                 "Nessun annuncio DHT con l'interfaccia associata assente"
@@ -1135,6 +1139,7 @@ enum CTorrentBridgeTests {
             try TestRunner.assertEqual(vt_simulate_bound_address_absent(session, 0), 0)
             vt_session_poll(session)
             try TestRunner.assertEqual(vt_dht_enabled(session), 1)
+            try TestRunner.assertFalse(try decodeSnapshot(session).stats.isNetworkBlocked)
             try TestRunner.assertEqual(vt_dht_rebootstrap(session), 0)
         }
     }

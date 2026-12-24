@@ -23,7 +23,7 @@ struct DHTPopover: View {
     }
 
     private var isRunning: Bool {
-        dhtEnabled && !isBlocked
+        dhtEnabled && !isBlocked && !engine.stats.isNetworkBlocked
     }
 
     var body: some View {
@@ -71,6 +71,7 @@ struct DHTPopover: View {
     }
 
     private var statusText: String {
+        if engine.stats.isNetworkBlocked { return L("Rete bloccata") }
         if !dhtEnabled { return L("DHT disattivato") }
         if isBlocked { return L("Bloccato dal proxy SOCKS5") }
         if engine.stats.dhtNodes == 0 { return L("Connessione ai nodi…") }

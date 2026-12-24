@@ -191,6 +191,8 @@ package struct SessionStats: Equatable {
     package var port: Int = 0
     package var actualPort: Int = 0
     package var isListening: Bool = false
+    /// True while a fail-closed guard (bound interface gone, invalid proxy) holds the whole session.
+    package var isNetworkBlocked: Bool = false
     package var portmap = PortMapSnapshot()
     /// Local address the engine is pinned to. Empty means every interface.
     package var bindAddress: String = ""
@@ -216,6 +218,7 @@ package struct SessionStats: Equatable {
         port: Int = 0,
         actualPort: Int = 0,
         isListening: Bool = false,
+        isNetworkBlocked: Bool = false,
         portmap: PortMapSnapshot = PortMapSnapshot(),
         bindAddress: String = "",
         listenError: String = "",
@@ -230,6 +233,7 @@ package struct SessionStats: Equatable {
         self.port = port
         self.actualPort = actualPort
         self.isListening = isListening
+        self.isNetworkBlocked = isNetworkBlocked
         self.portmap = portmap
         self.bindAddress = bindAddress
         self.listenError = listenError
@@ -265,6 +269,7 @@ package struct VertexSnapshot: Decodable {
     package let port: Int
     package let listenActualPort: Int
     package let listening: Bool
+    package let networkBlocked: Bool
     package let portmap: PortMapSnapshot
     package let bindAddress: String
     package let listenError: String
@@ -288,6 +293,7 @@ package struct VertexSnapshot: Decodable {
         case port
         case listenActualPort = "listen_actual_port"
         case listening
+        case networkBlocked = "network_blocked"
         case portmap
         case bindAddress = "bind_address"
         case listenError = "listen_error"
@@ -307,6 +313,7 @@ package struct VertexSnapshot: Decodable {
             port: port,
             actualPort: listenActualPort,
             isListening: listening,
+            isNetworkBlocked: networkBlocked,
             portmap: portmap,
             bindAddress: bindAddress,
             listenError: listenError,
@@ -326,6 +333,7 @@ package struct VertexSnapshot: Decodable {
         port = try c.decode(Int.self, forKey: .port)
         listenActualPort = try c.decode(Int.self, forKey: .listenActualPort)
         listening = try c.decode(Bool.self, forKey: .listening)
+        networkBlocked = try c.decodeIfPresent(Bool.self, forKey: .networkBlocked) ?? false
         portmap = try c.decode(PortMapSnapshot.self, forKey: .portmap)
         bindAddress = try c.decode(String.self, forKey: .bindAddress)
         listenError = try c.decode(String.self, forKey: .listenError)

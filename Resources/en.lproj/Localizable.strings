@@ -324,6 +324,7 @@
 
 /* Queue and active-torrent limit */
 "In coda" = "Queued";
+"Rete bloccata" = "Network blocked";
 "Torrent attivi" = "Active torrents";
 "Gli altri restano in coda" = "The others wait in the queue";
 "0 = tutti" = "0 = all";

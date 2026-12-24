@@ -230,6 +230,7 @@ char* vt_snapshot_json(vt_session* session)
         bool const proxy_enabled = (session->proxy_type != 0) || session->proxy_config_guard_paused;
         out << "\"listen_actual_port\":" << session->actual_listen_port << ",";
         out << "\"listening\":" << (session->listening ? "true" : "false") << ",";
+        out << "\"network_blocked\":" << (link_may_send_now(session) ? "false" : "true") << ",";
         out << "\"bind_address\":\"" << json_escape(session->bind_address) << "\",";
         out << "\"listen_error\":\"" << json_escape(session->listen_error) << "\",";
         out << "\"proxy\":{";

@@ -14,6 +14,7 @@
 - **Reorder the download queue** from the torrent's menu; the order survives a restart.
 - **Move completed downloads** to another folder, off by default.
 - **Check for updates** opens the releases page in your browser.
+- While the network is blocked, torrents and the status bar now say so instead of showing "Download".
 - Fixed: a torrent you resumed past the seed ratio was paused again at the next launch.
 - Fixed: two magnet links pasted together became a single torrent.
 - Fixed: after a restart the queue followed an arbitrary order instead of the one you added.
@@ -30,6 +31,7 @@
 - **Riordina la coda dei download** dal menu del torrent; l'ordine resta dopo il riavvio.
 - **Sposta i download completati** in un'altra cartella, disattivata all'inizio.
 - **Controlla aggiornamenti** apre la pagina delle release nel browser.
+- Con la rete bloccata, i torrent e la barra di stato ora lo dicono invece di mostrare "Download".
 - Corretto: un torrent ripreso oltre il rapporto di seed tornava in pausa all'avvio successivo.
 - Corretto: due link magnet incollati insieme diventavano un solo torrent.
 - Corretto: dopo il riavvio la coda seguiva un ordine casuale invece di quello di aggiunta.

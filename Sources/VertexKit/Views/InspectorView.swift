@@ -192,7 +192,8 @@ struct InspectorView: View {
     }
 
     func phasePill(_ palette: Palette) -> some View {
-        let color = palette.phaseText(torrent.phase)
+        let held = torrent.phase.isHeld(networkBlocked: engine.stats.isNetworkBlocked)
+        let color = held ? palette.coralText : palette.phaseText(torrent.phase)
 
         return Group {
             if torrent.phase == .completedPaused {
@@ -205,7 +206,7 @@ struct InspectorView: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Text(torrent.phase.label))
             } else {
-                Text(torrent.phase.label)
+                Text(torrent.phase.statusLabel(networkBlocked: engine.stats.isNetworkBlocked))
                     .foregroundStyle(color)
             }
         }

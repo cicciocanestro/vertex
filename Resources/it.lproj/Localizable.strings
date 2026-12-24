@@ -293,6 +293,7 @@
 
 /* Queue and active-torrent limit */
 "In coda" = "In coda";
+"Rete bloccata" = "Rete bloccata";
 "Torrent attivi" = "Torrent attivi";
 "Gli altri restano in coda" = "Gli altri restano in coda";
 "0 = tutti" = "0 = tutti";

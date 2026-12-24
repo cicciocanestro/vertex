@@ -31,7 +31,10 @@ struct StatusBarView: View {
                 showDHTPopover.value.toggle()
             } label: {
                 HStack(spacing: 7) {
-                    PulsingDot(color: isDHTActive ? Theme.green : palette.tertiary, active: isDHTActive)
+                    PulsingDot(
+                        color: engine.stats.isNetworkBlocked
+                            ? palette.coralText : isDHTActive ? Theme.green : palette.tertiary,
+                        active: isDHTActive && !engine.stats.isNetworkBlocked)
                     Text(dhtLabel)
                         .font(Typography.smallMediumText)
                         .foregroundStyle(palette.secondary)
@@ -255,6 +258,7 @@ struct StatusBarView: View {
     }
 
     private var dhtLabel: String {
+        if engine.stats.isNetworkBlocked { return L("Rete bloccata") }
         if !isDHTActive { return L("DHT disattivato") }
         if engine.stats.dhtNodes > 0 {
             return engine.stats.dhtNodes == 1

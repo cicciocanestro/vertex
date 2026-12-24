@@ -555,14 +555,16 @@ struct TorrentRow: View {
     }
 
     private var accessibilityValueText: String {
+        let status = torrent.phase.statusLabel(networkBlocked: engine.stats.isNetworkBlocked)
         if torrent.hasMetadata {
-            return "\(torrent.phase.label) · \(Fmt.percent(torrent.displayProgress))"
+            return "\(status) · \(Fmt.percent(torrent.displayProgress))"
         }
-        return torrent.phase.label
+        return status
     }
 
     private func phasePill(_ palette: Palette) -> some View {
-        let color = palette.phaseText(torrent.phase)
+        let held = torrent.phase.isHeld(networkBlocked: engine.stats.isNetworkBlocked)
+        let color = held ? palette.coralText : palette.phaseText(torrent.phase)
 
         return Group {
             if torrent.phase == .completedPaused {
@@ -575,7 +577,7 @@ struct TorrentRow: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Text(torrent.phase.label))
             } else {
-                Text(torrent.phase.label)
+                Text(torrent.phase.statusLabel(networkBlocked: engine.stats.isNetworkBlocked))
                     .foregroundStyle(color)
             }
         }

@@ -34,6 +34,20 @@ package enum TorrentPhase: Equatable {
         case .queued: return L("In coda")
         }
     }
+
+    /// True when a blocked network is what this torrent is stuck on. Paused, queued,
+    /// completed and checking torrents are not waiting for the network.
+    package func isHeld(networkBlocked: Bool) -> Bool {
+        guard networkBlocked else { return false }
+        switch self {
+        case .downloading, .metadata, .seeding: return true
+        case .checking, .completed, .completedPaused, .paused, .queued: return false
+        }
+    }
+
+    package func statusLabel(networkBlocked: Bool) -> String {
+        isHeld(networkBlocked: networkBlocked) ? L("Rete bloccata") : label
+    }
 }
 
 /// libtorrent `torrent_status::state_t` codes that the UI cares about. Named

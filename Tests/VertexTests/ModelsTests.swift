@@ -545,6 +545,15 @@ enum ModelsTests {
 
             try TestRunner.assertEqual(TorrentPhase.queued.label, L("In coda"))
 
+            // A blocked network replaces only the states that claim to be exchanging data.
+            for phase in [TorrentPhase.downloading, .metadata, .seeding] {
+                try TestRunner.assertEqual(phase.statusLabel(networkBlocked: true), L("Rete bloccata"))
+                try TestRunner.assertEqual(phase.statusLabel(networkBlocked: false), phase.label)
+            }
+            for phase in [TorrentPhase.checking, .completed, .completedPaused, .paused, .queued] {
+                try TestRunner.assertEqual(phase.statusLabel(networkBlocked: true), phase.label)
+            }
+
             let withFlag = """
                 {"id":"a","name":"A","state_code":3,"progress":0.1,"size":10,"downloaded":1,
                  "uploaded":0,"download_rate":0,"upload_rate":0,"peers":0,"seeds":0,"eta":-1,
