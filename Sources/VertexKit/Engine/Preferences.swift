@@ -35,6 +35,8 @@ package enum PrefKey {
     package static let proxyAllowDHT = "proxyAllowDHT"
     package static let watchFolderEnabled = "watchFolderEnabled"
     package static let watchFolderPath = "watchFolderPath"
+    package static let moveCompletedEnabled = "moveCompletedEnabled"
+    package static let moveCompletedPath = "moveCompletedPath"
     package static let menuBarExtraEnabled = "menuBarExtraEnabled"
     package static let altSpeedEnabled = "altSpeedEnabled"
     package static let altDownloadLimitKB = "altDownloadLimitKB"
@@ -576,6 +578,8 @@ package enum PrefDefault {
     package static let proxyAllowDHT = false
     package static let watchFolderEnabled = false
     package static let watchFolderPath = ""
+    package static let moveCompletedEnabled = false
+    package static let moveCompletedPath = ""
     package static let menuBarExtraEnabled = true
     package static let altSpeedEnabled = false
     package static let altDownloadLimitKB = 1000

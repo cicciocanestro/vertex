@@ -10,6 +10,8 @@ struct SettingsSheet: View {
     @AppStorage(PrefKey.downloadPath) var downloadPath = PrefDefault.downloadPath
     @AppStorage(PrefKey.watchFolderEnabled) var watchFolderEnabled = PrefDefault.watchFolderEnabled
     @AppStorage(PrefKey.watchFolderPath) var watchFolderPath = PrefDefault.watchFolderPath
+    @AppStorage(PrefKey.moveCompletedEnabled) var moveCompletedEnabled = PrefDefault.moveCompletedEnabled
+    @AppStorage(PrefKey.moveCompletedPath) var moveCompletedPath = PrefDefault.moveCompletedPath
     @AppStorage(PrefKey.downloadLimitKB) var downloadLimitKB = PrefDefault.downloadLimitKB
     @AppStorage(PrefKey.uploadLimitKB) var uploadLimitKB = PrefDefault.uploadLimitKB
     @AppStorage(PrefKey.altSpeedEnabled) var altSpeedEnabled = PrefDefault.altSpeedEnabled

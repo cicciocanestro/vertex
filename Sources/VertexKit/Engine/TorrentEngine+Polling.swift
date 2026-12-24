@@ -444,12 +444,15 @@ extension TorrentEngine {
                         L("Download completato"),
                         kind: .success,
                         detail: torrent.name,
-                        actionTitle: L("Mostra nel Finder"),
-                        action: .reveal(path: path)
+                        // A torrent about to move would leave this pointing at
+                        // the old place; the move has its own "open folder".
+                        actionTitle: moveCompletedDestination == nil ? L("Mostra nel Finder") : nil,
+                        action: moveCompletedDestination == nil ? .reveal(path: path) : nil
                     )
                 } else {
                     showToast(LF("%ld download completati", completed.count), kind: .success)
                 }
+                moveCompleted(completed)
             }
         }
         unfinishedIDs = unfinished

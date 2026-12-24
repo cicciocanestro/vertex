@@ -294,6 +294,7 @@ extension SettingsSheet {
                 destinationRow(palette)
             }
             watchFolderSection(palette)
+            moveCompletedSection(palette)
         case .performance:
             section(.performance, palette) {
                 numericRow(
@@ -728,6 +729,31 @@ extension SettingsSheet {
     }
 
     @ViewBuilder
+    func moveCompletedSection(_ palette: Palette) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(L("Download completati"))
+                .font(Typography.sectionTitleText)
+                .foregroundStyle(palette.text)
+
+            VStack(spacing: 0) {
+                toggleRow(
+                    icon: "externaldrive",
+                    title: "Sposta i download completati",
+                    subtitle: "Solo quelli salvati nella cartella di download",
+                    isOn: $moveCompletedEnabled,
+                    palette: palette
+                )
+                if moveCompletedEnabled {
+                    Hairline(palette: palette).padding(.leading, 28)
+                    moveCompletedRow(palette)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 1)
+            .vertexCard(palette, radius: 12)
+        }
+    }
+
     func watchFolderSection(_ palette: Palette) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(L("Monitoraggio cartella"))

@@ -547,6 +547,57 @@
                 try TestRunner.assertEqual(Preferences.queueOrder(), wanted)
             }
 
+            TestRunner.run("Engine: spostamento a download finito") {
+                let defaults = Preferences.userDefaults
+                defer {
+                    defaults.removeObject(forKey: PrefKey.moveCompletedEnabled)
+                    defaults.removeObject(forKey: PrefKey.moveCompletedPath)
+                }
+                try TestRunner.assertTrue(TorrentEngine.movesWhenComplete(savePath: "/a/b/", downloadFolder: "/a/b"))
+                try TestRunner.assertFalse(TorrentEngine.movesWhenComplete(savePath: "/a/c", downloadFolder: "/a/b"))
+
+                let workspace = try IntegrationWorkspace()
+                let engine = try makeEngine(in: workspace, name: "completed")
+                defer { shutdown(engine) }
+                let downloadPath = workspace.root.appendingPathComponent("completed-download").path
+                let id = String(repeating: "7", count: 40)
+                let added = onMain { ActionBox<Void>() }
+                onMain {
+                    _ = engine.addMagnet(
+                        "magnet:?xt=urn:btih:\(id)", destination: downloadPath, startPaused: true, sequential: false
+                    ) { _ in added.isDone = true }
+                }
+                try waitUntil("aggiunta") { onMain { added.isDone } }
+                try waitFor(engine) { engine.torrents.count == 1 }
+                let savePath = onMain { engine.torrents[0].savePath }
+
+                func complete() {
+                    for finished in [false, true] {
+                        let torrent = Torrent.test(
+                            id: id, name: "completato", stateCode: finished ? 5 : 3, downloaded: 1,
+                            finished: finished, savePath: savePath)
+                        onMain { engine.applySnapshotForTesting(VertexSnapshot.test(torrents: [torrent])) }
+                    }
+                }
+
+                // A missing folder is reported, never created.
+                let missing = workspace.root.appendingPathComponent("disco-assente/film").path
+                defaults.set(true, forKey: PrefKey.moveCompletedEnabled)
+                defaults.set(missing, forKey: PrefKey.moveCompletedPath)
+                complete()
+                try waitUntil("avviso di cartella assente") { onMain { engine.toast?.kind == .error } }
+                try TestRunner.assertFalse(FileManager.default.fileExists(atPath: missing))
+
+                let destination = try workspace.directory("completed-destination")
+                defaults.set(destination.path, forKey: PrefKey.moveCompletedPath)
+                complete()
+                try waitFor(engine) {
+                    engine.torrents.first.map {
+                        URL(fileURLWithPath: $0.savePath).lastPathComponent == "completed-destination"
+                    } == true
+                }
+            }
+
             TestRunner.run("Engine: import da Watch Folder e disposizioni della sorgente") {
                 let workspace = try IntegrationWorkspace()
                 let engine = try makeEngine(in: workspace, name: "watch")

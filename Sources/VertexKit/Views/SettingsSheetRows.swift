@@ -528,6 +528,40 @@ extension SettingsSheet {
         .padding(.vertical, 9)
     }
 
+    func moveCompletedRow(_ palette: Palette) -> some View {
+        let path = Preferences.normalizedWatchFolderPath(moveCompletedPath)
+        return HStack(spacing: 10) {
+            Image(systemName: "folder")
+                .font(Typography.bodyLargeMediumText)
+                .foregroundStyle(path.isEmpty ? palette.coralText : palette.mintText)
+                .frame(width: 18)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(L("Spostali in"))
+                    .font(Typography.bodyLargeMediumText)
+                    .foregroundStyle(palette.text)
+                Text(path.isEmpty ? L("Nessuna cartella selezionata") : path)
+                    .font(Typography.captionSmallText)
+                    .foregroundStyle(path.isEmpty ? palette.coralText : palette.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(path)
+            }
+            .layoutPriority(1)
+
+            Spacer(minLength: 8)
+
+            Button(L("Scegli…")) {
+                let panel = OpenPanelFactory.directory(startingAt: path.isEmpty ? downloadPath : path)
+                if panel.runModal() == .OK, let url = panel.url {
+                    moveCompletedPath = url.path
+                }
+            }
+            .buttonStyle(SmallButtonStyle())
+        }
+        .padding(.vertical, 9)
+    }
+
     func chooseWatchFolder() {
         let start = watchFolderPath.isEmpty ? downloadPath : watchFolderPath
         let panel = OpenPanelFactory.directory(startingAt: start)
