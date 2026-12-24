@@ -708,6 +708,37 @@ int vt_set_torrent_limits(vt_session* session,
     VT_CATCH_ALL(session, -1)
 }
 
+int vt_set_queue_order(vt_session* session, const char* ids)
+{
+    if (!session || !session->session)
+        return -1;
+    VT_LOCK_SESSION(session);
+    if (!ids)
+    {
+        set_last_error(session, VT_ERR_INVALID_PARAMS, "Parametri non validi");
+        return -1;
+    }
+
+    try
+    {
+        std::istringstream lines{std::string(ids)};
+        std::string id;
+        int position = 0;
+        while (std::getline(lines, id))
+        {
+            auto handle = find_handle(session, id.c_str());
+            // Complete torrents have no position and would leave a gap.
+            if (!handle.is_valid() || handle.queue_position() < lt::queue_position_t{0})
+                continue;
+            handle.queue_position_set(lt::queue_position_t{position++});
+        }
+        // Every position may have changed.
+        session->status_cache.clear();
+        return 0;
+    }
+    VT_CATCH_ALL(session, -1)
+}
+
 int vt_move_storage(vt_session* session, const char* torrent_id_value, const char* save_path)
 {
     if (!session || !session->session)

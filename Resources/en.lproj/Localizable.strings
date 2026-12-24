@@ -539,3 +539,8 @@
 "Ferma seed dopo (ore)" = "Stop seeding after (hours)";
 "Il rapporto va da 0 a 100 e le ore da 1 a %ld." = "The ratio goes from 0 to 100 and the hours from 1 to %ld.";
 "Limiti…" = "Limits…";
+"Coda" = "Queue";
+"Sposta in cima" = "Move to top";
+"Sposta su" = "Move up";
+"Sposta giù" = "Move down";
+"Sposta in fondo" = "Move to bottom";

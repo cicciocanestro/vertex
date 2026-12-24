@@ -80,6 +80,10 @@ package final class TorrentEngine: ObservableObject {
             }
         }
     }
+    /// See `trackQueueOrder`.
+    var queueOrderRestored = false
+    var isRestoringQueueOrder = false
+    var queueWaitingIDs: Set<String> = []
     var detailTick = 0
     var forceDetailRefresh = false
     /// True after the first snapshot has been applied. Published so the list
@@ -218,6 +222,8 @@ package final class TorrentEngine: ObservableObject {
         // in the resume data): let the next poll reapply the persisted ones.
         appliedTorrentLimitIDs.removeAll()
         torrentLimitsPrunedThisSession = false
+        queueOrderRestored = false
+        isRestoringQueueOrder = false
         cachedRawDownloadPath = Preferences.userDefaults.string(forKey: PrefKey.downloadPath)
         cachedResolvedDownloadPath = outcome.configuration.downloadPath
         startPolling()

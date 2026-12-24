@@ -212,6 +212,16 @@ struct TorrentRow: View {
     @StateObject private var wide = UIState(false)
     @StateObject private var lastPlainClickTime = UIState<TimeInterval>(0)
 
+    private func queueMenu(_ list: [Torrent]) -> some View {
+        Menu(L("Coda")) {
+            Button(L("Sposta in cima")) { engine.moveInQueue(list, .top) }
+            Button(L("Sposta su")) { engine.moveInQueue(list, .up) }
+            Button(L("Sposta giù")) { engine.moveInQueue(list, .down) }
+            Button(L("Sposta in fondo")) { engine.moveInQueue(list, .bottom) }
+        }
+        .disabled(list.allSatisfy { $0.queuePosition < 0 })
+    }
+
     var body: some View {
         let palette = Palette(scheme: scheme)
         HStack(spacing: 13) {
@@ -468,6 +478,7 @@ struct TorrentRow: View {
                 Button(L("Verifica file")) {
                     engine.recheck(batch)
                 }
+                queueMenu(batch)
                 Divider()
                 Button(LF("Rimuovi selezionati (%ld)…", batch.count)) {
                     onDeleteWithFiles()
@@ -505,6 +516,8 @@ struct TorrentRow: View {
                     engine.recheck(torrent)
                 }
                 .disabled(!torrent.hasMetadata)
+
+                queueMenu([torrent])
 
                 Button(L("Limiti…")) {
                     onEditLimits()

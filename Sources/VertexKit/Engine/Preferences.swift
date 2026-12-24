@@ -55,6 +55,7 @@ package enum PrefKey {
     /// deliberately absent from `PrefDefault.dictionary`.
     package static let torrentLimits = "torrentLimits"
     package static let ratioSatisfiedIDs = "ratioSatisfiedIDs"
+    package static let queueOrder = "queueOrder"
 }
 
 package enum Preferences {
@@ -172,6 +173,14 @@ package enum Preferences {
 
     package static func setRatioSatisfiedIDs(_ ids: Set<String>) {
         userDefaults.set(ids.sorted(), forKey: PrefKey.ratioSatisfiedIDs)
+    }
+
+    package static func queueOrder() -> [String] {
+        userDefaults.stringArray(forKey: PrefKey.queueOrder) ?? []
+    }
+
+    package static func setQueueOrder(_ ids: [String]) {
+        userDefaults.set(ids, forKey: PrefKey.queueOrder)
     }
 
     /// Drops limits owned by torrents that no longer exist.

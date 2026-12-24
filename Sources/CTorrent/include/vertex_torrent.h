@@ -178,6 +178,10 @@ int vt_set_torrent_limits(vt_session* session,
    directory; otherwise returns -1 with `last_error` set. The actual move runs
    on libtorrent's disk thread and updates the resume data when completed. */
 int vt_move_storage(vt_session* session, const char* torrent_id, const char* save_path);
+/* Puts the download queue in the order of `ids`, one torrent id per line, first
+   to start on top. Unknown and complete torrents are skipped; torrents not
+   listed follow. libtorrent does not save the queue: the caller does. */
+int vt_set_queue_order(vt_session* session, const char* ids);
 /* Runtime settings update. Returns 0 on success. bind_address follows the same
    rules as vt_session_create_configured_v4: NULL or "" restores listening on every
    interface. Changing it rebinds the sockets and resets the UPnP/NAT-PMP state,

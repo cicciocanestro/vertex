@@ -505,6 +505,48 @@
                 try TestRunner.assertEqual(onMain { again.value }, [first, second])
             }
 
+            TestRunner.run("Engine: ordine della coda, spostamento e riavvio") {
+                let order = ["a", "b", "c", "d"]
+                try TestRunner.assertEqual(QueueOrder.moved(order, selected: ["c"], .up), ["a", "c", "b", "d"])
+                try TestRunner.assertEqual(QueueOrder.moved(order, selected: ["a", "b"], .up), order)
+                try TestRunner.assertEqual(QueueOrder.moved(order, selected: ["a", "c"], .down), ["b", "a", "d", "c"])
+                try TestRunner.assertEqual(QueueOrder.moved(order, selected: ["b", "d"], .top), ["b", "d", "a", "c"])
+                try TestRunner.assertEqual(QueueOrder.moved(order, selected: ["a"], .bottom), ["b", "c", "d", "a"])
+                try TestRunner.assertEqual(
+                    QueueOrder.merged(current: ["a", "c"], saved: ["a", "b", "c"], away: ["b"]), ["a", "b", "c"])
+
+                Preferences.userDefaults.removeObject(forKey: PrefKey.queueOrder)
+                defer { Preferences.userDefaults.removeObject(forKey: PrefKey.queueOrder) }
+                let workspace = try IntegrationWorkspace()
+                // Added against the order of their resume file names.
+                let ids = ["3", "1", "2"].map { String(repeating: $0, count: 40) }
+                let (engine, configuration) = try makeEngineWithConfiguration(in: workspace, name: "queue")
+                let path = workspace.root.appendingPathComponent("queue-download").path
+                for id in ids {
+                    let box = onMain { ActionBox<Void>() }
+                    onMain {
+                        _ = engine.addMagnet(
+                            "magnet:?xt=urn:btih:\(id)", destination: path, startPaused: true, sequential: false
+                        ) { _ in box.isDone = true }
+                    }
+                    try waitUntil("aggiunta in coda") { onMain { box.isDone } }
+                }
+                try waitFor(engine) { QueueOrder.current(engine.torrents) == ids }
+                let wanted = [ids[2], ids[0], ids[1]]
+                onMain {
+                    engine.moveInQueue(engine.torrents.filter { $0.id == ids[2] }, .top)
+                }
+                try waitFor(engine) {
+                    QueueOrder.current(engine.torrents) == wanted && Preferences.queueOrder() == wanted
+                }
+                shutdown(engine)
+
+                let restarted = onMain { TorrentEngine(configuration: configuration) }
+                defer { shutdown(restarted) }
+                try waitFor(restarted) { QueueOrder.current(restarted.torrents) == wanted }
+                try TestRunner.assertEqual(Preferences.queueOrder(), wanted)
+            }
+
             TestRunner.run("Engine: import da Watch Folder e disposizioni della sorgente") {
                 let workspace = try IntegrationWorkspace()
                 let engine = try makeEngine(in: workspace, name: "watch")

@@ -1081,6 +1081,8 @@ void append_torrent_json(std::ostringstream& out,
     // Kept in the resume data, so it survives a restart. "Finished" rather than
     // "seeding" covers torrents with skipped files too.
     out << "\"finished_seconds\":" << static_cast<long long>(status.finished_duration.count()) << ",";
+    // -1 for complete torrents, which are not in the download queue.
+    out << "\"queue_position\":" << static_cast<int>(status.queue_position) << ",";
     out << "\"added\":" << static_cast<long long>(status.added_time) << ",";
     // Per-torrent rate limits in bytes per second; -1 means unlimited. They are
     // set through vt_set_torrent_limits and are not part of the resume data.

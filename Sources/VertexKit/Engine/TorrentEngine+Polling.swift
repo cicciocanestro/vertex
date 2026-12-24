@@ -539,6 +539,7 @@ extension TorrentEngine {
             uniquingKeysWith: { _, latest in latest }
         )
         adoptHybridIDs(in: snapshot.torrents)
+        trackQueueOrder(snapshot)
         if !torrentLimitsPrunedThisSession, hasSession {
             torrentLimitsPrunedThisSession = true
             // Torrents waiting for their disk still own their limits.
@@ -602,6 +603,10 @@ extension TorrentEngine {
     private func adoptHybridIDs(in torrents: [Torrent]) {
         for torrent in torrents where pollState.torrentsByID[torrent.id] == nil {
             guard let oldID = torrent.v1ID, oldID != torrent.id else { continue }
+            let order = Preferences.queueOrder()
+            if order.contains(oldID) {
+                Preferences.setQueueOrder(order.map { $0 == oldID ? torrent.id : $0 })
+            }
             if ratioLimitSatisfiedIDs.remove(oldID) != nil {
                 ratioLimitSatisfiedIDs.insert(torrent.id)
             }

@@ -108,6 +108,7 @@ package enum TorrentSort: String, CaseIterable, Identifiable {
     case size
     case progress
     case speed
+    case queue
 
     package var id: String { rawValue }
 
@@ -118,6 +119,7 @@ package enum TorrentSort: String, CaseIterable, Identifiable {
         case .size: return L("Dimensione")
         case .progress: return L("Progresso")
         case .speed: return L("Velocità")
+        case .queue: return L("Coda")
         }
     }
 
@@ -128,6 +130,7 @@ package enum TorrentSort: String, CaseIterable, Identifiable {
         case .size: return "externaldrive"
         case .progress: return "chart.bar"
         case .speed: return "speedometer"
+        case .queue: return "list.number"
         }
     }
 
@@ -135,7 +138,7 @@ package enum TorrentSort: String, CaseIterable, Identifiable {
     /// other criteria start from the most useful end (newest, largest, fastest),
     /// which is what the arrow in the filter bar then shows.
     package var defaultAscending: Bool {
-        self == .name
+        self == .name || self == .queue
     }
 }
 
@@ -301,6 +304,15 @@ package enum TorrentListPipeline {
         }
 
         switch sort {
+        case .queue:
+            list.sort {
+                // Complete torrents are out of the queue: last either way.
+                let lhs = $0.queuePosition
+                let rhs = $1.queuePosition
+                if (lhs < 0) != (rhs < 0) { return rhs < 0 }
+                if lhs == rhs { return $0.id < $1.id }
+                return ascending ? (lhs < rhs) : (lhs > rhs)
+            }
         case .recent:
             list.sort {
                 if $0.added == $1.added { return $0.id < $1.id }
