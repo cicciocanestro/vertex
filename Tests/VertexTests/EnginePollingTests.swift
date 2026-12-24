@@ -318,6 +318,62 @@
                 )
             }
 
+            TestRunner.run("Engine: la ripresa oltre il limite di rapporto sopravvive al riavvio") {
+                let workspace = try IntegrationWorkspace()
+                Preferences.userDefaults.removeObject(forKey: PrefKey.ratioSatisfiedIDs)
+                defer { Preferences.userDefaults.removeObject(forKey: PrefKey.ratioSatisfiedIDs) }
+                let id = "00000000000000000000000000000000000000dd"
+                func torrent(stateCode: Int = 5, paused: Bool, ratio: Double) -> Torrent {
+                    Torrent.test(
+                        id: id, name: "ripreso", stateCode: stateCode, progress: 1.0, finished: stateCode == 5,
+                        seeding: stateCode == 5, paused: paused, ratio: ratio)
+                }
+
+                do {
+                    let (engine, configuration) = try makeEngineWithConfiguration(in: workspace, name: "ratio-first")
+                    defer { shutdown(engine) }
+                    var limited = configuration
+                    limited.seedRatioLimit = 1.5
+                    onMain { engine.setConfigurationForTesting(limited) }
+                    onMain {
+                        engine.applySnapshotForTesting(
+                            VertexSnapshot.test(torrents: [torrent(paused: true, ratio: 2.0)]))
+                    }
+                }
+
+                let (engine, configuration) = try makeEngineWithConfiguration(in: workspace, name: "ratio-second")
+                defer { shutdown(engine) }
+                var limited = configuration
+                limited.seedRatioLimit = 1.5
+                onMain { engine.setConfigurationForTesting(limited) }
+                try TestRunner.assertTrue(
+                    onMain { engine.ratioLimitSatisfiedIDs.contains(id) },
+                    "Il segno va riletto al riavvio")
+
+                // While the files are being checked the ratio reads as zero, and
+                // a torrent waiting for its disk is not in the list at all.
+                onMain {
+                    engine.applySnapshotForTesting(
+                        VertexSnapshot.test(torrents: [torrent(stateCode: 1, paused: false, ratio: 0)]))
+                }
+                onMain {
+                    engine.applySnapshotForTesting(
+                        VertexSnapshot.test(waiting: [(id: id, savePath: "/Volumes/assente")]))
+                }
+                try TestRunner.assertTrue(
+                    onMain { engine.ratioLimitSatisfiedIDs.contains(id) },
+                    "Verifica in corso e disco assente non cancellano la scelta")
+                onMain {
+                    engine.applySnapshotForTesting(
+                        VertexSnapshot.test(torrents: [torrent(paused: false, ratio: 2.0)]))
+                }
+                try TestRunner.assertTrue(onMain { engine.ratioLimitSatisfiedIDs.contains(id) })
+
+                // Removed for good: nothing keeps the mark.
+                onMain { engine.applySnapshotForTesting(VertexSnapshot.test(torrents: [])) }
+                try TestRunner.assertEqual(onMain { engine.ratioLimitSatisfiedIDs.count }, 0)
+            }
+
             TestRunner.run("Binding: candidati per un indirizzo sparito") {
                 let en0 = NetworkInterface(name: "en0", address: "192.168.1.5")
                 let utun3 = NetworkInterface(name: "utun3", address: "10.8.0.7")

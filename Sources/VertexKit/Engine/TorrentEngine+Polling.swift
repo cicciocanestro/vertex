@@ -430,9 +430,17 @@ extension TorrentEngine {
         // it is not immediately paused again on the next poll.
         let ratioLimit = currentSeedRatioLimit
         if ratioLimit > 0 {
+            // Torrents waiting for their disk are not in the list but still exist.
             let presentIDs = Set(snapshot.torrents.map(\.id))
+                .union(snapshot.waitingTorrents.flatMap { [$0.id, $0.v1ID].compactMap { $0 } })
             ratioLimitSatisfiedIDs.formIntersection(presentIDs)
             for torrent in snapshot.torrents {
+                // While files are being checked the ratio is not known yet.
+                if torrent.stateCode == LibtorrentStateCode.checkingFiles.rawValue
+                    || torrent.stateCode == LibtorrentStateCode.checkingResumeData.rawValue
+                {
+                    continue
+                }
                 if torrent.ratio < ratioLimit {
                     ratioLimitSatisfiedIDs.remove(torrent.id)
                     continue
@@ -556,6 +564,9 @@ extension TorrentEngine {
     private func adoptHybridIDs(in torrents: [Torrent]) {
         for torrent in torrents where pollState.torrentsByID[torrent.id] == nil {
             guard let oldID = torrent.v1ID, oldID != torrent.id else { continue }
+            if ratioLimitSatisfiedIDs.remove(oldID) != nil {
+                ratioLimitSatisfiedIDs.insert(torrent.id)
+            }
             let limits = Preferences.torrentLimits()
             if let limit = limits[oldID] {
                 if limits[torrent.id] == nil {

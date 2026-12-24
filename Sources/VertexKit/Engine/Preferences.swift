@@ -53,6 +53,7 @@ package enum PrefKey {
     /// serialize them in the resume data. Dynamic state, not a default: it is
     /// deliberately absent from `PrefDefault.dictionary`.
     package static let torrentLimits = "torrentLimits"
+    package static let ratioSatisfiedIDs = "ratioSatisfiedIDs"
 }
 
 package enum Preferences {
@@ -150,6 +151,16 @@ package enum Preferences {
             all.removeValue(forKey: id)
         }
         persistTorrentLimits(all)
+    }
+
+    /// Torrents the seed limit has already dealt with (see
+    /// `TorrentEngine.ratioLimitSatisfiedIDs`).
+    package static func ratioSatisfiedIDs() -> Set<String> {
+        Set(userDefaults.stringArray(forKey: PrefKey.ratioSatisfiedIDs) ?? [])
+    }
+
+    package static func setRatioSatisfiedIDs(_ ids: Set<String>) {
+        userDefaults.set(ids.sorted(), forKey: PrefKey.ratioSatisfiedIDs)
     }
 
     /// Drops limits owned by torrents that no longer exist.
