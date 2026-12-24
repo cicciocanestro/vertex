@@ -46,7 +46,8 @@ enum TorrentDropHandler {
                         Task { @MainActor in onRejected?(nil) }
                         return
                     }
-                    guard TorrentInput.isMagnet(text) else {
+                    let parsed = TorrentInput.magnets(in: text)
+                    guard !parsed.magnets.isEmpty, parsed.invalid == nil else {
                         Task { @MainActor in onRejected?(nil) }
                         return
                     }

@@ -465,6 +465,46 @@
                 )
             }
 
+            TestRunner.run("Engine: due magnet incollati insieme non si mescolano") {
+                let workspace = try IntegrationWorkspace()
+                let engine = try makeEngine(in: workspace, name: "two-magnets")
+                defer { shutdown(engine) }
+                let path = workspace.root.appendingPathComponent("two-magnets-download").path
+                let first = "magnet:?xt=urn:btih:1111111111111111111111111111111111111111&tr=http://127.0.0.1:1/a"
+                let second = "magnet:?xt=urn:btih:2222222222222222222222222222222222222222&tr=http://127.0.0.1:1/b"
+
+                try TestRunner.assertNotNil(
+                    onMain {
+                        engine.addMagnet(
+                            "\(first)\n\(second)", destination: path, startPaused: true, sequential: false)
+                    },
+                    "L'aggiunta di un solo magnet deve rifiutarne due")
+
+                let box = onMain { ActionBox<[String]>() }
+                onMain {
+                    engine.addMagnets("\(first) \(second)", destination: path, startPaused: true, sequential: false) {
+                        failure, failed in
+                        box.value = [failure ?? ""] + failed
+                        box.isDone = true
+                    }
+                }
+                try waitUntil("aggiunta di due magnet") { onMain { box.isDone } }
+                try TestRunner.assertEqual(onMain { box.value }, [""])
+                try waitFor(engine) { engine.torrents.count == 2 }
+
+                // Adding them again fails for both and hands them back.
+                let again = onMain { ActionBox<[String]>() }
+                onMain {
+                    engine.addMagnets("\(first)\n\(second)", destination: path, startPaused: true, sequential: false) {
+                        _, failed in
+                        again.value = failed
+                        again.isDone = true
+                    }
+                }
+                try waitUntil("rifiuto dei duplicati") { onMain { again.isDone } }
+                try TestRunner.assertEqual(onMain { again.value }, [first, second])
+            }
+
             TestRunner.run("Engine: import da Watch Folder e disposizioni della sorgente") {
                 let workspace = try IntegrationWorkspace()
                 let engine = try makeEngine(in: workspace, name: "watch")

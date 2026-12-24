@@ -493,3 +493,7 @@
 "%ld di %ld file · %@" = "%ld di %ld file · %@";
 "Spazio insufficiente: servono %@, liberi %@" = "Spazio insufficiente: servono %@, liberi %@";
 "Spazio libero: %@" = "Spazio libero: %@";
+"%ld torrent aggiunti" = "%ld torrent aggiunti";
+"Magnet non aggiunti: %ld di %ld" = "Magnet non aggiunti: %ld di %ld";
+"Riga non valida: %@" = "Riga non valida: %@";
+"Aggiungi %ld magnet" = "Aggiungi %ld magnet";

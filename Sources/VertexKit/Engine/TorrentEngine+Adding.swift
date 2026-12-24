@@ -4,6 +4,97 @@ import Foundation
 
 // Adding torrents: magnet links, .torrent files, the watch folder and URLs opened from outside.
 extension TorrentEngine {
+    /// Adds every magnet in `text`. One behaves exactly like `addMagnet`; several
+    /// are added in order and summed up in one notice. `completion` receives what
+    /// went wrong and the links that were not added.
+    package func addMagnets(
+        _ text: String,
+        destination: String?,
+        startPaused: Bool,
+        sequential: Bool,
+        completion: (@MainActor (String?, [String]) -> Void)? = nil
+    ) {
+        let parsed = TorrentInput.magnets(in: text)
+        if let line = parsed.invalid ?? (parsed.magnets.isEmpty ? text : nil) {
+            let message = L("Il link magnet non è valido.")
+            showToast(message, kind: .error, detail: parsed.magnets.isEmpty ? nil : line)
+            completion?(message, parsed.magnets)
+            return
+        }
+        let magnets = parsed.magnets
+        if magnets.count == 1 {
+            _ = addMagnet(magnets[0], destination: destination, startPaused: startPaused, sequential: sequential) {
+                completion?($0, $0 == nil ? [] : magnets)
+            }
+            return
+        }
+
+        guard !isShuttingDown, hasSession else {
+            let message = L("Motore non disponibile.")
+            showToast(message, kind: .error)
+            completion?(message, magnets)
+            return
+        }
+        let generation = sessionGeneration
+        let fallbackDestination = defaultDestinationFallback
+
+        Task { [weak self] in
+            let prepared = await Task.detached(priority: .userInitiated) {
+                Self.preparedDestination(destination, fallbackDownloadPath: fallbackDestination)
+            }.value
+            guard let self, !self.isShuttingDown, self.sessionGeneration == generation else {
+                completion?(L("Motore non disponibile."), magnets)
+                return
+            }
+            guard let path = prepared.path else {
+                let message = prepared.error ?? L("Cartella di destinazione non valida.")
+                self.showToast(message, kind: .error)
+                completion?(message, magnets)
+                return
+            }
+
+            var failed: [String] = []
+            var reasons: [String] = []
+            for (index, magnet) in magnets.enumerated() {
+                let outcome = await self.sessionController.perform { session in
+                    magnet.withCString { uriPointer in
+                        path.withCString { pathPointer in
+                            vt_add_magnet(session, uriPointer, pathPointer, startPaused ? 1 : 0, sequential ? 1 : 0)
+                        }
+                    }
+                }
+                guard !self.isShuttingDown, self.sessionGeneration == generation else {
+                    completion?(L("Motore non disponibile."), failed + magnets[index...])
+                    return
+                }
+                if outcome.code != 0 {
+                    failed.append(magnet)
+                    let reason = self.localizedError(
+                        outcome.error.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                            ? L("Errore sconosciuto.")
+                            : outcome.error
+                    )
+                    if !reasons.contains(reason) { reasons.append(reason) }
+                }
+            }
+
+            self.poll()
+            if failed.isEmpty {
+                self.showToast(
+                    LF("%ld torrent aggiunti", magnets.count),
+                    kind: .success,
+                    actionTitle: L("Apri cartella"),
+                    action: .openFolder(path: path)
+                )
+                completion?(nil, [])
+            } else {
+                let message = LF("Magnet non aggiunti: %ld di %ld", failed.count, magnets.count)
+                self.showToast(message, kind: .error, detail: reasons.joined(separator: "\n"))
+                completion?(message + " · " + reasons.joined(separator: " · "), failed)
+            }
+        }
+    }
+
     /// Adds a magnet link.
     ///
     /// The validation errors (not a magnet, unusable destination, engine not
@@ -23,7 +114,9 @@ extension TorrentEngine {
         completion: (@MainActor (String?) -> Void)? = nil
     ) -> String? {
         let trimmed = uri.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard TorrentInput.isMagnet(trimmed) else {
+        // Two links handed to libtorrent as one would merge into a single torrent.
+        let parsed = TorrentInput.magnets(in: trimmed)
+        guard parsed.magnets.count == 1, parsed.invalid == nil else {
             let message = L("Il link magnet non è valido.")
             showToast(message, kind: .error)
             completion?(message)

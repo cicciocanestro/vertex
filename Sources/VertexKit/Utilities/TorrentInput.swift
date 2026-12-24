@@ -9,6 +9,28 @@ package enum TorrentInput {
             .hasPrefix("magnet:")
     }
 
+    /// The magnet links in `text`, one per line or separated by spaces, without
+    /// repeats. A new link starts only at `magnet:`, because some sites leave
+    /// spaces unencoded inside the name. `invalid` is the first line that is not
+    /// a magnet.
+    package static func magnets(in text: String) -> (magnets: [String], invalid: String?) {
+        let separated = text.replacingOccurrences(
+            of: "\\s+(?=magnet:)", with: "\n", options: [.regularExpression, .caseInsensitive])
+        var magnets: [String] = []
+        var seen: Set<String> = []
+        var invalid: String?
+        for line in separated.split(whereSeparator: \.isNewline) {
+            let value = line.trimmingCharacters(in: .whitespaces)
+            if value.isEmpty { continue }
+            if !isMagnet(value) {
+                invalid = invalid ?? value
+            } else if seen.insert(value).inserted {
+                magnets.append(value)
+            }
+        }
+        return (magnets, invalid)
+    }
+
     package static func isTorrentFile(_ url: URL) -> Bool {
         url.isFileURL && url.pathExtension.lowercased() == "torrent"
     }

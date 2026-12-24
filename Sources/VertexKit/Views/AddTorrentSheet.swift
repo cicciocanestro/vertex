@@ -79,7 +79,7 @@ struct AddTorrentSheet: View {
                 destinationRow(palette)
                 toggles(palette)
 
-                if let message = errorMessage.value {
+                if let message = errorMessage.value ?? invalidLineMessage {
                     HStack(spacing: 6) {
                         Image(systemName: "exclamationmark.circle.fill")
                             .font(Typography.captionText)
@@ -105,7 +105,7 @@ struct AddTorrentSheet: View {
                 .disabled(isSubmitting.value)
                 .keyboardShortcut(.cancelAction)
 
-                Button(L("Aggiungi")) {
+                Button(addTitle) {
                     add()
                 }
                 .buttonStyle(PrimaryButtonStyle())
@@ -368,12 +368,26 @@ struct AddTorrentSheet: View {
         .tint(Theme.teal)
     }
 
+    /// Names the bad line only next to good ones: while the first link is being
+    /// typed there is nothing to complain about.
+    private var invalidLineMessage: String? {
+        guard mode.value == .magnet else { return nil }
+        let parsed = TorrentInput.magnets(in: magnet.value)
+        guard !parsed.magnets.isEmpty, let line = parsed.invalid else { return nil }
+        return LF("Riga non valida: %@", line)
+    }
+
+    private var addTitle: String {
+        let count = mode.value == .magnet ? TorrentInput.magnets(in: magnet.value).magnets.count : 0
+        return count > 1 ? LF("Aggiungi %ld magnet", count) : L("Aggiungi")
+    }
+
     private var canAdd: Bool {
         guard !isSubmitting.value else { return false }
         switch mode.value {
         case .magnet:
-            let value = magnet.value.trimmingCharacters(in: .whitespacesAndNewlines)
-            return TorrentInput.isMagnet(value)
+            let parsed = TorrentInput.magnets(in: magnet.value)
+            return !parsed.magnets.isEmpty && parsed.invalid == nil
         case .file:
             guard fileURL.value != nil, !isReadingFile.value else { return false }
             guard let preview = preview.value else { return true }
@@ -387,13 +401,16 @@ struct AddTorrentSheet: View {
         switch mode.value {
         case .magnet:
             isSubmitting.value = true
-            engine.addMagnet(
+            engine.addMagnets(
                 magnet.value,
                 destination: downloadPath.value,
                 startPaused: startPaused.value,
-                sequential: sequential.value,
-                completion: finishAdd
-            )
+                sequential: sequential.value
+            ) { failure, failed in
+                // Only what was not added stays in the field.
+                if !failed.isEmpty { magnet.value = failed.joined(separator: "\n") }
+                finishAdd(failure)
+            }
         case .file:
             guard let url = fileURL.value else { return }
             isSubmitting.value = true

@@ -143,14 +143,12 @@ enum RootActionFactory {
 }
 
 extension RootActionFactory {
-    /// A clipboard magnet, trimmed; nil means the paste should open the add
+    /// The clipboard's magnet links, trimmed; nil means the paste should open the add
     /// sheet instead of adding something invalid.
     static func magnetToAdd(from clipboard: String?) -> String? {
-        guard
-            let clipboard = clipboard?.trimmingCharacters(in: .whitespacesAndNewlines),
-            TorrentInput.isMagnet(clipboard)
-        else { return nil }
-        return clipboard
+        guard let clipboard = clipboard?.trimmingCharacters(in: .whitespacesAndNewlines) else { return nil }
+        let parsed = TorrentInput.magnets(in: clipboard)
+        return parsed.magnets.isEmpty || parsed.invalid != nil ? nil : clipboard
     }
 }
 

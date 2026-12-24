@@ -701,7 +701,7 @@ package struct RootView: View {
             return
         }
 
-        _ = engine.addMagnet(
+        engine.addMagnets(
             magnet,
             destination: nil,
             startPaused: Preferences.startPaused,
@@ -751,7 +751,7 @@ package struct RootView: View {
                     sequential: sequential
                 )
             case .magnet(let text):
-                engine.addMagnet(
+                engine.addMagnets(
                     text,
                     destination: nil,
                     startPaused: paused,

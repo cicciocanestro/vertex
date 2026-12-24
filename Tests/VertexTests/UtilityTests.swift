@@ -11,6 +11,20 @@
         static func runAll() {
             print("\n\u{001B}[1m[Suite: UtilityTests]\u{001B}[0m")
 
+            TestRunner.run("Input: più magnet in un testo") {
+                let two = TorrentInput.magnets(in: "magnet:?xt=a magnet:?xt=b\n\nMAGNET:?xt=c\nmagnet:?xt=a")
+                try TestRunner.assertEqual(two.magnets, ["magnet:?xt=a", "magnet:?xt=b", "MAGNET:?xt=c"])
+                try TestRunner.assertTrue(two.invalid == nil)
+
+                // A space inside the name does not split the link.
+                let spaced = TorrentInput.magnets(in: "magnet:?xt=a&dn=Un nome")
+                try TestRunner.assertEqual(spaced.magnets, ["magnet:?xt=a&dn=Un nome"])
+
+                let mixed = TorrentInput.magnets(in: "magnet:?xt=a\nnon un magnet")
+                try TestRunner.assertEqual(mixed.invalid, "non un magnet")
+                try TestRunner.assertEqual(TorrentInput.magnets(in: "  ").magnets, [])
+            }
+
             TestRunner.run("Utility: validazione di magnet e file") {
                 try TestRunner.assertTrue(TorrentInput.isMagnet("magnet:?xt=urn:btih:abc"))
                 try TestRunner.assertTrue(
