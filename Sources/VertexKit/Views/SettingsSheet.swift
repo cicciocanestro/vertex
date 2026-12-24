@@ -28,6 +28,7 @@ struct SettingsSheet: View {
     @AppStorage(PrefKey.startPaused) var startPaused = PrefDefault.startPaused
     @AppStorage(PrefKey.sequentialDefault) var sequentialDefault = PrefDefault.sequentialDefault
     @AppStorage(PrefKey.seedRatioLimit) var seedRatioLimit = PrefDefault.seedRatioLimit
+    @AppStorage(PrefKey.preventSleep) var preventSleep = PrefDefault.preventSleep
     @AppStorage(PrefKey.notificationsEnabled) var notificationsEnabled = PrefDefault.notificationsEnabled
     @AppStorage(PrefKey.menuBarExtraEnabled) var menuBarExtraEnabled = PrefDefault.menuBarExtraEnabled
     @AppStorage(PrefKey.uiDensity) var densityRaw = PrefDefault.uiDensity

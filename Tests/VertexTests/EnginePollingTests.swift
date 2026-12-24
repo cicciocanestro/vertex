@@ -367,6 +367,48 @@
                 try TestRunner.assertNil(onMain { engine.bindCandidate })
             }
 
+            TestRunner.run("Stop del Mac: solo per download attivi e verifiche") {
+                let now = Date()
+                func holds(_ torrent: Torrent, received seconds: TimeInterval?) -> Bool {
+                    let dates = seconds.map { [torrent.id: now.addingTimeInterval(-$0)] } ?? [:]
+                    return TorrentEngine.shouldPreventSleep(torrents: [torrent], lastReceived: dates, now: now)
+                }
+                let downloading = Torrent.test(id: "a", name: "a")
+                try TestRunner.assertTrue(holds(downloading, received: 10))
+                try TestRunner.assertFalse(holds(downloading, received: 400), "Senza dati da 5 minuti")
+                try TestRunner.assertFalse(holds(downloading, received: nil), "Mai ricevuto nulla")
+                try TestRunner.assertFalse(holds(Torrent.test(id: "a", name: "a", paused: true), received: 1))
+                try TestRunner.assertFalse(holds(Torrent.test(id: "a", name: "a", finished: true), received: 1))
+                try TestRunner.assertTrue(holds(Torrent.test(id: "a", name: "a", stateCode: 1), received: nil))
+
+                let workspace = try IntegrationWorkspace()
+                let engine = try makeEngine(in: workspace, name: "sleep")
+                defer {
+                    Preferences.userDefaults.removeObject(forKey: PrefKey.preventSleep)
+                    shutdown(engine)
+                }
+                let counter = onMain { PollBox<[Int]>([0, 0]) }
+                onMain {
+                    engine.beginSleepActivity = {
+                        counter.value?[0] += 1
+                        return NSObject()
+                    }
+                    engine.endSleepActivity = { _ in counter.value?[1] += 1 }
+                }
+                let active = Torrent.test(id: "a", name: "a", downloadRate: 1000)
+                onMain { engine.refreshSleepAssertion(torrents: [active]) }
+                try TestRunner.assertEqual(onMain { counter.value }, [0, 0], "Opzione disattivata per default")
+
+                Preferences.userDefaults.set(true, forKey: PrefKey.preventSleep)
+                onMain {
+                    engine.refreshSleepAssertion(torrents: [active])
+                    engine.refreshSleepAssertion(torrents: [active])
+                }
+                try TestRunner.assertEqual(onMain { counter.value }, [1, 0], "Una sola attività alla volta")
+                onMain { shutdown(engine) }
+                try TestRunner.assertEqual(onMain { counter.value }, [1, 1], "Rilasciata allo spegnimento")
+            }
+
             TestRunner.run("Engine: guardie del dettaglio fuori selezione e richieste obsolete") {
                 let workspace = try IntegrationWorkspace()
                 let engine = try makeEngine(in: workspace, name: "detail-guards")

@@ -24,6 +24,7 @@ package enum PrefKey {
     package static let sequentialDefault = "sequentialDefault"
     package static let seedRatioLimit = "seedRatioLimit"
     package static let notificationsEnabled = "notificationsEnabled"
+    package static let preventSleep = "preventSleep"
     package static let appearance = "appearance"
     package static let proxyEnabled = "proxyEnabled"
     package static let proxyHost = "proxyHost"
@@ -518,6 +519,7 @@ package enum PrefDefault {
     /// Optional native macOS notification when a download finishes (active when
     /// the app bundle is signed with a trusted signing certificate).
     package static let notificationsEnabled = false
+    package static let preventSleep = false
     /// Follow the system appearance unless the user chose otherwise: opening a
     /// light-mode Mac into a dark window is a surprising default.
     package static let appearance = "system"
@@ -555,6 +557,7 @@ package enum PrefDefault {
             PrefKey.sequentialDefault: sequentialDefault,
             PrefKey.seedRatioLimit: seedRatioLimit,
             PrefKey.notificationsEnabled: notificationsEnabled,
+            PrefKey.preventSleep: preventSleep,
             PrefKey.appearance: appearance,
             PrefKey.uiDensity: uiDensity,
             PrefKey.proxyEnabled: proxyEnabled,

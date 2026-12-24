@@ -24,6 +24,16 @@ package final class TorrentEngine: ObservableObject {
     var announcedBindCandidate: NetworkInterface?
     var isBindScanInFlight = false
     var lastBindScan: Date?
+    /// Idle-sleep activity held while downloading (see `TorrentEngine+Sleep`).
+    var sleepActivity: NSObjectProtocol?
+    var lastReceivedData: [String: Date] = [:]
+    var beginSleepActivity: () -> NSObjectProtocol = {
+        ProcessInfo.processInfo.beginActivity(
+            options: .idleSystemSleepDisabled,
+            reason: "Vertex is downloading"
+        )
+    }
+    var endSleepActivity: (NSObjectProtocol) -> Void = { ProcessInfo.processInfo.endActivity($0) }
     var interfaceScanner: @Sendable () -> [NetworkInterface] = { LocalNetwork.ipv4Interfaces() }
     @Published var isReady = false
     /// Readiness exposed to the `Vertex` executable target (AppDelegate waits
@@ -436,6 +446,7 @@ package final class TorrentEngine: ObservableObject {
         }
 
         isShuttingDown = true
+        releaseSleepAssertion()
         sessionGeneration += 1
         appliedTorrentLimitIDs.removeAll()
         proxyProbeGeneration += 1

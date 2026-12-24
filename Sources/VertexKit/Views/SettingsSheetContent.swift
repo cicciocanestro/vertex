@@ -566,6 +566,14 @@ extension SettingsSheet {
                 .disabled(!SystemNotifications.isBundleSignedWithIdentity)
                 Hairline(palette: palette).padding(.leading, 28)
                 toggleRow(
+                    icon: "moon.zzz",
+                    title: "Impedisci lo stop durante i download",
+                    subtitle: "Lo schermo può spegnersi; chiudendo il coperchio il Mac si sospende comunque",
+                    isOn: $preventSleep,
+                    palette: palette
+                )
+                Hairline(palette: palette).padding(.leading, 28)
+                toggleRow(
                     icon: "menubar.rectangle",
                     title: "Mostra nella barra dei menu",
                     subtitle: "Controlla velocità, pausa e modalità ridotta dalla barra dei menu",

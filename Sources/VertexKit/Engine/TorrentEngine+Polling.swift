@@ -161,6 +161,7 @@ extension TorrentEngine {
 
         apply(snapshot)
         refreshBindingState(snapshot.stats)
+        refreshSleepAssertion(torrents: snapshot.torrents)
     }
 
     /// Code-first classification: the fail-closed configuration errors carry

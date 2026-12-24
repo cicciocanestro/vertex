@@ -133,6 +133,7 @@ enum PreferencesTests {
                 PrefKey.sequentialDefault,
                 PrefKey.seedRatioLimit,
                 PrefKey.notificationsEnabled,
+                PrefKey.preventSleep,
                 PrefKey.appearance,
                 PrefKey.uiDensity,
                 PrefKey.proxyEnabled,

@@ -518,3 +518,5 @@
 "Verifica file" = "Verify files";
 "Verifica dei file avviata" = "File check started";
 "Alcuni torrent non sono stati verificati" = "Some torrents could not be verified";
+"Impedisci lo stop durante i download" = "Prevent sleep while downloading";
+"Lo schermo può spegnersi; chiudendo il coperchio il Mac si sospende comunque" = "The display can turn off; closing the lid still puts the Mac to sleep";
