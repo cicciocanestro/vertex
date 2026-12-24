@@ -110,7 +110,8 @@ really comes from this repository, see [Verify the download](#verify-the-downloa
 - Add from magnet links, `.torrent` files, drag and drop, clipboard, Finder or browser.
 - **Watch folder**: new `.torrent` files start automatically and the sources go to the Trash.
 - Pause/resume, sequential download, file priorities (Do not download/Normal/High), move files,
-  resume data and visible error details.
+  verify files against their hashes, resume data and visible error details.
+- Choose what to download while adding a `.torrent`, with the selected size and free space.
 - **Speed limits** global or per torrent (persisted across restarts), plus one-click
   *Turtle* mode for temporary limits.
 - Configurable peer-connection ceiling (400 by default), active-torrent queue, hot-swappable
@@ -158,12 +159,16 @@ the pinned engine dependencies from `Scripts/deps.env`; later builds reuse
 - Optional **Watch folder** (**Settings → Folders**): drop `.torrent` files in a watched folder to import them automatically and move processed files to the Trash.
 - The destination is validated: a file path uses its containing folder; an unwritable
   folder produces an error and the torrent is not added.
-- Options in the add window (folder, start paused, sequential) apply only to that torrent.
+- With a `.torrent` chosen in the add window you can untick the files you do not want; the
+  window shows the selected size and the free space in the destination.
+- Options in the add window (files, folder, start paused, sequential) apply only to that torrent.
 
 ### Managing torrents
 
-- Pause/resume, remove with or without deleting files, **Show in Finder**, **Move files…**
-  to another folder or drive, copy magnet link and sequential download.
+- Pause/resume, remove, **Show in Finder**, **Move files…** to another folder or drive,
+  **Verify files**, copy magnet link and sequential download.
+- **Remove and move files to Trash** never deletes permanently: your own files in the torrent's
+  folder stay, symlinks are not followed and on a volume without a Trash everything stays.
 - Selecting a torrent opens the inspector with statistics, file priorities and trackers.
 - On error, the actual message is shown in the row; the message and path are shown in the
   inspector.
@@ -186,6 +191,8 @@ the pinned engine dependencies from `Scripts/deps.env`; later builds reuse
 - When an interface is bound, the panel shows that address instead of the LAN one and names
   the transport that failed. A binding whose address is no longer available is reported
   explicitly: the engine does not fall back to the physical interface.
+- If the VPN comes back with another address, Vertex proposes it (here, in Settings and in a
+  notice). Traffic stays blocked until you accept.
 
 ### Settings
 
@@ -213,8 +220,9 @@ the pinned engine dependencies from `Scripts/deps.env`; later builds reuse
   whole session is also paused; see below).
 - **Behavior**: start-paused and sequential defaults for new torrents (per-torrent choices
   stay local to the add window), **Stop seeding at ratio** (pauses a torrent once its upload
-  ratio reaches the limit; `0` = never), completion notifications and the menu bar item
-  (**Show in menu bar**).
+  ratio reaches the limit; `0` = never), completion notifications, **Prevent sleep while
+  downloading** (off by default; closing the lid still puts the Mac to sleep) and the menu bar
+  item (**Show in menu bar**).
 - **Appearance**: dark, light or system theme; Comfortable or Compact list rows.
 - **About**: version and open source licenses.
 - DHT and LSD apply immediately. Changing PEX recreates the libtorrent session in the
@@ -242,11 +250,13 @@ Vertex passes `listen_interfaces = "<bound_ipv4>:<port>"` and
   indicator turns red, and **Network Diagnostics (`⌘⇧D`)** displays *"Not listening"* /
   *"Listening unavailable"* with the underlying socket error until the address becomes
   available again or the user changes the setting.
-- **With the SOCKS5 proxy active** the guard goes further: when the bound address disappears,
-  even between two polls with no settings change, Vertex pauses the whole session, closes
-  every peer connection and switches the DHT off (it would otherwise keep resolving bootstrap
-  nodes through the system resolver). When the address comes back, the session, the torrents
-  and the DHT opt-in resume on their own.
+- **The session guard**, with or without a proxy: when the bound address disappears, even
+  between two polls with no settings change, Vertex pauses the whole session, closes every
+  peer connection and switches the DHT off (it would otherwise keep resolving bootstrap and
+  tracker names through the system resolver). When the same address comes back, the session,
+  the torrents and the DHT resume on their own.
+- **A new address** (a VPN that reconnects differently) is only proposed, never applied by
+  itself.
 
 > *Note: This describes Vertex's socket-binding behavior (`listen_interfaces` /
 > `outgoing_interfaces` in libtorrent 2.1.3) and how to verify it; as stated in the MIT
@@ -434,7 +444,7 @@ CI uploads both, treats every compiler warning as an error, enforces a coverage 
 of regions, raised as the suite grows), runs the suite under ThreadSanitizer and
 AddressSanitizer, and fuzzes the JSON escaping and UTF-8 validation used by the snapshot on
 every non-tag build. A non-blocking compatibility job runs the suite on the macOS 26 and
-macOS 27 runner images and launches there the DMG built on macOS 15. The suite (217 tests) covers formatters, snapshot JSON decoding,
+macOS 27 runner images and launches there the DMG built on macOS 15. The suite (226 tests) covers formatters, snapshot JSON decoding,
 models, preferences, the SOCKS5 password storage (both the Keychain and the `0600` file
 backend, against a fake keychain), watch-folder Trash isolation, menu-bar controller state,
 reduced-speed limits, per-torrent speed limits and session statistics counters, the offline

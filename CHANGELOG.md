@@ -1,5 +1,23 @@
 # Changelog
 
+## [2.1.0] — 2026-12-24
+
+### English
+- **A dropped tunnel now stops everything without a proxy too.** With only an interface bound, the DHT stayed on and resolved names with the system DNS. The session now pauses until the address returns.
+- **A VPN that returns with a new address is proposed to you**, in a notice, in Settings and in Network diagnostics. Nothing changes until you accept.
+- **Choose the files to download** when adding a `.torrent` from the add window, with the selected size and the free space.
+- **Removing a torrent with its files now moves them to the Trash.** Your own files in the same folder stay; on a volume without a Trash everything stays.
+- **Verify files**: check a torrent's data again; a paused torrent stays paused.
+- **Prevent sleep while downloading**, a new option in Behavior, off by default.
+
+### Italiano
+- **Un tunnel caduto ora ferma tutto anche senza proxy.** Con la sola interfaccia associata la DHT restava accesa e risolveva i nomi con il DNS di sistema. Ora la sessione va in pausa finché l'indirizzo non torna.
+- **Una VPN che torna con un nuovo indirizzo ti viene proposta**, con un avviso, nelle Impostazioni e in Diagnostica rete. Non cambia nulla finché non accetti.
+- **Scegli i file da scaricare** quando aggiungi un `.torrent` dalla finestra di aggiunta, con dimensione scelta e spazio libero.
+- **Rimuovere un torrent con i suoi file ora li sposta nel Cestino.** I tuoi file nella stessa cartella restano; su un volume senza Cestino resta tutto.
+- **Verifica file**: ricontrolla i dati di un torrent; un torrent in pausa resta in pausa.
+- **Impedisci lo stop durante i download**, nuova opzione in Comportamento, disattivata all'inizio.
+
 ## [2.0.2] — 2026-12-22
 
 ### English

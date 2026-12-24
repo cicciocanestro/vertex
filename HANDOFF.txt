@@ -57,6 +57,7 @@ Riferimento completo e versionato. `CONTRIBUTING.md` ne è il riassunto in ingle
 
 3.4 Rete fail-closed, firma e test
 - Proxy SOCKS5 e `bindAddress` non degradano mai in chiaro:
+  • con `bindAddress` assente la sessione va in pausa e la DHT si spegne, con o senza proxy; un nuovo indirizzo si propone soltanto, mai applicato in automatico;
   • con proxy attivo e host/porta non validi, `applySettings` chiama per primo `vt_fail_close_proxy` (anche se `downloadPath` non è scrivibile);
   • i cambi validi di proxy o `bindAddress` chiudono i socket peer (`drop_all_peer_connections`) e ri-annunciano i torrent attivi (`reannounce_active_torrents`);
   • sotto SOCKS5 e nel fail-close UPnP/NAT-PMP e LSD restano spenti e la DHT resta spenta salvo opt-in `proxyAllowDHT`.
@@ -91,9 +92,9 @@ Rete dietro CGNAT (WAN in `100.64.0.0/10`): il test porta su connessione diretta
 5. PROCEDURA PER UNA NUOVA RELEASE
 ----------------------------------
 
-Manutenzione: dalla 2.0.0 il progetto è stabile. Sono nel perimetro solo correzioni di sicurezza, bug visibili all'utente, compatibilità con le nuove versioni di macOS e aggiornamenti delle dipendenze fissate; nessuna nuova funzione. Notarizzazione Apple e Mac Intel per ora sono fuori dagli obiettivi.
+Perimetro: dalla 2.0.0 il progetto è stabile. Sono ammessi correzioni di sicurezza, bug visibili all'utente, compatibilità con le nuove versioni di macOS, aggiornamenti delle dipendenze fissate e piccole funzioni coerenti con un client nativo, minimale e fail-closed. RSS, ricerca integrata, scheduler, notarizzazione Apple e Mac Intel per ora sono fuori dagli obiettivi.
 
-Versione: patch (X.Y.Z+1) solo per un bug che l'utente vede o per un problema di sicurezza; il resto si raggruppa nella release successiva. Esportare `VERSION=<X.Y.Z>` e `BUILD=<N>`.
+Versione: patch (X.Y.Z+1) solo per un bug che l'utente vede o per un problema di sicurezza; il resto si raggruppa nella minor successiva. Esportare `VERSION=<X.Y.Z>` e `BUILD=<N>`.
 
 1. `main` pulito e allineato a `origin/main`.
 2. Versione:

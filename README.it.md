@@ -112,7 +112,9 @@ repository, vedi [Verificare il download](#verificare-il-download).
 - Aggiunta da magnet, file `.torrent`, trascinamento, appunti, Finder o browser.
 - **Cartella monitorata**: i nuovi `.torrent` partono da soli e i sorgenti finiscono nel Cestino.
 - Pausa/ripresa, download sequenziale, priorità dei file (Non scaricare/Normale/Alta),
-  spostamento dei file, resume data ed errori visibili.
+  spostamento dei file, verifica dei file con gli hash, resume data ed errori visibili.
+- Scelta dei file da scaricare quando aggiungi un `.torrent`, con dimensione scelta e spazio
+  libero.
 - **Limiti di velocità** globali o per torrent (mantenuti al riavvio), più la modalità
   *Tartaruga* per limiti temporanei con un clic.
 - Tetto configurabile di connessioni peer (400 predefinite), coda dei torrent attivi, uTP
@@ -161,13 +163,18 @@ compila le dipendenze fissate in `Scripts/deps.env`; le build successive riusano
 - **Cartella monitorata** opzionale (**Impostazioni → Cartelle**): salva un `.torrent` nella cartella configurata per importarlo automaticamente e spostare il file nel Cestino.
 - La destinazione viene validata: un percorso file usa la cartella che lo contiene; una
   cartella non scrivibile produce un errore e il torrent non viene aggiunto.
-- Le opzioni della finestra di aggiunta (cartella, avvio in pausa, sequenziale) valgono solo
-  per quel torrent.
+- Scelto un `.torrent` nella finestra di aggiunta puoi togliere la spunta ai file che non
+  vuoi; la finestra mostra la dimensione scelta e lo spazio libero nella destinazione.
+- Le opzioni della finestra di aggiunta (file, cartella, avvio in pausa, sequenziale) valgono
+  solo per quel torrent.
 
 ### Gestione dei torrent
 
-- Pausa/ripresa, rimozione con o senza cancellazione dei file, **Mostra nel Finder**, **Sposta file…**
-  su un'altra cartella o disco, copia del magnet e download sequenziale.
+- Pausa/ripresa, rimozione, **Mostra nel Finder**, **Sposta file…** su un'altra cartella o
+  disco, **Verifica file**, copia del magnet e download sequenziale.
+- **Rimuovi e sposta i file nel Cestino** non cancella mai in modo definitivo: i tuoi file
+  nella cartella del torrent restano, i symlink non vengono seguiti e su un volume senza
+  Cestino resta tutto.
 - Selezionando un torrent si apre il pannello dettagli con statistiche, priorità dei file e
   tracker.
 - In caso di errore, il messaggio reale è visibile nella riga; messaggio e percorso sono
@@ -191,6 +198,8 @@ compila le dipendenze fissate in `Scripts/deps.env`; le build successive riusano
 - Con un'interfaccia associata il pannello mostra quell'indirizzo invece di quello della LAN
   e riporta il trasporto che ha fallito. Se l'indirizzo non è più disponibile lo dice
   esplicitamente: il motore non ripiega sull'interfaccia fisica.
+- Se la VPN torna con un altro indirizzo, Vertex lo propone (qui, nelle Impostazioni e con un
+  avviso). Il traffico resta bloccato finché non accetti.
 
 ### Impostazioni
 
@@ -220,7 +229,9 @@ compila le dipendenze fissate in `Scripts/deps.env`; le build successive riusano
 - **Comportamento**: avvio in pausa e download sequenziale predefiniti per i nuovi torrent (le
   scelte nella finestra di aggiunta valgono solo per quel torrent), **Ferma seed al rapporto**
   (mette in pausa un torrent quando il rapporto di upload raggiunge il limite; `0` = mai),
-  notifiche di completamento e icona nella barra dei menu (**Mostra nella barra dei menu**).
+  notifiche di completamento, **Impedisci lo stop durante i download** (disattivata
+  all'inizio; chiudendo il coperchio il Mac si sospende comunque) e icona nella barra dei menu
+  (**Mostra nella barra dei menu**).
 - **Aspetto**: tema scuro, chiaro o di sistema; righe dell'elenco Comode o Compatte.
 - **Informazioni**: versione e licenze open source.
 - DHT e LSD si applicano subito. Cambiare PEX ricrea la sessione libtorrent in background e
@@ -248,11 +259,13 @@ e `outgoing_interfaces = "<ipv4_associato>"`:
   l'indicatore della porta nella barra di stato diventa rosso e **Diagnostica rete (`⌘⇧D`)**
   mostra *"Non in ascolto"* / *"Ascolto non disponibile"* con l'errore del socket finché
   l'indirizzo del tunnel non torna attivo o l'impostazione non viene cambiata manualmente.
-- **Con il proxy SOCKS5 attivo** la protezione va oltre: quando l'indirizzo associato
-  sparisce, anche tra due poll e senza cambi di impostazioni, Vertex mette in pausa l'intera
-  sessione, chiude tutte le connessioni con i peer e spegne la DHT (che altrimenti
-  continuerebbe a risolvere i nodi di bootstrap con il resolver di sistema). Quando
-  l'indirizzo torna, sessione, torrent e DHT (se abilitata) ripartono da soli.
+- **La guardia di sessione**, con o senza proxy: quando l'indirizzo associato sparisce, anche
+  tra due poll e senza cambi di impostazioni, Vertex mette in pausa l'intera sessione, chiude
+  tutte le connessioni con i peer e spegne la DHT (altrimenti i nomi dei nodi di bootstrap e
+  dei tracker verrebbero risolti dal resolver di sistema). Quando torna lo stesso indirizzo,
+  sessione, torrent e DHT ripartono da soli.
+- **Un indirizzo nuovo** (una VPN che si ricollega diversamente) viene solo proposto, mai
+  applicato da solo.
 
 > *Nota: quanto sopra descrive il comportamento di binding dei socket di Vertex
 > (`listen_interfaces` / `outgoing_interfaces` in libtorrent 2.1.3) e come verificarlo; come
@@ -442,7 +455,7 @@ impone una soglia di copertura (70% delle regioni, alzata man mano che la suite 
 esegue la suite sotto ThreadSanitizer e AddressSanitizer e fa fuzzing di escaping JSON e
 validazione UTF-8 dello snapshot su ogni build non di release. Un job di compatibilità, non
 bloccante, esegue la suite sulle immagini runner macOS 26 e macOS 27 e vi avvia la DMG
-compilata su macOS 15. La suite (217 test) copre
+compilata su macOS 15. La suite (226 test) copre
 formattatori, decodifica snapshot JSON, modelli, preferenze, lo storage della password
 SOCKS5 (sia Portachiavi sia backend file `0600`, contro un Portachiavi finto), isolamento
 nel Cestino della Watch Folder, controller menu bar, limiti di velocità ridotta, limiti di
