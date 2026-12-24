@@ -19,6 +19,7 @@ private final class BatchRemovalBox: @unchecked Sendable {
     var succeededIDs: [String] = []
     var firstErrorCode = 0
     var firstErrorMessage = ""
+    var contents: [(id: String, content: TorrentFileDisposal.Content)] = []
 }
 
 extension TorrentEngine {
@@ -95,10 +96,10 @@ extension TorrentEngine {
 
     func remove(_ list: [Torrent], deleteFiles: Bool) {
         guard !list.isEmpty else { return }
-        if list.count == 1, let single = list.first {
+        if !deleteFiles, list.count == 1, let single = list.first {
             let torrentID = single.id
             let torrentName = single.name
-            control(deleteFiles ? "remove_files" : "remove", id: torrentID) { [weak self] in
+            control("remove", id: torrentID) { [weak self] in
                 guard let self else { return }
                 // Drop the persisted cap with the torrent: the id will be reused
                 // by nothing, but a stale entry would leak into the next import.
@@ -109,28 +110,40 @@ extension TorrentEngine {
                     remaining.remove(torrentID)
                     self.setSelection(TorrentListSelection.State(selectedIDs: remaining, anchorID: remaining.first))
                 }
-                self.showToast(
-                    L(deleteFiles ? "Torrent e file rimossi" : "Torrent rimosso"),
-                    kind: .info,
-                    detail: torrentName
-                )
+                self.showToast(L("Torrent rimosso"), kind: .info, detail: torrentName)
             }
             return
         }
 
         let ids = list.map(\.id)
-        let action = deleteFiles ? "remove_files" : "remove"
+        let targets = list.map { (id: $0.id, v1ID: $0.v1ID, savePath: $0.savePath, hasMetadata: $0.hasMetadata) }
         let outcomeBox = BatchRemovalBox()
         let queued = enqueueSessionOperation { session in
             var failures = 0
-            for id in ids {
-                let code = id.withCString { idPointer in
-                    action.withCString { actionPointer in
+            for target in targets {
+                // The file list is gone once the torrent leaves the session.
+                let content =
+                    deleteFiles
+                    ? Self.diskContent(
+                        session, id: target.id, v1ID: target.v1ID, savePath: target.savePath,
+                        hasMetadata: target.hasMetadata)
+                    : nil
+                // Without the list the files could not be found afterwards:
+                // keep the torrent instead.
+                if deleteFiles, content == nil {
+                    failures += 1
+                    continue
+                }
+                let code = target.id.withCString { idPointer in
+                    "remove".withCString { actionPointer in
                         vt_control(session, idPointer, actionPointer)
                     }
                 }
                 if code == 0 {
-                    outcomeBox.succeededIDs.append(id)
+                    outcomeBox.succeededIDs.append(target.id)
+                    if let content {
+                        outcomeBox.contents.append((target.id, content))
+                    }
                 } else {
                     failures += 1
                     // Capture the FIRST failure verbatim: the bridge keeps
@@ -154,12 +167,11 @@ extension TorrentEngine {
             }
             let remaining = self.selectedIDs.subtracting(ids)
             self.setSelection(TorrentListSelection.State(selectedIDs: remaining, anchorID: remaining.first))
-            self.showToast(
-                deleteFiles
-                    ? LF("%ld torrent e file rimossi", ids.count)
-                    : LF("%ld torrent rimossi", ids.count),
-                kind: .info
-            )
+            if deleteFiles {
+                self.moveToTrash(outcomeBox.contents, names: list.map(\.name))
+            } else {
+                self.showToast(LF("%ld torrent rimossi", ids.count), kind: .info)
+            }
             self.poll()
         } onFailure: { [weak self] _ in
             guard let self else { return }
@@ -174,6 +186,9 @@ extension TorrentEngine {
                 let remaining = self.selectedIDs.subtracting(outcomeBox.succeededIDs)
                 self.setSelection(TorrentListSelection.State(selectedIDs: remaining, anchorID: remaining.first))
             }
+            if !outcomeBox.contents.isEmpty {
+                self.moveToTrash(outcomeBox.contents, names: [])
+            }
             let detail =
                 outcomeBox.firstErrorMessage.isEmpty
                 ? nil
@@ -187,6 +202,78 @@ extension TorrentEngine {
         }
         if !queued {
             showToast(L("Motore non disponibile."), kind: .error)
+        }
+    }
+
+    /// Read on the session actor, before the torrent is removed.
+    nonisolated private static func diskContent(
+        _ session: OpaquePointer,
+        id: String,
+        v1ID: String?,
+        savePath: String,
+        hasMetadata: Bool
+    ) -> TorrentFileDisposal.Content? {
+        guard let pointer = id.withCString({ vt_detail_json(session, $0) }) else { return nil }
+        defer { vt_free_string(pointer) }
+        guard
+            let detail = try? JSONDecoder().decode(TorrentDetail.self, from: Data(String(cString: pointer).utf8)),
+            detail.metadata || !hasMetadata
+        else { return nil }
+        return TorrentFileDisposal.Content(
+            savePath: savePath,
+            files: detail.files.map(\.path),
+            partFiles: [id, v1ID].compactMap { $0 }.map { ".\($0).parts" }
+        )
+    }
+
+    /// Waits until libtorrent has closed the files of the removed torrents,
+    /// then moves them to the Trash off the main actor. A torrent that is never
+    /// confirmed keeps its files.
+    private func moveToTrash(_ removed: [(id: String, content: TorrentFileDisposal.Content)], names: [String]) {
+        let trash = trashItem
+        Task { [weak self] in
+            var leftBehind: [URL] = []
+            for item in removed {
+                guard let self else { return }
+                guard await self.waitForReleasedFiles(item.id) else {
+                    leftBehind.append(URL(fileURLWithPath: item.content.savePath, isDirectory: true))
+                    continue
+                }
+                let content = item.content
+                leftBehind += await Task.detached(priority: .userInitiated) {
+                    TorrentFileDisposal.moveToTrash(content, trash: trash)
+                }.value
+            }
+            self?.reportTrashOutcome(count: removed.count, names: names, leftBehind: leftBehind)
+        }
+    }
+
+    private func waitForReleasedFiles(_ id: String) async -> Bool {
+        for _ in 0..<300 {
+            let outcome = await sessionController.perform { session in
+                vt_session_poll(session)
+                return id.withCString { vt_files_released(session, $0) } == 1 ? 0 : 1
+            }
+            if outcome.code == 0 { return true }
+            guard !isShuttingDown, hasSession else { return false }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+        return false
+    }
+
+    private func reportTrashOutcome(count: Int, names: [String], leftBehind: [URL]) {
+        if let first = leftBehind.first {
+            showToast(
+                L("Alcuni file non sono stati spostati nel Cestino"),
+                kind: .error,
+                detail: first.path,
+                actionTitle: L("Mostra nel Finder"),
+                action: .reveal(path: first.path)
+            )
+        } else if count == 1 {
+            showToast(L("Torrent rimosso, file nel Cestino"), kind: .info, detail: names.first)
+        } else if count > 1 {
+            showToast(LF("%ld torrent rimossi, file nel Cestino", count), kind: .info)
         }
     }
 

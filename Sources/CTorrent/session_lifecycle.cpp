@@ -598,6 +598,12 @@ void vt_session_poll(vt_session* session)
                 if (socks->error && session->proxy_type == 1 && !session->proxy_config_guard_paused)
                     set_proxy_error(session, VT_ERR_NONE, socks->error.message());
             }
+            else if (auto* gone = lt::alert_cast<lt::torrent_removed_alert>(alert))
+            {
+                session->released_ids.insert(to_hex(gone->info_hashes.get_best()));
+                if (gone->info_hashes.has_v1())
+                    session->released_ids.insert(to_hex(gone->info_hashes.v1));
+            }
             else if (auto* update = lt::alert_cast<lt::state_update_alert>(alert))
             {
                 for (auto const& status : update->status)

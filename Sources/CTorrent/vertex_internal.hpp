@@ -246,6 +246,8 @@ struct vt_session
     // up-to-256 entries linearly.
     std::deque<std::string> removed_ids;
     std::unordered_set<std::string> removed_ids_set;
+    // Removed torrents whose files libtorrent has closed (vt_files_released).
+    std::unordered_set<std::string> released_ids;
     std::chrono::steady_clock::time_point last_stats;
     std::chrono::steady_clock::time_point last_resume_save;
     bool resume_save_failed = false;

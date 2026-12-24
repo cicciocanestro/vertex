@@ -128,7 +128,7 @@ package struct RootView: View {
                 Button(L("Rimuovi solo dalla lista")) {
                     engine.remove(targets, deleteFiles: false)
                 }
-                Button(L("Rimuovi e cancella i file"), role: .destructive) {
+                Button(L("Rimuovi e sposta i file nel Cestino"), role: .destructive) {
                     engine.remove(targets, deleteFiles: true)
                 }
                 Button(L("Annulla"), role: .cancel) {}

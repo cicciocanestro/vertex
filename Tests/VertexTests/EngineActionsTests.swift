@@ -12,6 +12,14 @@
         static func runAll() {
             print("\n\u{001B}[1m[Suite: EngineActionsTests]\u{001B}[0m")
 
+            TestRunner.run("Cestino: solo i file del torrent, mai attraverso un symlink") {
+                try trashDisposal()
+            }
+
+            TestRunner.run("Engine: rimuovi e sposta i file nel Cestino") {
+                try removeMovingFilesToTrash()
+            }
+
             TestRunner.run("Engine: operazioni in blocco su più torrent") {
                 let workspace = try IntegrationWorkspace()
                 let engine = try makeEngine(in: workspace, name: "bulk")
@@ -785,6 +793,100 @@
 
         // MARK: - Helpers
 
+        private static func trashDisposal() throws {
+            let workspace = try IntegrationWorkspace()
+            defer { workspace.cleanup() }
+            let fm = FileManager.default
+            let moved = LockedPaths()
+            // Stands in for the Trash: the real one is never touched.
+            let bin = try workspace.directory("bin")
+            let trash: TorrentFileDisposal.Trash = { url in
+                moved.append(url.lastPathComponent)
+                try FileManager.default.moveItem(
+                    at: url, to: bin.appendingPathComponent("\(UUID().uuidString)-\(url.lastPathComponent)"))
+            }
+            func make(_ root: URL, _ path: String) throws {
+                let url = root.appendingPathComponent(path)
+                try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try Data("x".utf8).write(to: url)
+            }
+            func dispose(_ root: URL, _ files: [String], parts: [String] = []) -> [URL] {
+                TorrentFileDisposal.moveToTrash(
+                    .init(savePath: root.path, files: files, partFiles: parts), trash: trash)
+            }
+            let files = ["Show/one.bin", "Show/sub/two.bin"]
+
+            let clean = try workspace.directory("clean")
+            try make(clean, "Show/one.bin")
+            try make(clean, "Show/sub/two.bin")
+            try make(clean, "Show/.DS_Store")
+            try make(clean, ".abc.parts")
+            try TestRunner.assertEqual(dispose(clean, files, parts: [".abc.parts"]), [])
+            try TestRunner.assertEqual(moved.take(), ["Show", ".abc.parts"], "Cartella solo sua: intera")
+
+            let mixed = try workspace.directory("mixed")
+            try make(mixed, "Show/one.bin")
+            try make(mixed, "Show/sub/two.bin")
+            try make(mixed, "Show/notes.txt")
+            try TestRunner.assertEqual(dispose(mixed, files), [])
+            try TestRunner.assertEqual(moved.take(), ["one.bin", "two.bin"])
+            try TestRunner.assertTrue(fm.fileExists(atPath: mixed.appendingPathComponent("Show/notes.txt").path))
+            try TestRunner.assertFalse(
+                fm.fileExists(atPath: mixed.appendingPathComponent("Show/sub").path), "Cartella vuota rimossa")
+
+            let outside = try workspace.directory("outside")
+            try make(outside, "two.bin")
+            let linked = try workspace.directory("linked")
+            try make(linked, "Show/one.bin")
+            try fm.createSymbolicLink(
+                at: linked.appendingPathComponent("Show/sub"), withDestinationURL: outside)
+            try TestRunner.assertEqual(dispose(linked, files), [])
+            try TestRunner.assertEqual(moved.take(), ["one.bin"])
+            try TestRunner.assertTrue(
+                fm.fileExists(atPath: outside.appendingPathComponent("two.bin").path),
+                "Un file raggiunto da un symlink non si tocca")
+
+            try TestRunner.assertEqual(dispose(clean, ["../outside/two.bin"]), [])
+            try TestRunner.assertEqual(moved.take(), [], "Fuori dalla cartella di download")
+
+            // A volume without a Trash: everything stays and is reported.
+            let noTrash = try workspace.directory("no-trash")
+            try make(noTrash, "single.bin")
+            let left = TorrentFileDisposal.moveToTrash(
+                .init(savePath: noTrash.path, files: ["single.bin"], partFiles: []),
+                trash: { _ in throw CocoaError(.featureUnsupported) })
+            try TestRunner.assertEqual(left.map(\.lastPathComponent), ["single.bin"])
+            try TestRunner.assertTrue(fm.fileExists(atPath: noTrash.appendingPathComponent("single.bin").path))
+        }
+
+        private static func removeMovingFilesToTrash() throws {
+            let fixture = IntegrationFixture.v1
+            let workspace = try IntegrationWorkspace()
+            defer { workspace.cleanup() }
+            let download = try workspace.directory("trash-flow-download")
+            try fixture.writeSource(in: download)
+            let engine = try makeEngine(in: workspace, name: "trash-flow")
+            defer { shutdown(engine) }
+            let moved = LockedPaths()
+            let bin = try workspace.directory("trash-flow-bin")
+            onMain {
+                engine.trashItem = { url in
+                    moved.append(url.lastPathComponent)
+                    try FileManager.default.moveItem(at: url, to: bin.appendingPathComponent(url.lastPathComponent))
+                }
+                _ = engine.addTorrentFile(
+                    fixture.torrentURL, destination: download.path, startPaused: true, sequential: false)
+            }
+            try waitFor(engine) { !engine.torrents.isEmpty }
+            onMain { engine.remove(engine.torrents, deleteFiles: true) }
+            try waitFor(engine) {
+                engine.torrents.isEmpty && engine.toast?.text == L("Torrent rimosso, file nel Cestino")
+            }
+            try TestRunner.assertEqual(moved.take(), [fixture.rootName])
+            try TestRunner.assertFalse(
+                FileManager.default.fileExists(atPath: download.appendingPathComponent(fixture.rootName).path))
+        }
+
         private static func makeEngine(
             in workspace: IntegrationWorkspace,
             name: String
@@ -860,6 +962,24 @@
 
         init(_ value: T? = nil) {
             self.value = value
+        }
+    }
+
+    private final class LockedPaths: @unchecked Sendable {
+        private let lock = NSLock()
+        private var names: [String] = []
+
+        func append(_ name: String) {
+            lock.lock()
+            defer { lock.unlock() }
+            names.append(name)
+        }
+
+        func take() -> [String] {
+            lock.lock()
+            defer { lock.unlock() }
+            defer { names = [] }
+            return names
         }
     }
 #endif

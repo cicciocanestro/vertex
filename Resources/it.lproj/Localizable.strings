@@ -190,7 +190,6 @@
 "Il servizio di test non è raggiungibile." = "Il servizio di test non è raggiungibile.";
 "Rimuovere il torrent?" = "Rimuovere il torrent?";
 "Rimuovi solo dalla lista" = "Rimuovi solo dalla lista";
-"Rimuovi e cancella i file" = "Rimuovi e cancella i file";
 "“%@”\nI file scaricati restano sul disco se scegli di rimuovere solo il torrent." = "“%@”\nI file scaricati restano sul disco se scegli di rimuovere solo il torrent.";
 "Seleziona un torrent" = "Seleziona un torrent";
 "Motore BitTorrent non disponibile" = "Motore BitTorrent non disponibile";
@@ -212,7 +211,6 @@
 "Cartella di destinazione non valida." = "Cartella di destinazione non valida.";
 "Torrent aggiunto" = "Torrent aggiunto";
 "Annuncio inviato ai tracker" = "Annuncio inviato ai tracker";
-"Torrent e file rimossi" = "Torrent e file rimossi";
 "Torrent rimosso" = "Torrent rimosso";
 "Link magnet copiato" = "Link magnet copiato";
 "Download completato" = "Download completato";
@@ -337,7 +335,6 @@
 "Riprendi selezionati (%ld)" = "Riprendi selezionati (%ld)";
 "Metti in pausa selezionati (%ld)" = "Metti in pausa selezionati (%ld)";
 "Rimuovi selezionati (%ld)…" = "Rimuovi selezionati (%ld)…";
-"%ld torrent e file rimossi" = "%ld torrent e file rimossi";
 "%ld torrent rimossi" = "%ld torrent rimossi";
 "Peer" = "Peer";
 "Nessun peer connesso" = "Nessun peer connesso";
@@ -489,3 +486,7 @@
 "Alcuni torrent non sono stati verificati" = "Alcuni torrent non sono stati verificati";
 "Impedisci lo stop durante i download" = "Impedisci lo stop durante i download";
 "Lo schermo può spegnersi; chiudendo il coperchio il Mac si sospende comunque" = "Lo schermo può spegnersi; chiudendo il coperchio il Mac si sospende comunque";
+"Rimuovi e sposta i file nel Cestino" = "Rimuovi e sposta i file nel Cestino";
+"Alcuni file non sono stati spostati nel Cestino" = "Alcuni file non sono stati spostati nel Cestino";
+"Torrent rimosso, file nel Cestino" = "Torrent rimosso, file nel Cestino";
+"%ld torrent rimossi, file nel Cestino" = "%ld torrent rimossi, file nel Cestino";

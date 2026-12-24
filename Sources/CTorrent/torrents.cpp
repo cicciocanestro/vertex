@@ -264,7 +264,6 @@ enum class ControlAction {
     dequeue,
     recheck,
     remove,
-    removeFiles,
     unknown,
 };
 
@@ -279,7 +278,6 @@ ControlAction parse_control_action(std::string const& action)
     if (action == "dequeue")      return ControlAction::dequeue;
     if (action == "recheck")       return ControlAction::recheck;
     if (action == "remove")        return ControlAction::remove;
-    if (action == "remove_files")  return ControlAction::removeFiles;
     return ControlAction::unknown;
 }
 
@@ -405,7 +403,6 @@ int vt_control(vt_session* session, const char* torrent_id_value, const char* ac
             break;
 
         case ControlAction::remove:
-        case ControlAction::removeFiles:
         {
             auto const hashes = handle.info_hashes();
             auto const best_id = to_hex(hashes.get_best());
@@ -424,10 +421,10 @@ int vt_control(vt_session* session, const char* torrent_id_value, const char* ac
                 session->invalidated_status_ids.erase(v1_id);
                 session->disk_errors.erase(v1_id);
             }
-            if (command == ControlAction::removeFiles)
-                session->session->remove_torrent(handle, lt::session::delete_files);
-            else
-                session->session->remove_torrent(handle);
+            // Only a confirmation that follows this removal counts.
+            session->released_ids.erase(best_id);
+            session->released_ids.erase(v1_id);
+            session->session->remove_torrent(handle);
             remove_resume_files(session, best_id);
             if (v1_id != best_id)
                 remove_resume_files(session, v1_id);
@@ -442,6 +439,19 @@ int vt_control(vt_session* session, const char* torrent_id_value, const char* ac
         return 0;
     }
     VT_CATCH_ALL(session, -1)
+}
+
+int vt_files_released(vt_session* session, const char* torrent_id_value)
+{
+    if (!session || !torrent_id_value)
+        return 0;
+    VT_LOCK_SESSION(session);
+
+    try
+    {
+        return session->released_ids.erase(torrent_id_value) > 0 ? 1 : 0;
+    }
+    VT_CATCH_ALL(session, 0)
 }
 
 int vt_set_trackers(vt_session* session, const char* torrent_id_value, const char* urls)

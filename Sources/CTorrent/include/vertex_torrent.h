@@ -130,6 +130,11 @@ int vt_control(vt_session* session, const char* torrent_id, const char* action);
    fit stay paused and auto-managed until a slot frees up (they show up as
    "queued"); a manual pause or `dequeue` takes a torrent out of the queue.
    max_active <= 0 means unlimited. Returns 0 on success. */
+/* 1 once libtorrent has no more disk activity for a torrent removed with the
+   "remove" action, so its files can be moved; the answer is consumed. The
+   alert that reports it is read by vt_session_poll. */
+int vt_files_released(vt_session* session, const char* torrent_id);
+
 int vt_set_active_limit(vt_session* session, int max_active);
 
 /* Replaces the tracker list of a torrent. `urls` is a newline-separated list;

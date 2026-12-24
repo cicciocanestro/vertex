@@ -34,7 +34,7 @@ enum TorrentIntegrationTests {
             try filePriority()
         }
 
-        TestRunner.run("Rimozione: senza file e con delete_files") {
+        TestRunner.run("Rimozione: i file restano e libtorrent conferma di averli chiusi") {
             try removeAndDeleteFiles()
         }
 
@@ -392,7 +392,7 @@ enum TorrentIntegrationTests {
         )
 
         try leech.session.control(torrentID: leech.torrentID, action: "remove")
-        try TestsSupport.waitFor("rimozione senza delete_files") {
+        try TestsSupport.waitFor("rimozione del torrent") {
             try leech.session.snapshot().torrents.isEmpty
         }
         try TestRunner.assertTrue(
@@ -409,18 +409,14 @@ enum TorrentIntegrationTests {
         try IntegrationSwarm.waitForCompletion(leech.session, name: fixture.rootName)
         try waitForFilesWritten(fixture, in: leech.session.downloadDirectory)
 
-        try leech.session.control(torrentID: readded.id, action: "remove_files")
-        try TestsSupport.waitFor("rimozione con delete_files") {
-            try leech.session.snapshot().torrents.isEmpty
+        // The second removal gets its own confirmation that the files are closed.
+        try leech.session.control(torrentID: readded.id, action: "remove")
+        try TestsSupport.waitFor("file rilasciati") {
+            vt_session_poll(leech.session.pointer)
+            return readded.id.withCString { vt_files_released(leech.session.pointer, $0) } == 1
         }
-        for file in fixture.files {
-            let url = leech.session.downloadDirectory
-                .appendingPathComponent(fixture.rootName, isDirectory: true)
-                .appendingPathComponent(file.path)
-            try TestsSupport.waitFor("cancellazione di \(url.lastPathComponent)") {
-                !FileManager.default.fileExists(atPath: url.path)
-            }
-        }
+        try TestRunner.assertEqual(
+            readded.id.withCString { vt_files_released(leech.session.pointer, $0) }, 0, "Risposta consumata")
     }
 
     private static func multipleTorrents() throws {

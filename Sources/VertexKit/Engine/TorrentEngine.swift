@@ -34,6 +34,7 @@ package final class TorrentEngine: ObservableObject {
         )
     }
     var endSleepActivity: (NSObjectProtocol) -> Void = { ProcessInfo.processInfo.endActivity($0) }
+    var trashItem: TorrentFileDisposal.Trash = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }
     var interfaceScanner: @Sendable () -> [NetworkInterface] = { LocalNetwork.ipv4Interfaces() }
     @Published var isReady = false
     /// Readiness exposed to the `Vertex` executable target (AppDelegate waits
