@@ -1078,6 +1078,9 @@ void append_torrent_json(std::ostringstream& out,
     out << "\"has_metadata\":" << (status.has_metadata ? "true" : "false") << ",";
     out << "\"save_path\":\"" << json_escape(status.save_path) << "\",";
     out << "\"ratio\":" << std::fixed << std::setprecision(3) << ratio << ",";
+    // Kept in the resume data, so it survives a restart. "Finished" rather than
+    // "seeding" covers torrents with skipped files too.
+    out << "\"finished_seconds\":" << static_cast<long long>(status.finished_duration.count()) << ",";
     out << "\"added\":" << static_cast<long long>(status.added_time) << ",";
     // Per-torrent rate limits in bytes per second; -1 means unlimited. They are
     // set through vt_set_torrent_limits and are not part of the resume data.

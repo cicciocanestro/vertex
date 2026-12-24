@@ -554,6 +554,17 @@ extension SettingsSheet {
                     palette: palette
                 )
                 Hairline(palette: palette).padding(.leading, 28)
+                numericRow(
+                    icon: "clock",
+                    title: "Ferma seed dopo",
+                    subtitle: "Mette in pausa dopo queste ore di seed",
+                    value: $seedTimeLimitHours,
+                    suffix: L("ore · 0 = mai"),
+                    isInvalid: !Preferences.isValidSeedHours(seedTimeLimitHours),
+                    invalidDetail: LF("Inserisci un valore tra 0 e %ld.", Preferences.maximumSeedHours),
+                    palette: palette
+                )
+                Hairline(palette: palette).padding(.leading, 28)
                 toggleRow(
                     icon: "bell.badge",
                     title: "Notifiche di completamento",
@@ -633,7 +644,8 @@ extension SettingsSheet {
                     altUploadLimitKB: altUploadLimitKB,
                     connectionsLimit: connectionsLimit,
                     watchFolderEnabled: watchFolderEnabled,
-                    watchFolderPath: watchFolderPath
+                    watchFolderPath: watchFolderPath,
+                    seedTimeLimitHours: seedTimeLimitHours
                 )
                 Button {
                     withAnimation(reduceMotion ? nil : .snappy(duration: 0.18)) {

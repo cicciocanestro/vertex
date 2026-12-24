@@ -132,6 +132,7 @@ enum PreferencesTests {
                 PrefKey.startPaused,
                 PrefKey.sequentialDefault,
                 PrefKey.seedRatioLimit,
+                PrefKey.seedTimeLimitHours,
                 PrefKey.notificationsEnabled,
                 PrefKey.preventSleep,
                 PrefKey.appearance,
@@ -211,7 +212,8 @@ enum PreferencesTests {
                 PrefKey.maxActiveTorrents, PrefKey.bindAddress, PrefKey.appearance,
                 PrefKey.uiDensity, PrefKey.downloadPath, PrefKey.proxyPort, PrefKey.proxyHost,
                 PrefKey.proxyUser, PrefKey.proxyPassword, PrefKey.proxyEnabled,
-                PrefKey.proxyPasswordInFile, PrefKey.seedRatioLimit, PrefKey.dhtEnabled,
+                PrefKey.proxyPasswordInFile, PrefKey.seedRatioLimit, PrefKey.seedTimeLimitHours,
+                PrefKey.dhtEnabled,
                 PrefKey.pexEnabled, PrefKey.lsdEnabled, PrefKey.upnpEnabled,
                 PrefKey.startPaused, PrefKey.sequentialDefault, PrefKey.notificationsEnabled,
             ]

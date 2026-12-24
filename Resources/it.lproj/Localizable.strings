@@ -419,8 +419,6 @@
 /* Limiti per torrent */
 "Limiti di velocità" = "Limiti di velocità";
 "Limiti di velocità…" = "Limiti di velocità…";
-"Imposta limiti di velocità…" = "Imposta limiti di velocità…";
-"Modifica limiti di velocità…" = "Modifica limiti di velocità…";
 "Limite di velocità per questo torrent" = "Limite di velocità per questo torrent";
 "Rimuovi limiti" = "Rimuovi limiti";
 "Applica" = "Applica";
@@ -499,3 +497,14 @@
 "Aggiungi %ld magnet" = "Aggiungi %ld magnet";
 "Controlla aggiornamenti…" = "Controlla aggiornamenti…";
 "Gli aggiornamenti si aprono nel browser, fuori dal proxy e dall'interfaccia scelti in Vertex" = "Gli aggiornamenti si aprono nel browser, fuori dal proxy e dall'interfaccia scelti in Vertex";
+"Seed completato (tempo di seed raggiunto)" = "Seed completato (tempo di seed raggiunto)";
+"Ferma seed dopo" = "Ferma seed dopo";
+"Mette in pausa dopo queste ore di seed" = "Mette in pausa dopo queste ore di seed";
+"ore · 0 = mai" = "ore · 0 = mai";
+"Predefinito" = "Predefinito";
+"Nessun limite" = "Nessun limite";
+"Valore" = "Valore";
+"Limiti" = "Limiti";
+"Ferma seed dopo (ore)" = "Ferma seed dopo (ore)";
+"Il rapporto va da 0 a 100 e le ore da 1 a %ld." = "Il rapporto va da 0 a 100 e le ore da 1 a %ld.";
+"Limiti…" = "Limiti…";

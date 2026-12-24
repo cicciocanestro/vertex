@@ -193,7 +193,8 @@ extension Torrent {
         ratio: Double = 0.0,
         added: Int64 = 0,
         error: String = "",
-        v1ID: String? = nil
+        v1ID: String? = nil,
+        finishedSeconds: Int64 = 0
     ) -> Torrent {
         Torrent(
             id: id,
@@ -218,7 +219,8 @@ extension Torrent {
             ratio: ratio,
             added: added,
             error: error,
-            v1ID: v1ID
+            v1ID: v1ID,
+            finishedSeconds: finishedSeconds
         )
     }
 }
@@ -271,6 +273,7 @@ extension VertexSnapshot {
             """
             {
                 "id": "\(t.id.jsonEscaped)",
+                "finished_seconds": \(t.finishedSeconds),
                 "v1_id": \(t.v1ID.map { "\"\($0.jsonEscaped)\"" } ?? "null"),
                 "name": "\(t.name.jsonEscaped)",
                 "state_code": \(t.stateCode),

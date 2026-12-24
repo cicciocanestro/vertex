@@ -22,6 +22,27 @@ extension TorrentEngine {
         }
     }
 
+    enum SeedLimit: Equatable {
+        case ratio
+        case time
+    }
+
+    /// The seed limit a torrent has reached, if any. A value set on the torrent
+    /// replaces the general one, zero included.
+    nonisolated static func reachedSeedLimit(
+        ratio: Double,
+        finishedSeconds: Int64,
+        generalRatio: Double,
+        generalHours: Int,
+        override: Preferences.TorrentLimit?
+    ) -> SeedLimit? {
+        let ratioLimit = override?.ratio ?? generalRatio
+        if ratioLimit > 0, ratio >= ratioLimit { return .ratio }
+        let hoursLimit = override?.seedHours ?? generalHours
+        if hoursLimit > 0, finishedSeconds >= Int64(hoursLimit) * 3600 { return .time }
+        return nil
+    }
+
     var currentSeedRatioLimit: Double {
         if let configurationOverride {
             return Preferences.clampedSeedRatio(configurationOverride.seedRatioLimit)
@@ -30,6 +51,16 @@ extension TorrentEngine {
             return Preferences.clampedSeedRatio(applied.seedRatioLimit)
         }
         return Preferences.clampedSeedRatio(Preferences.userDefaults.double(forKey: PrefKey.seedRatioLimit))
+    }
+
+    var currentSeedTimeLimitHours: Int {
+        if let configurationOverride {
+            return Preferences.clampedSeedHours(configurationOverride.seedTimeLimitHours)
+        }
+        if let applied = lastAppliedConfiguration {
+            return Preferences.clampedSeedHours(applied.seedTimeLimitHours)
+        }
+        return Preferences.clampedSeedHours(Preferences.userDefaults.integer(forKey: PrefKey.seedTimeLimitHours))
     }
 
     func startPolling() {
@@ -424,12 +455,14 @@ extension TorrentEngine {
         unfinishedIDs = unfinished
         if !hasLoadedSnapshot { hasLoadedSnapshot = true }
 
-        // Enforce the automatic seed ratio limit (0 = unlimited). Once a finished
-        // torrent reaches the configured ratio we pause it once and remember its
-        // ID in `ratioLimitSatisfiedIDs`, so if the user manually resumes it later
+        // Enforce the seed limits, general or per torrent. Once a finished torrent
+        // reaches one we pause it once and remember its ID in `ratioLimitSatisfiedIDs`, so if the user manually resumes it later
         // it is not immediately paused again on the next poll.
         let ratioLimit = currentSeedRatioLimit
-        if ratioLimit > 0 {
+        let hoursLimit = currentSeedTimeLimitHours
+        let overrides = Preferences.torrentLimits()
+        let anyOverride = overrides.values.contains { ($0.ratio ?? 0) > 0 || ($0.seedHours ?? 0) > 0 }
+        if ratioLimit > 0 || hoursLimit > 0 || anyOverride {
             // Torrents waiting for their disk are not in the list but still exist.
             let presentIDs = Set(snapshot.torrents.map(\.id))
                 .union(snapshot.waitingTorrents.flatMap { [$0.id, $0.v1ID].compactMap { $0 } })
@@ -441,7 +474,10 @@ extension TorrentEngine {
                 {
                     continue
                 }
-                if torrent.ratio < ratioLimit {
+                let reached = Self.reachedSeedLimit(
+                    ratio: torrent.ratio, finishedSeconds: torrent.finishedSeconds,
+                    generalRatio: ratioLimit, generalHours: hoursLimit, override: overrides[torrent.id])
+                if reached == nil {
                     ratioLimitSatisfiedIDs.remove(torrent.id)
                     continue
                 }
@@ -466,7 +502,9 @@ extension TorrentEngine {
                     }
                 } onSuccess: { [weak self] in
                     self?.showToast(
-                        L("Seed completato (limite rapporto raggiunto)"),
+                        reached == .time
+                            ? L("Seed completato (tempo di seed raggiunto)")
+                            : L("Seed completato (limite rapporto raggiunto)"),
                         kind: .info,
                         detail: name
                     )

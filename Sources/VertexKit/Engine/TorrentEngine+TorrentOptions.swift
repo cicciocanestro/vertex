@@ -44,6 +44,10 @@ extension TorrentEngine {
         let downloadBytes = Preferences.limitBytes(fromKB: normalized?.downloadKB ?? 0)
         let uploadBytes = Preferences.limitBytes(fromKB: normalized?.uploadKB ?? 0)
         Preferences.setTorrentLimit(normalized, keyedBy: torrentID)
+        // A new seed limit applies afresh, even to a torrent already let through.
+        if previous?.ratio != normalized?.ratio || previous?.seedHours != normalized?.seedHours {
+            ratioLimitSatisfiedIDs.remove(torrentID)
+        }
 
         let queued = enqueueSessionOperation(
             errorTitle: L("Impossibile applicare i limiti di velocità")

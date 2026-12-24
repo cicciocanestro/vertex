@@ -318,6 +318,45 @@
                 )
             }
 
+            TestRunner.run("Engine: limiti di seed generali e per torrent") {
+                func reached(_ ratio: Double, _ seconds: Int64, _ override: Preferences.TorrentLimit?) -> Bool? {
+                    switch TorrentEngine.reachedSeedLimit(
+                        ratio: ratio, finishedSeconds: seconds, generalRatio: 2, generalHours: 1, override: override)
+                    {
+                    case .ratio: return true
+                    case .time: return false
+                    case nil: return nil
+                    }
+                }
+                // true: ratio, false: time, nil: keep seeding.
+                try TestRunner.assertEqual(reached(1.9, 3599, nil), nil)
+                try TestRunner.assertEqual(reached(2.0, 0, nil), true)
+                try TestRunner.assertEqual(reached(0, 3600, nil), false)
+                try TestRunner.assertEqual(reached(9, 9999, .init(ratio: 0, seedHours: 0)), nil)
+                try TestRunner.assertEqual(reached(2.5, 0, .init(ratio: 3)), nil)
+                try TestRunner.assertEqual(reached(0, 3600, .init(seedHours: 2)), nil)
+                try TestRunner.assertEqual(reached(1.0, 0, .init(ratio: 1)), true)
+
+                // Limits saved by earlier releases carry only the speeds.
+                let old = try JSONDecoder().decode(
+                    Preferences.TorrentLimit.self, from: Data(#"{"downloadKB":48,"uploadKB":0}"#.utf8))
+                try TestRunner.assertEqual(old, Preferences.TorrentLimit(downloadKB: 48))
+                try TestRunner.assertFalse(Preferences.TorrentLimit(ratio: 0).isUnlimited)
+
+                // A time limit alone pauses a finished torrent.
+                let workspace = try IntegrationWorkspace()
+                let (engine, configuration) = try makeEngineWithConfiguration(in: workspace, name: "seed-time")
+                defer { shutdown(engine) }
+                var limited = configuration
+                limited.seedTimeLimitHours = 1
+                onMain { engine.setConfigurationForTesting(limited) }
+                let done = Torrent.test(
+                    id: "00000000000000000000000000000000000000ee", name: "da fermare", progress: 1.0,
+                    finished: true, seeding: true, finishedSeconds: 3600)
+                onMain { engine.applySnapshotForTesting(VertexSnapshot.test(torrents: [done])) }
+                try TestRunner.assertTrue(onMain { engine.ratioLimitSatisfiedIDs.contains(done.id) })
+            }
+
             TestRunner.run("Engine: la ripresa oltre il limite di rapporto sopravvive al riavvio") {
                 let workspace = try IntegrationWorkspace()
                 Preferences.userDefaults.removeObject(forKey: PrefKey.ratioSatisfiedIDs)

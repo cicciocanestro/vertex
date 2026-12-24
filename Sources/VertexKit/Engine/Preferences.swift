@@ -23,6 +23,7 @@ package enum PrefKey {
     package static let startPaused = "startPaused"
     package static let sequentialDefault = "sequentialDefault"
     package static let seedRatioLimit = "seedRatioLimit"
+    package static let seedTimeLimitHours = "seedTimeLimitHours"
     package static let notificationsEnabled = "notificationsEnabled"
     package static let preventSleep = "preventSleep"
     package static let appearance = "appearance"
@@ -114,18 +115,28 @@ package enum Preferences {
         return Int32(clampedKB * 1024)
     }
 
-    /// Per-torrent speed cap, in KB/s. Zero on both axes means "no limit": such
-    /// an entry is never stored, so an empty dictionary is the honest state.
+    /// Per-torrent limits. Speeds are in KB/s, zero meaning unlimited. For the
+    /// seed limits nil follows the general setting and zero means no limit. An
+    /// entry that changes nothing is never stored.
     package struct TorrentLimit: Codable, Equatable, Sendable {
         package var downloadKB: Int
         package var uploadKB: Int
+        package var ratio: Double?
+        package var seedHours: Int?
 
-        package init(downloadKB: Int = 0, uploadKB: Int = 0) {
+        package init(downloadKB: Int = 0, uploadKB: Int = 0, ratio: Double? = nil, seedHours: Int? = nil) {
+            self.ratio = ratio.map(Preferences.clampedSeedRatio)
+            self.seedHours = seedHours.map(Preferences.clampedSeedHours)
             self.downloadKB = min(max(downloadKB, 0), Preferences.maximumLimitKB)
             self.uploadKB = min(max(uploadKB, 0), Preferences.maximumLimitKB)
         }
 
-        package var isUnlimited: Bool { downloadKB == 0 && uploadKB == 0 }
+        package var isUnlimited: Bool { downloadKB == 0 && uploadKB == 0 && ratio == nil && seedHours == nil }
+
+        /// Stored values are untrusted: pass them through the initializer again.
+        var clamped: TorrentLimit {
+            TorrentLimit(downloadKB: downloadKB, uploadKB: uploadKB, ratio: ratio, seedHours: seedHours)
+        }
     }
 
     /// Reads the persisted per-torrent limits, discarding anything that does not
@@ -136,7 +147,7 @@ package enum Preferences {
         else { return [:] }
         var sanitized: [String: TorrentLimit] = [:]
         for (id, limit) in decoded {
-            let clamped = TorrentLimit(downloadKB: limit.downloadKB, uploadKB: limit.uploadKB)
+            let clamped = limit.clamped
             if !clamped.isUnlimited { sanitized[id] = clamped }
         }
         return sanitized
@@ -146,7 +157,7 @@ package enum Preferences {
     package static func setTorrentLimit(_ limit: TorrentLimit?, keyedBy id: String) {
         var all = torrentLimits()
         if let limit, !limit.isUnlimited {
-            all[id] = TorrentLimit(downloadKB: limit.downloadKB, uploadKB: limit.uploadKB)
+            all[id] = limit.clamped
         } else {
             all.removeValue(forKey: id)
         }
@@ -204,6 +215,17 @@ package enum Preferences {
         let connections =
             isValidConnectionsLimit(configured) ? configured : PrefDefault.connectionsLimit
         return FileDescriptorLimit.raise(desiredDescriptors: connections)
+    }
+
+    /// Upper bound for the seed time limit, in hours (0 = unlimited).
+    package static let maximumSeedHours = 10_000
+
+    package static func isValidSeedHours(_ value: Int) -> Bool {
+        (0...maximumSeedHours).contains(value)
+    }
+
+    package static func clampedSeedHours(_ value: Int) -> Int {
+        min(max(value, 0), maximumSeedHours)
     }
 
     /// Upper bound for the automatic seed ratio limit (0 = unlimited).
@@ -527,6 +549,7 @@ package enum PrefDefault {
     /// 0 = seed indefinitely; a positive value pauses a finished torrent once
     /// its share ratio reaches this threshold.
     package static let seedRatioLimit = 0.0
+    package static let seedTimeLimitHours = 0
     /// Optional native macOS notification when a download finishes (active when
     /// the app bundle is signed with a trusted signing certificate).
     package static let notificationsEnabled = false
@@ -567,6 +590,7 @@ package enum PrefDefault {
             PrefKey.startPaused: startPaused,
             PrefKey.sequentialDefault: sequentialDefault,
             PrefKey.seedRatioLimit: seedRatioLimit,
+            PrefKey.seedTimeLimitHours: seedTimeLimitHours,
             PrefKey.notificationsEnabled: notificationsEnabled,
             PrefKey.preventSleep: preventSleep,
             PrefKey.appearance: appearance,
@@ -600,6 +624,7 @@ package struct SessionConfiguration: Sendable, Equatable {
     package var uploadLimit: Int32
     /// Share ratio threshold at which finished torrents are paused (0 = none).
     package var seedRatioLimit: Double
+    package var seedTimeLimitHours: Int
     package var dht: Bool
     package var pex: Bool
     package var lsd: Bool
@@ -623,6 +648,7 @@ package struct SessionConfiguration: Sendable, Equatable {
         downloadLimit: Int32 = 0,
         uploadLimit: Int32 = 0,
         seedRatioLimit: Double = 0,
+        seedTimeLimitHours: Int = 0,
         dht: Bool = false,
         pex: Bool = false,
         lsd: Bool = false,
@@ -644,6 +670,7 @@ package struct SessionConfiguration: Sendable, Equatable {
         self.downloadLimit = downloadLimit
         self.uploadLimit = uploadLimit
         self.seedRatioLimit = seedRatioLimit
+        self.seedTimeLimitHours = seedTimeLimitHours
         self.dht = dht
         self.pex = pex
         self.lsd = lsd
@@ -711,6 +738,12 @@ extension TorrentEngine {
                 min(max(rawConnections, 1), Preferences.maximumConnections),
                 forKey: PrefKey.connectionsLimit
             )
+        }
+
+        // seed time limit
+        let rawSeedHours = defaults.integer(forKey: PrefKey.seedTimeLimitHours)
+        if !Preferences.isValidSeedHours(rawSeedHours) {
+            defaults.set(Preferences.clampedSeedHours(rawSeedHours), forKey: PrefKey.seedTimeLimitHours)
         }
 
         // seed ratio limit
@@ -834,6 +867,7 @@ extension TorrentEngine {
             downloadLimit: Preferences.limitBytes(fromKB: effectiveDownloadKB),
             uploadLimit: Preferences.limitBytes(fromKB: effectiveUploadKB),
             seedRatioLimit: Preferences.clampedSeedRatio(defaults.double(forKey: PrefKey.seedRatioLimit)),
+            seedTimeLimitHours: Preferences.clampedSeedHours(defaults.integer(forKey: PrefKey.seedTimeLimitHours)),
             dht: defaults.bool(forKey: PrefKey.dhtEnabled),
             pex: defaults.bool(forKey: PrefKey.pexEnabled),
             lsd: defaults.bool(forKey: PrefKey.lsdEnabled),

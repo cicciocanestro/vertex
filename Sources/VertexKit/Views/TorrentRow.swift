@@ -506,7 +506,7 @@ struct TorrentRow: View {
                 }
                 .disabled(!torrent.hasMetadata)
 
-                Button(L(torrent.hasTorrentLimit ? "Modifica limiti di velocità…" : "Imposta limiti di velocità…")) {
+                Button(L("Limiti…")) {
                     onEditLimits()
                 }
 

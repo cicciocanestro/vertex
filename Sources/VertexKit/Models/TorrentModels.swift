@@ -77,6 +77,8 @@ package struct Torrent: Decodable, Identifiable, Equatable {
     package let savePath: String
     package let ratio: Double
     package let added: Int64
+    /// Time spent complete and not paused, across launches.
+    package let finishedSeconds: Int64
     package let error: String
     /// Per-torrent rate limits in bytes per second. `-1` means "never set" and
     /// `0` means "explicitly cleared": libtorrent treats both as unlimited.
@@ -112,7 +114,8 @@ package struct Torrent: Decodable, Identifiable, Equatable {
         error: String,
         downloadLimitBytes: Int = -1,
         uploadLimitBytes: Int = -1,
-        v1ID: String? = nil
+        v1ID: String? = nil,
+        finishedSeconds: Int64 = 0
     ) {
         self.id = id
         self.name = name
@@ -139,6 +142,7 @@ package struct Torrent: Decodable, Identifiable, Equatable {
         self.downloadLimitBytes = max(downloadLimitBytes, -1)
         self.uploadLimitBytes = max(uploadLimitBytes, -1)
         self.v1ID = v1ID
+        self.finishedSeconds = max(finishedSeconds, 0)
     }
 
     /// MEDIUM #4: decode with bounds instead of trusting the JSON. A negative
@@ -177,6 +181,7 @@ package struct Torrent: Decodable, Identifiable, Equatable {
         downloadLimitBytes = max(try c.decodeIfPresent(Int.self, forKey: .downloadLimit) ?? -1, -1)
         uploadLimitBytes = max(try c.decodeIfPresent(Int.self, forKey: .uploadLimit) ?? -1, -1)
         v1ID = try c.decodeIfPresent(String.self, forKey: .v1ID)
+        finishedSeconds = max(try c.decodeIfPresent(Int64.self, forKey: .finishedSeconds) ?? 0, 0)
     }
 
     enum CodingKeys: String, CodingKey {
@@ -192,6 +197,7 @@ package struct Torrent: Decodable, Identifiable, Equatable {
         case downloadLimit = "download_limit"
         case uploadLimit = "upload_limit"
         case v1ID = "v1_id"
+        case finishedSeconds = "finished_seconds"
     }
 
     /// True when the user capped this torrent below the global limits. Zero and

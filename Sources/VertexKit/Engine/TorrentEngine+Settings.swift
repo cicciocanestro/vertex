@@ -278,6 +278,8 @@ extension TorrentEngine {
                 downloadLimit: downloadLimit,
                 uploadLimit: uploadLimit,
                 seedRatioLimit: seedRatioLimit,
+                seedTimeLimitHours: Preferences.clampedSeedHours(
+                    defaults.integer(forKey: PrefKey.seedTimeLimitHours)),
                 dht: defaults.bool(forKey: PrefKey.dhtEnabled),
                 pex: defaults.bool(forKey: PrefKey.pexEnabled),
                 lsd: defaults.bool(forKey: PrefKey.lsdEnabled),
@@ -369,7 +371,7 @@ extension TorrentEngine {
         else {
             lastAppliedConfiguration = recordedConfiguration
             lastAppliedProxyFailCloseReason = proxyFailCloseReason
-            if configuration.seedRatioLimit > 0 {
+            if configuration.seedRatioLimit > 0 || configuration.seedTimeLimitHours > 0 {
                 poll()
             }
             return
@@ -543,6 +545,7 @@ extension TorrentEngine {
                 }
                 if var updated = self.lastAppliedConfiguration {
                     updated.seedRatioLimit = configuration.seedRatioLimit
+                    updated.seedTimeLimitHours = configuration.seedTimeLimitHours
                     if outcomeBox.proxySucceeded {
                         updated.proxyEnabled = configuration.proxyEnabled
                         updated.proxyHost = configuration.proxyHost

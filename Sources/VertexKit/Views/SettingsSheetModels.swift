@@ -96,6 +96,7 @@ struct SettingsSheetChangeHandlers: ViewModifier {
     @AppStorage(PrefKey.upnpEnabled) var upnpEnabled = PrefDefault.upnpEnabled
     @AppStorage(PrefKey.utpEnabled) var utpEnabled = PrefDefault.utpEnabled
     @AppStorage(PrefKey.seedRatioLimit) var seedRatioLimit = PrefDefault.seedRatioLimit
+    @AppStorage(PrefKey.seedTimeLimitHours) var seedTimeLimitHours = PrefDefault.seedTimeLimitHours
     @AppStorage(PrefKey.notificationsEnabled) var notificationsEnabled = PrefDefault.notificationsEnabled
     @AppStorage(PrefKey.proxyEnabled) var proxyEnabled = PrefDefault.proxyEnabled
     @AppStorage(PrefKey.proxyHost) var proxyHost = PrefDefault.proxyHost
@@ -133,6 +134,7 @@ struct SettingsSheetChangeHandlers: ViewModifier {
             .onChange(of: upnpEnabled) { engine.applySettingsSoon() }
             .onChange(of: utpEnabled) { engine.applySettingsNow() }
             .onChange(of: seedRatioLimit) { engine.applySettingsSoon() }
+            .onChange(of: seedTimeLimitHours) { engine.applySettingsSoon() }
             .onChange(of: notificationsEnabled) { _, enabled in
                 if enabled {
                     SystemNotifications.requestAuthorizationIfNeeded()
@@ -206,7 +208,8 @@ package enum SettingsFieldValidation {
         altUploadLimitKB: Int = 0,
         connectionsLimit: Int = PrefDefault.connectionsLimit,
         watchFolderEnabled: Bool = false,
-        watchFolderPath: String = ""
+        watchFolderPath: String = "",
+        seedTimeLimitHours: Int = 0
     ) -> Bool {
         switch section {
         case .folders:
@@ -225,6 +228,7 @@ package enum SettingsFieldValidation {
                 || !isProxyPortValid(proxyPort, proxyEnabled: proxyEnabled)
         case .behavior:
             return !Preferences.isValidSeedRatio(seedRatioLimit)
+                || !Preferences.isValidSeedHours(seedTimeLimitHours)
         case .network, .appearance, .info:
             return false
         }
