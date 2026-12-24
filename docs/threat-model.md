@@ -45,6 +45,9 @@ Questo documento elenca cosa protegge, da chi e cosa resta fuori perimetro.
   verso terzi e parte solo su azione dell'utente (Diagnostica rete). Invia l'IP
   pubblico e la porta a `api.ipify.org` e `check-host.net`; è disabilitato con il
   proxy SOCKS5 attivo. "Nessuna telemetria" significa nessun invio automatico.
+- **Controlla aggiornamenti**: apre la pagina delle release nel browser predefinito, solo su
+  richiesta. L'app non invia nulla; la visita del browser non passa dal proxy né
+  dall'interfaccia scelti in Vertex.
 - **GeoIP offline**: le tabelle IPv4 e IPv6 sono incluse nel bundle; la lookup
   non contatta nessun servizio, nessun IP di peer lascia la macchina. Un IP non
   presente nelle tabelle mostra la bandiera generica.

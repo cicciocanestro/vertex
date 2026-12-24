@@ -107,7 +107,12 @@ really comes from this repository, see [Verify the download](#verify-the-downloa
 
 - **libtorrent 2.1** engine: DHT, PEX, LSD, UPnP/NAT-PMP, HTTP/UDP trackers, magnet links,
   v1 and v2 torrents.
-- Add from magnet links, `.torrent` files, drag and drop, clipboard, Finder or browser.
+- Add from magnet links (several at once, one per line), `.torrent` files, drag and drop,
+  clipboard, Finder or browser.
+- **Seed limits** by ratio or time, general or per torrent; a torrent you resume afterwards is
+  left running.
+- Reorder the download **queue** (right-click → Queue) and sort the list by it.
+- Optionally **move completed downloads** to another folder or drive.
 - **Watch folder**: new `.torrent` files start automatically and the sources go to the Trash.
 - Pause/resume, sequential download, file priorities (Do not download/Normal/High), move files,
   verify files against their hashes, resume data and visible error details.
@@ -444,7 +449,7 @@ CI uploads both, treats every compiler warning as an error, enforces a coverage 
 of regions, raised as the suite grows), runs the suite under ThreadSanitizer and
 AddressSanitizer, and fuzzes the JSON escaping and UTF-8 validation used by the snapshot on
 every non-tag build. A non-blocking compatibility job runs the suite on the macOS 26 and
-macOS 27 runner images and launches there the DMG built on macOS 15. The suite (226 tests) covers formatters, snapshot JSON decoding,
+macOS 27 runner images and launches there the DMG built on macOS 15. The suite (232 tests) covers formatters, snapshot JSON decoding,
 models, preferences, the SOCKS5 password storage (both the Keychain and the `0600` file
 backend, against a fake keychain), watch-folder Trash isolation, menu-bar controller state,
 reduced-speed limits, per-torrent speed limits and session statistics counters, the offline
@@ -481,6 +486,11 @@ DEBUG builds provide demo data, window capture and a sample actionable toast
   Torrent traffic goes only through the interface you bound the engine to (e.g. your WireGuard
   `utun`). If you see non-zero traffic on `en0` while the tunnel is up, please open an issue
   with the steps to reproduce.
+
+## Updates
+
+**Vertex → Check for updates…** opens the releases page in your browser. Vertex itself makes no
+request, and the browser is outside the proxy and interface chosen in the app.
 
 ## Limitations
 

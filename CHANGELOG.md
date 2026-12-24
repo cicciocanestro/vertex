@@ -9,6 +9,14 @@
 - **Removing a torrent with its files now moves them to the Trash.** Your own files in the same folder stay; on a volume without a Trash everything stays.
 - **Verify files**: check a torrent's data again; a paused torrent stays paused.
 - **Prevent sleep while downloading**, a new option in Behavior, off by default.
+- **Several magnet links at once**, one per line.
+- **Stop seeding after a time** as well as at a ratio, with its own limits per torrent.
+- **Reorder the download queue** from the torrent's menu; the order survives a restart.
+- **Move completed downloads** to another folder, off by default.
+- **Check for updates** opens the releases page in your browser.
+- Fixed: a torrent you resumed past the seed ratio was paused again at the next launch.
+- Fixed: two magnet links pasted together became a single torrent.
+- Fixed: after a restart the queue followed an arbitrary order instead of the one you added.
 
 ### Italiano
 - **Un tunnel caduto ora ferma tutto anche senza proxy.** Con la sola interfaccia associata la DHT restava accesa e risolveva i nomi con il DNS di sistema. Ora la sessione va in pausa finché l'indirizzo non torna.
@@ -17,6 +25,14 @@
 - **Rimuovere un torrent con i suoi file ora li sposta nel Cestino.** I tuoi file nella stessa cartella restano; su un volume senza Cestino resta tutto.
 - **Verifica file**: ricontrolla i dati di un torrent; un torrent in pausa resta in pausa.
 - **Impedisci lo stop durante i download**, nuova opzione in Comportamento, disattivata all'inizio.
+- **Più link magnet insieme**, uno per riga.
+- **Ferma il seed dopo un tempo**, oltre che a un rapporto, con limiti propri per ogni torrent.
+- **Riordina la coda dei download** dal menu del torrent; l'ordine resta dopo il riavvio.
+- **Sposta i download completati** in un'altra cartella, disattivata all'inizio.
+- **Controlla aggiornamenti** apre la pagina delle release nel browser.
+- Corretto: un torrent ripreso oltre il rapporto di seed tornava in pausa all'avvio successivo.
+- Corretto: due link magnet incollati insieme diventavano un solo torrent.
+- Corretto: dopo il riavvio la coda seguiva un ordine casuale invece di quello di aggiunta.
 
 ## [2.0.2] — 2026-12-22
 

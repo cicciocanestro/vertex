@@ -109,7 +109,12 @@ repository, vedi [Verificare il download](#verificare-il-download).
 
 - Motore **libtorrent 2.1**: DHT, PEX, LSD, UPnP/NAT-PMP, tracker HTTP/UDP, magnet link,
   torrent v1 e v2.
-- Aggiunta da magnet, file `.torrent`, trascinamento, appunti, Finder o browser.
+- Aggiunta da magnet (anche più insieme, uno per riga), file `.torrent`, trascinamento,
+  appunti, Finder o browser.
+- **Limiti di seed** a rapporto o a tempo, generali o per torrent; un torrent che riprendi dopo
+  resta attivo.
+- Riordino della **coda** dei download (clic destro → Coda) e ordinamento dell'elenco per coda.
+- **Spostamento dei download completati** in un'altra cartella o disco, a scelta.
 - **Cartella monitorata**: i nuovi `.torrent` partono da soli e i sorgenti finiscono nel Cestino.
 - Pausa/ripresa, download sequenziale, priorità dei file (Non scaricare/Normale/Alta),
   spostamento dei file, verifica dei file con gli hash, resume data ed errori visibili.
@@ -455,7 +460,7 @@ impone una soglia di copertura (70% delle regioni, alzata man mano che la suite 
 esegue la suite sotto ThreadSanitizer e AddressSanitizer e fa fuzzing di escaping JSON e
 validazione UTF-8 dello snapshot su ogni build non di release. Un job di compatibilità, non
 bloccante, esegue la suite sulle immagini runner macOS 26 e macOS 27 e vi avvia la DMG
-compilata su macOS 15. La suite (226 test) copre
+compilata su macOS 15. La suite (232 test) copre
 formattatori, decodifica snapshot JSON, modelli, preferenze, lo storage della password
 SOCKS5 (sia Portachiavi sia backend file `0600`, contro un Portachiavi finto), isolamento
 nel Cestino della Watch Folder, controller menu bar, limiti di velocità ridotta, limiti di
@@ -493,6 +498,11 @@ Le build DEBUG offrono dati demo, cattura finestra e un toast di prova
   traffico dei torrent passa solo dall'interfaccia a cui hai legato il motore (es. l'`utun` di
   WireGuard). Se vedi traffico diverso da zero su `en0` con il tunnel attivo, apri una issue con
   i passi per riprodurlo.
+
+## Aggiornamenti
+
+**Vertex → Controlla aggiornamenti…** apre la pagina delle release nel browser. Vertex non fa
+richieste, e il browser è fuori dal proxy e dall'interfaccia scelti nell'app.
 
 ## Limitazioni
 
