@@ -262,6 +262,7 @@ enum class ControlAction {
     sequentialOn,
     sequentialOff,
     dequeue,
+    recheck,
     remove,
     removeFiles,
     unknown,
@@ -276,6 +277,7 @@ ControlAction parse_control_action(std::string const& action)
     if (action == "sequential_on") return ControlAction::sequentialOn;
     if (action == "sequential_off")return ControlAction::sequentialOff;
     if (action == "dequeue")      return ControlAction::dequeue;
+    if (action == "recheck")       return ControlAction::recheck;
     if (action == "remove")        return ControlAction::remove;
     if (action == "remove_files")  return ControlAction::removeFiles;
     return ControlAction::unknown;
@@ -359,6 +361,32 @@ int vt_control(vt_session* session, const char* torrent_id_value, const char* ac
             invalidate_status_cache(session, handle, torrent_id_value);
             handle.save_resume_data(lt::torrent_handle::save_info_dict);
             break;
+
+        case ControlAction::recheck:
+        {
+            if (!handle.torrent_file())
+            {
+                set_last_error(session, VT_ERR_METADATA_UNAVAILABLE, "Metadati non disponibili");
+                return -1;
+            }
+            auto const st = handle.status(lt::status_flags_t{});
+            if (st.errc)
+                handle.clear_error();
+            handle.unset_flags(lt::torrent_flags::upload_mode);
+            clear_disk_errors_for_handle(session, handle, torrent_id_value);
+            handle.force_recheck();
+            // libtorrent does not check a paused torrent. A queued one is
+            // picked up by the auto-manager; one the user paused is started
+            // just for the check, and stops again when it is over.
+            auto const flags = handle.flags();
+            if ((flags & lt::torrent_flags::paused) && !(flags & lt::torrent_flags::auto_managed))
+            {
+                handle.set_flags(lt::torrent_flags::stop_when_ready);
+                handle.resume();
+            }
+            invalidate_status_cache(session, handle, torrent_id_value);
+            break;
+        }
 
         case ControlAction::reannounce:
             handle.force_reannounce();

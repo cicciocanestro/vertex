@@ -515,3 +515,6 @@
 "Inserisci un valore tra 1 e %ld." = "Enter a value between 1 and %ld.";
 "L'interfaccia associata ha un nuovo indirizzo" = "The bound interface has a new address";
 "Usa questo indirizzo" = "Use this address";
+"Verifica file" = "Verify files";
+"Verifica dei file avviata" = "File check started";
+"Alcuni torrent non sono stati verificati" = "Some torrents could not be verified";

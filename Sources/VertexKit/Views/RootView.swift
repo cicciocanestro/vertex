@@ -856,6 +856,7 @@ struct RootEventHandlerActions {
     var onReveal: () -> Void = {}
     var onMoveStorage: () -> Void = {}
     var onCopyMagnet: () -> Void = {}
+    var onRecheck: () -> Void = {}
     var onFind: () -> Void = {}
     var onToggleInspector: () -> Void = {}
     var onSettings: () -> Void = {}
@@ -872,6 +873,7 @@ struct RootEventHandlerActions {
         case .vertexReveal: onReveal()
         case .vertexMoveStorage: onMoveStorage()
         case .vertexCopyMagnet: onCopyMagnet()
+        case .vertexRecheck: onRecheck()
         case .vertexFind: onFind()
         case .vertexToggleInspector: onToggleInspector()
         case .vertexSettings: onSettings()

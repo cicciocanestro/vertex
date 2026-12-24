@@ -75,6 +75,15 @@ enum RootActionFactory {
                     engine.copyMagnet(for: torrent)
                 }
             },
+            onRecheck: {
+                guard !dependencies.isModalOpen() else { return }
+                let selected = dependencies.selectedTorrents()
+                guard !selected.isEmpty else {
+                    engine.showToast(L("Seleziona un torrent"), kind: .info)
+                    return
+                }
+                engine.recheck(selected)
+            },
             onFind: {
                 guard !dependencies.isModalOpen() else { return }
                 dependencies.focusSearch()

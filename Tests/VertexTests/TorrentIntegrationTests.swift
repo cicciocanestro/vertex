@@ -18,6 +18,10 @@ enum TorrentIntegrationTests {
             try pauseAndResume()
         }
 
+        TestRunner.run("Verifica file: trova i dati alterati e rispetta la pausa") {
+            try recheckFiles()
+        }
+
         TestRunner.run("Resume: ricaricamento dopo riavvio della sessione") {
             try resumeAfterRestart()
         }
@@ -153,6 +157,56 @@ enum TorrentIntegrationTests {
             false,
             "Il torrent deve risultare in ripresa"
         )
+    }
+
+    private static func recheckFiles() throws {
+        let fixture = IntegrationFixture.v1
+        let workspace = try IntegrationWorkspace()
+        defer { workspace.cleanup() }
+        let download = try workspace.directory("recheck-download")
+        try fixture.writeSource(in: download)
+
+        let session = try BridgeSession(
+            downloadDirectory: download,
+            resumeDirectory: try workspace.directory("recheck-resume"),
+            port: try TestsSupport.freeTCPPort()
+        )
+        defer { session.close() }
+        try session.addTorrentFile(fixture.torrentURL.path, savePath: download.path, paused: true)
+        let added = try session.waitForTorrent(fixture.rootName)
+
+        func current() throws -> Torrent? {
+            try session.snapshot().torrents.first
+        }
+        func recheckAndWait(_ label: String, _ condition: @escaping (Torrent) -> Bool) throws {
+            try session.control(torrentID: added.id, action: "recheck")
+            try TestsSupport.waitFor(label, timeout: 20) {
+                try current().map(condition) ?? false
+            }
+        }
+
+        // Paused from the start: the check runs and leaves it paused.
+        try recheckAndWait("dati completi in pausa") { $0.finished && $0.paused && !$0.autoManaged }
+
+        let file = fixture.downloadedURL(in: download, path: "data.bin")
+        try Data(repeating: 0xFF, count: 32_768).write(to: file)
+        try recheckAndWait("dati alterati rilevati") { !$0.finished && $0.paused && !$0.autoManaged }
+
+        // A running torrent is checked too, and keeps running afterwards.
+        try fixture.bytes(for: "data.bin").write(to: file)
+        try session.control(torrentID: added.id, action: "resume")
+        try TestsSupport.waitFor("ripresa") { try current()?.paused == false }
+        try recheckAndWait("dati ripristinati") { $0.finished && !$0.paused }
+
+        // A magnet has no files to check until its metadata arrives.
+        let magnetID = String(repeating: "e", count: 40)
+        let result = "magnet:?xt=urn:btih:\(magnetID)".withCString { uri in
+            download.path.withCString { vt_add_magnet(session.pointer, uri, $0, 0, 0) }
+        }
+        try TestRunner.assertEqual(result, 0)
+        try TestRunner.assertEqual(
+            magnetID.withCString { vt_control(session.pointer, $0, "recheck") }, -1)
+        try TestRunner.assertEqual(vt_last_error_code(session.pointer), Int32(VT_ERR_METADATA_UNAVAILABLE))
     }
 
     private static func resumeAfterRestart() throws {

@@ -37,6 +37,7 @@
                 (.reveal, .vertexReveal),
                 (.moveStorage, .vertexMoveStorage),
                 (.copyMagnet, .vertexCopyMagnet),
+                (.recheck, .vertexRecheck),
                 (.remove, .vertexRemove),
                 (.find, .vertexFind),
                 (.toggleInspector, .vertexToggleInspector),
@@ -57,6 +58,7 @@
                 .reveal,
                 .moveStorage,
                 .copyMagnet,
+                .recheck,
                 .remove,
                 .find,
                 .toggleInspector,
@@ -103,6 +105,7 @@
                 .reveal,
                 .moveStorage,
                 .copyMagnet,
+                .recheck,
                 .remove,
                 .find,
                 .toggleInspector,
@@ -133,6 +136,7 @@
             actions.onReveal = { recorder.actions.append("reveal") }
             actions.onMoveStorage = { recorder.actions.append("moveStorage") }
             actions.onCopyMagnet = { recorder.actions.append("copyMagnet") }
+            actions.onRecheck = { recorder.actions.append("recheck") }
             actions.onFind = { recorder.actions.append("find") }
             actions.onToggleInspector = { recorder.actions.append("toggleInspector") }
             actions.onSettings = { recorder.actions.append("settings") }
@@ -148,6 +152,7 @@
                 .vertexReveal,
                 .vertexMoveStorage,
                 .vertexCopyMagnet,
+                .vertexRecheck,
                 .vertexFind,
                 .vertexToggleInspector,
                 .vertexSettings,
@@ -168,6 +173,7 @@
                     "reveal",
                     "moveStorage",
                     "copyMagnet",
+                    "recheck",
                     "find",
                     "toggleInspector",
                     "settings",

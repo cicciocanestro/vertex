@@ -274,6 +274,13 @@ struct InspectorView: View {
                 }
 
                 Button {
+                    engine.recheck(torrent)
+                } label: {
+                    Label(L("Verifica file"), systemImage: "checkmark.shield")
+                }
+                .disabled(!torrent.hasMetadata)
+
+                Button {
                     onEditLimits()
                 } label: {
                     Label(L("Limiti di velocità…"), systemImage: "speedometer")

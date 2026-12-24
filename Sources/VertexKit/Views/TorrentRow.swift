@@ -465,6 +465,9 @@ struct TorrentRow: View {
                 Button(L("Annuncia ai tracker")) {
                     engine.reannounce(batch)
                 }
+                Button(L("Verifica file")) {
+                    engine.recheck(batch)
+                }
                 Divider()
                 Button(LF("Rimuovi selezionati (%ld)…", batch.count)) {
                     onDeleteWithFiles()
@@ -497,6 +500,11 @@ struct TorrentRow: View {
                 Button(L("Sposta file…")) {
                     engine.chooseAndMoveStorage(for: torrent)
                 }
+
+                Button(L("Verifica file")) {
+                    engine.recheck(torrent)
+                }
+                .disabled(!torrent.hasMetadata)
 
                 Button(L(torrent.hasTorrentLimit ? "Modifica limiti di velocità…" : "Imposta limiti di velocità…")) {
                     onEditLimits()

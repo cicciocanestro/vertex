@@ -50,6 +50,41 @@ extension TorrentEngine {
         }
     }
 
+    /// Reads the files again and compares them with the torrent's hashes. A
+    /// paused torrent stays paused once the check is over.
+    func recheck(_ torrent: Torrent) {
+        control("recheck", id: torrent.id) { [weak self] in
+            self?.showToast(L("Verifica dei file avviata"), kind: .info, detail: torrent.name)
+        }
+    }
+
+    func recheck(_ list: [Torrent]) {
+        guard !list.isEmpty else { return }
+        if list.count == 1, let single = list.first {
+            recheck(single)
+            return
+        }
+        let ids = list.map(\.id)
+        let queued = enqueueSessionOperation(
+            errorTitle: L("Alcuni torrent non sono stati verificati")
+        ) { session in
+            var failures: Int32 = 0
+            for id in ids {
+                let code = id.withCString { idPtr in
+                    "recheck".withCString { actPtr in vt_control(session, idPtr, actPtr) }
+                }
+                if code != 0 { failures += 1 }
+            }
+            return failures == 0 ? 0 : -1
+        } onSuccess: { [weak self] in
+            self?.showToast(L("Verifica dei file avviata"), kind: .info)
+            self?.poll()
+        }
+        if !queued {
+            showToast(L("Motore non disponibile."), kind: .error)
+        }
+    }
+
     func toggleSequential(_ torrent: Torrent) {
         control(torrent.sequential ? "sequential_off" : "sequential_on", id: torrent.id)
     }

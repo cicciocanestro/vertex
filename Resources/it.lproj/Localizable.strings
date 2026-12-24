@@ -484,3 +484,6 @@
 "Inserisci un valore tra 1 e %ld." = "Inserisci un valore tra 1 e %ld.";
 "L'interfaccia associata ha un nuovo indirizzo" = "L'interfaccia associata ha un nuovo indirizzo";
 "Usa questo indirizzo" = "Usa questo indirizzo";
+"Verifica file" = "Verifica file";
+"Verifica dei file avviata" = "Verifica dei file avviata";
+"Alcuni torrent non sono stati verificati" = "Alcuni torrent non sono stati verificati";

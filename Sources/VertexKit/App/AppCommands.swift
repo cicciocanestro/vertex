@@ -10,6 +10,7 @@ extension Notification.Name {
     static let vertexReveal = Notification.Name("vertex.reveal")
     static let vertexMoveStorage = Notification.Name("vertex.moveStorage")
     static let vertexCopyMagnet = Notification.Name("vertex.copyMagnet")
+    static let vertexRecheck = Notification.Name("vertex.recheck")
     static let vertexFind = Notification.Name("vertex.find")
     static let vertexToggleInspector = Notification.Name("vertex.toggleInspector")
     static let vertexSettings = Notification.Name("vertex.settings")
@@ -28,6 +29,7 @@ enum AppCommand: Equatable {
     case reveal
     case moveStorage
     case copyMagnet
+    case recheck
     case remove
     case find
     case toggleInspector
@@ -46,6 +48,7 @@ enum AppCommand: Equatable {
         .vertexReveal,
         .vertexMoveStorage,
         .vertexCopyMagnet,
+        .vertexRecheck,
         .vertexFind,
         .vertexToggleInspector,
         .vertexSettings,
@@ -62,6 +65,7 @@ enum AppCommand: Equatable {
         case .reveal: return .vertexReveal
         case .moveStorage: return .vertexMoveStorage
         case .copyMagnet: return .vertexCopyMagnet
+        case .recheck: return .vertexRecheck
         case .remove: return .vertexRemove
         case .find: return .vertexFind
         case .toggleInspector: return .vertexToggleInspector
@@ -124,6 +128,10 @@ package struct AppCommands: Commands {
                 post(.copyMagnet)
             }
             .keyboardShortcut("c", modifiers: [.command, .shift])
+
+            Button(L("Verifica file")) {
+                post(.recheck)
+            }
 
             Divider()
 
