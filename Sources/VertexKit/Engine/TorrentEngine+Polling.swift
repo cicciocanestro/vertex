@@ -190,8 +190,14 @@ extension TorrentEngine {
             proxyCheckTick = 0
         }
 
-        apply(snapshot)
-        refreshBindingState(snapshot.stats)
+        // The session was polled and its guards enforced either way; only the
+        // window waits for the menu to close.
+        if isTrackingMenu() {
+            heldAlerts += snapshot.alertErrors
+        } else {
+            apply(snapshot)
+            refreshBindingState(snapshot.stats)
+        }
         refreshSleepAssertion(torrents: snapshot.torrents)
     }
 
@@ -357,10 +363,12 @@ extension TorrentEngine {
         // Every asynchronous error collected between two polls: the bridge used
         // to keep a single slot, so with several torrents failing in the same
         // window only the last message reached the user.
-        let alertMessages =
+        let current =
             snapshot.alertErrors.isEmpty
             ? (snapshot.alertError.isEmpty ? [] : [snapshot.alertError])
             : snapshot.alertErrors
+        let alertMessages = heldAlerts + current.filter { !heldAlerts.contains($0) }
+        heldAlerts = []
         var unseenAlerts: [String] = []
         for raw in alertMessages {
             let message = localizedError(raw)
@@ -688,7 +696,7 @@ extension TorrentEngine {
     }
 
     func applyDetail(_ decoded: TorrentDetail?, id: String, generation: Int? = nil, requestID: Int? = nil) {
-        guard selectedID == id else { return }
+        guard selectedID == id, !isTrackingMenu() else { return }
         if let generation, generation != sessionGeneration {
             return
         }

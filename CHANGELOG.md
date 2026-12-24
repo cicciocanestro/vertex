@@ -17,6 +17,7 @@
 - While the network is blocked, torrents and the status bar now say so instead of showing "Download".
 - Fixed: a torrent you resumed past the seed ratio was paused again at the next launch.
 - Fixed: two magnet links pasted together became a single torrent.
+- Fixed: menus flickered while data was coming in, so a submenu was hard to click.
 - Fixed: after a restart the queue followed an arbitrary order instead of the one you added.
 
 ### Italiano
@@ -34,6 +35,7 @@
 - Con la rete bloccata, i torrent e la barra di stato ora lo dicono invece di mostrare "Download".
 - Corretto: un torrent ripreso oltre il rapporto di seed tornava in pausa all'avvio successivo.
 - Corretto: due link magnet incollati insieme diventavano un solo torrent.
+- Corretto: con dati in arrivo i menu lampeggiavano e un sottomenu era difficile da cliccare.
 - Corretto: dopo il riavvio la coda seguiva un ordine casuale invece di quello di aggiunta.
 
 ## [2.0.2] — 2026-12-22

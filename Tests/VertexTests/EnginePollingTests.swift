@@ -12,6 +12,27 @@
         static func runAll() {
             print("\n\u{001B}[1m[Suite: EnginePollingTests]\u{001B}[0m")
 
+            TestRunner.run("Engine: con un menu aperto la finestra non si aggiorna e gli avvisi non si perdono") {
+                let workspace = try IntegrationWorkspace()
+                let engine = try makeEngine(in: workspace, name: "menu-tracking")
+                defer { shutdown(engine) }
+                let torrent = Torrent.test(id: "menu", name: "menu")
+
+                try onMain {
+                    engine.isTrackingMenu = { true }
+                    engine.finishPoll(
+                        VertexSnapshot.test(torrents: [torrent], alertErrors: ["Permission denied"]),
+                        generation: engine.sessionGeneration)
+                    try TestRunner.assertTrue(engine.torrents.isEmpty, "Niente pubblicazioni a menu aperto")
+                    try TestRunner.assertNil(engine.toast)
+
+                    engine.isTrackingMenu = { false }
+                    engine.finishPoll(VertexSnapshot.test(torrents: [torrent]), generation: engine.sessionGeneration)
+                    try TestRunner.assertEqual(engine.torrents.map(\.id), ["menu"])
+                    try TestRunner.assertEqual(engine.toast?.text, engine.localizedError("Permission denied"))
+                }
+            }
+
             TestRunner.run("Sonda proxy TCP: host, porta e binding locale") {
                 // A real loopback listener: the probe must open a socket, not be
                 // satisfied by a mock.

@@ -27,6 +27,13 @@ package final class TorrentEngine: ObservableObject {
     /// Idle-sleep activity held while downloading (see `TorrentEngine+Sleep`).
     var sleepActivity: NSObjectProtocol?
     var lastReceivedData: [String: Date] = [:]
+    /// True while a menu of the window is open. Publishing then rebuilds it under
+    /// the pointer and its submenus flicker. The menu bar menu updates itself.
+    var isTrackingMenu: () -> Bool = {
+        RunLoop.main.currentMode == .eventTracking && !MenuBarController.shared.isMenuOpen
+    }
+    /// Errors drained by polls that were not applied because of an open menu.
+    var heldAlerts: [String] = []
     var beginSleepActivity: () -> NSObjectProtocol = {
         ProcessInfo.processInfo.beginActivity(
             options: .idleSystemSleepDisabled,

@@ -460,7 +460,7 @@ impone una soglia di copertura (70% delle regioni, alzata man mano che la suite 
 esegue la suite sotto ThreadSanitizer e AddressSanitizer e fa fuzzing di escaping JSON e
 validazione UTF-8 dello snapshot su ogni build non di release. Un job di compatibilità, non
 bloccante, esegue la suite sulle immagini runner macOS 26 e macOS 27 e vi avvia la DMG
-compilata su macOS 15. La suite (232 test) copre
+compilata su macOS 15. La suite (233 test) copre
 formattatori, decodifica snapshot JSON, modelli, preferenze, lo storage della password
 SOCKS5 (sia Portachiavi sia backend file `0600`, contro un Portachiavi finto), isolamento
 nel Cestino della Watch Folder, controller menu bar, limiti di velocità ridotta, limiti di
