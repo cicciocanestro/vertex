@@ -472,9 +472,18 @@ extension SettingsSheet {
                 Text(LF("Versione %@ (build %@)", AppInfo.version, AppInfo.build))
                     .font(Typography.microText)
                     .foregroundStyle(palette.tertiary)
+                Text(L("Gli aggiornamenti si aprono nel browser, fuori dal proxy e dall'interfaccia scelti in Vertex"))
+                    .font(Typography.microText)
+                    .foregroundStyle(palette.tertiary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             Spacer(minLength: 8)
+
+            Button(L("Controlla aggiornamenti…")) {
+                if let url = AppInfo.releasesURL { NSWorkspace.shared.open(url) }
+            }
+            .buttonStyle(SmallButtonStyle())
         }
         .padding(.vertical, 8)
     }

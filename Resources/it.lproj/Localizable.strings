@@ -497,3 +497,5 @@
 "Magnet non aggiunti: %ld di %ld" = "Magnet non aggiunti: %ld di %ld";
 "Riga non valida: %@" = "Riga non valida: %@";
 "Aggiungi %ld magnet" = "Aggiungi %ld magnet";
+"Controlla aggiornamenti…" = "Controlla aggiornamenti…";
+"Gli aggiornamenti si aprono nel browser, fuori dal proxy e dall'interfaccia scelti in Vertex" = "Gli aggiornamenti si aprono nel browser, fuori dal proxy e dall'interfaccia scelti in Vertex";

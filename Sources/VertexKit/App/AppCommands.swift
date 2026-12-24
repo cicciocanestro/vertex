@@ -172,6 +172,9 @@ package struct AppCommands: Commands {
             Button(L("Informazioni su Vertex")) {
                 NSApp.orderFrontStandardAboutPanel(nil)
             }
+            Button(L("Controlla aggiornamenti…")) {
+                if let url = AppInfo.releasesURL { NSWorkspace.shared.open(url) }
+            }
 
             Button(L("Licenze open source")) {
                 openLicenses()
