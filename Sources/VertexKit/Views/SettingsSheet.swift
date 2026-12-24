@@ -19,6 +19,7 @@ struct SettingsSheet: View {
     @AppStorage(PrefKey.maxActiveTorrents) var maxActiveTorrents = PrefDefault.maxActiveTorrents
     @AppStorage(PrefKey.connectionsLimit) var connectionsLimit = PrefDefault.connectionsLimit
     @AppStorage(PrefKey.bindAddress) var bindAddress = PrefDefault.bindAddress
+    @AppStorage(PrefKey.bindInterfaceName) var bindInterfaceName = PrefDefault.bindInterfaceName
     @AppStorage(PrefKey.dhtEnabled) var dhtEnabled = PrefDefault.dhtEnabled
     @AppStorage(PrefKey.pexEnabled) var pexEnabled = PrefDefault.pexEnabled
     @AppStorage(PrefKey.lsdEnabled) var lsdEnabled = PrefDefault.lsdEnabled

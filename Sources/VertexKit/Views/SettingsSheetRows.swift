@@ -140,6 +140,7 @@ extension SettingsSheet {
 
             Menu {
                 Button {
+                    bindInterfaceName = ""
                     bindAddress = ""
                 } label: {
                     if bindAddress.isEmpty {
@@ -153,6 +154,7 @@ extension SettingsSheet {
                     Divider()
                     ForEach(interfaces.value) { interface in
                         Button {
+                            bindInterfaceName = interface.name
                             bindAddress = interface.address
                         } label: {
                             if bindAddress == interface.address {

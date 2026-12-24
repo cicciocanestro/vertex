@@ -278,7 +278,7 @@
 "Il traffico esce solo da questo indirizzo" = "Traffic leaves only through this address";
 "Automatica" = "Automatic";
 "%@ (non disponibile)" = "%@ (unavailable)";
-"Con un indirizzo associato Vertex rifiuta il traffico sulle altre interfacce. Se l'indirizzo sparisce, per esempio perché il tunnel è spento, la porta non viene aperta." = "With a bound address Vertex rejects traffic on the other interfaces. If the address disappears, for example because the tunnel is down, the port is not opened.";
+"Con un indirizzo associato Vertex rifiuta il traffico sulle altre interfacce. Se l'indirizzo sparisce, per esempio perché il tunnel è spento, la sessione si ferma finché non torna." = "With a bound address Vertex rejects traffic on the other interfaces. If the address disappears, for example because the tunnel is off, the session stops until it returns.";
 "Indirizzo associato" = "Bound address";
 "solo questa interfaccia" = "this interface only";
 "Ascolto non disponibile" = "Listening unavailable";
@@ -513,3 +513,5 @@
 "Peer connessi contemporaneamente, tutti i torrent" = "Simultaneous peer connections across all torrents";
 "peer" = "peers";
 "Inserisci un valore tra 1 e %ld." = "Enter a value between 1 and %ld.";
+"L'interfaccia associata ha un nuovo indirizzo" = "The bound interface has a new address";
+"Usa questo indirizzo" = "Use this address";

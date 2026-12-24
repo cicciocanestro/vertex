@@ -361,6 +361,7 @@ package struct ToastMessage: Identifiable, Equatable {
     package enum Action: Equatable {
         case reveal(path: String)
         case openFolder(path: String)
+        case rebind(name: String, address: String)
     }
 
     package let id: UUID

@@ -54,6 +54,7 @@ struct NetworkDiagnosticsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 15) {
                     checklistCard(palette)
+                    BindCandidateBanner(engine: engine, palette: palette)
                     statusGrid(palette)
                     proxyCard(palette)
                     listenErrorCard(palette)

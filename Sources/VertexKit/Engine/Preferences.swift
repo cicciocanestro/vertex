@@ -13,6 +13,8 @@ package enum PrefKey {
     /// default is unreachable, so it must be tunable.
     package static let connectionsLimit = "connectionsLimit"
     package static let bindAddress = "bindAddress"
+    /// Interface that carried `bindAddress`, used to propose its new address.
+    package static let bindInterfaceName = "bindInterfaceName"
     package static let dhtEnabled = "dhtEnabled"
     package static let pexEnabled = "pexEnabled"
     package static let lsdEnabled = "lsdEnabled"
@@ -502,6 +504,7 @@ package enum PrefDefault {
     /// Empty means every interface. Otherwise a literal IPv4 address, usually
     /// the tunnel address, so the client only exchanges traffic through it.
     package static let bindAddress = ""
+    package static let bindInterfaceName = ""
     package static let dhtEnabled = true
     package static let pexEnabled = true
     package static let lsdEnabled = true
@@ -542,6 +545,7 @@ package enum PrefDefault {
             PrefKey.maxActiveTorrents: maxActiveTorrents,
             PrefKey.connectionsLimit: connectionsLimit,
             PrefKey.bindAddress: bindAddress,
+            PrefKey.bindInterfaceName: bindInterfaceName,
             PrefKey.dhtEnabled: dhtEnabled,
             PrefKey.pexEnabled: pexEnabled,
             PrefKey.lsdEnabled: lsdEnabled,

@@ -19,6 +19,12 @@ package final class TorrentEngine: ObservableObject {
     }
 
     @Published var toast: ToastMessage?
+    /// New address proposed for a binding whose own address is gone.
+    @Published var bindCandidate: NetworkInterface?
+    var announcedBindCandidate: NetworkInterface?
+    var isBindScanInFlight = false
+    var lastBindScan: Date?
+    var interfaceScanner: @Sendable () -> [NetworkInterface] = { LocalNetwork.ipv4Interfaces() }
     @Published var isReady = false
     /// Readiness exposed to the `Vertex` executable target (AppDelegate waits
     /// for the session before consuming files opened from Finder).

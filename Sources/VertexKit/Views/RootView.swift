@@ -665,6 +665,10 @@ package struct RootView: View {
             NSWorkspace.shared.open(URL(fileURLWithPath: path))
             return
         }
+        if case .rebind(let name, let address) = action {
+            engine.rebind(to: NetworkInterface(name: name, address: address))
+            return
+        }
         guard case .reveal(let path) = action else { return }
         DispatchQueue.global(qos: .userInitiated).async {
             let exists = FileManager.default.fileExists(atPath: path)
@@ -675,7 +679,7 @@ package struct RootView: View {
                     NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
                 case .revealParent(let path):
                     NSWorkspace.shared.open(URL(fileURLWithPath: path).deletingLastPathComponent())
-                case .openFolder:
+                case .openFolder, .rebind:
                     break
                 }
             }

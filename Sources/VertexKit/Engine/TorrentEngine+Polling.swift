@@ -160,6 +160,7 @@ extension TorrentEngine {
         }
 
         apply(snapshot)
+        refreshBindingState(snapshot.stats)
     }
 
     /// Code-first classification: the fail-closed configuration errors carry

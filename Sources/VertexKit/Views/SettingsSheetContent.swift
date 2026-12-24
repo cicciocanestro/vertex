@@ -402,10 +402,12 @@ extension SettingsSheet {
             }
             .disabled(engine.isRestartingSession)
 
+            BindCandidateBanner(engine: engine, palette: palette)
+
             if !bindAddress.isEmpty {
                 Text(
                     L(
-                        "Con un indirizzo associato Vertex rifiuta il traffico sulle altre interfacce. Se l'indirizzo sparisce, per esempio perché il tunnel è spento, la porta non viene aperta."
+                        "Con un indirizzo associato Vertex rifiuta il traffico sulle altre interfacce. Se l'indirizzo sparisce, per esempio perché il tunnel è spento, la sessione si ferma finché non torna."
                     )
                 )
                 .font(Typography.captionTinyNarrowText)

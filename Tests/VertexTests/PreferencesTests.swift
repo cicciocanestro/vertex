@@ -123,6 +123,7 @@ enum PreferencesTests {
                 PrefKey.maxActiveTorrents,
                 PrefKey.connectionsLimit,
                 PrefKey.bindAddress,
+                PrefKey.bindInterfaceName,
                 PrefKey.dhtEnabled,
                 PrefKey.pexEnabled,
                 PrefKey.lsdEnabled,

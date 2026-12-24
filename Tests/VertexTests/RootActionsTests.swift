@@ -330,6 +330,11 @@
                 RootActionFactory.toastActionRoute(.openFolder(path: "/tmp"), pathExists: { _ in true }),
                 .openFolder("/tmp")
             )
+            try TestRunner.assertEqual(
+                RootActionFactory.toastActionRoute(
+                    .rebind(name: "utun5", address: "10.9.0.3"), pathExists: { _ in false }),
+                .rebind(name: "utun5", address: "10.9.0.3")
+            )
 
             try TestRunner.assertEqual(InspectorResize.clamped(100), 320)
             try TestRunner.assertEqual(InspectorResize.clamped(900), 520)

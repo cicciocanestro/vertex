@@ -2,7 +2,7 @@ import Darwin
 import Foundation
 
 /// A local IPv4 address that the engine can be pinned to.
-struct NetworkInterface: Identifiable, Hashable {
+struct NetworkInterface: Identifiable, Hashable, Sendable {
     let name: String
     let address: String
 
@@ -108,6 +108,28 @@ enum LocalNetwork {
             if $0.name != $1.name { return $0.name < $1.name }
             return $0.address < $1.address
         }
+    }
+
+    private static func isTunnel(_ name: String) -> Bool {
+        ["utun", "ipsec", "ppp"].contains { name.hasPrefix($0) }
+    }
+
+    /// Where a binding whose address is gone could move to: a VPN that
+    /// reconnects often comes back with another address, or on another
+    /// tunnel. These are only proposals for the user: nothing rebinds by
+    /// itself. A tunnel binding is never offered a physical interface, and
+    /// without the remembered name nothing is offered at all.
+    static func rebindCandidates(
+        missing address: String,
+        interfaceName: String,
+        interfaces: [NetworkInterface]
+    ) -> [NetworkInterface] {
+        guard !address.isEmpty, !interfaceName.isEmpty,
+            !interfaces.contains(where: { $0.address == address })
+        else { return [] }
+        let same = interfaces.filter { $0.name == interfaceName }
+        guard isTunnel(interfaceName) else { return same }
+        return same + interfaces.filter { $0.name != interfaceName && isTunnel($0.name) }
     }
 
     static func primaryIPv4Address() -> String? {

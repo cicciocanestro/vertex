@@ -179,6 +179,7 @@ enum ToastActionRoute: Equatable {
     case revealExisting(String)
     case revealParent(String)
     case openFolder(String)
+    case rebind(name: String, address: String)
 }
 
 extension RootActionFactory {
@@ -191,6 +192,8 @@ extension RootActionFactory {
             return pathExists(path) ? .revealExisting(path) : .revealParent(path)
         case .openFolder(let path):
             return .openFolder(path)
+        case .rebind(let name, let address):
+            return .rebind(name: name, address: address)
         }
     }
 }

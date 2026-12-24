@@ -318,6 +318,55 @@
                 )
             }
 
+            TestRunner.run("Binding: candidati per un indirizzo sparito") {
+                let en0 = NetworkInterface(name: "en0", address: "192.168.1.5")
+                let utun3 = NetworkInterface(name: "utun3", address: "10.8.0.7")
+                let utun5 = NetworkInterface(name: "utun5", address: "10.9.0.3")
+                let all = [en0, utun5, utun3]
+                func candidates(_ address: String, _ name: String) -> [NetworkInterface] {
+                    LocalNetwork.rebindCandidates(missing: address, interfaceName: name, interfaces: all)
+                }
+                try TestRunner.assertEqual(
+                    candidates("10.8.0.2", "utun3"), [utun3, utun5], "Prima la stessa interfaccia, mai en0")
+                try TestRunner.assertEqual(candidates("10.8.0.2", "utun9"), [utun5, utun3])
+                try TestRunner.assertEqual(candidates("192.168.1.9", "en0"), [en0])
+                try TestRunner.assertEqual(candidates("192.168.1.9", "en7"), [])
+                try TestRunner.assertEqual(candidates("10.8.0.2", ""), [], "Senza nome non si propone nulla")
+                try TestRunner.assertEqual(candidates("10.9.0.3", "utun5"), [], "Indirizzo ancora presente")
+            }
+
+            TestRunner.run("Engine: propone il nuovo indirizzo e non lo cambia da solo") {
+                let workspace = try IntegrationWorkspace()
+                let defaults = Preferences.userDefaults
+                defaults.set("203.0.113.9", forKey: PrefKey.bindAddress)
+                defaults.set("utun3", forKey: PrefKey.bindInterfaceName)
+                defer {
+                    defaults.removeObject(forKey: PrefKey.bindAddress)
+                    defaults.removeObject(forKey: PrefKey.bindInterfaceName)
+                }
+                let bound = SessionConfiguration(
+                    downloadPath: try workspace.directory("rebind-download").path,
+                    resumePath: try workspace.directory("rebind-resume").path,
+                    port: Int32(try TestsSupport.freeTCPPort()),
+                    bindAddress: "203.0.113.9"
+                )
+                let engine = onMain { TorrentEngine(configuration: bound) }
+                defer { shutdown(engine) }
+                let proposal = NetworkInterface(name: "utun5", address: "10.9.0.3")
+                onMain { engine.interfaceScanner = { [proposal] } }
+
+                try waitFor(engine) { engine.bindCandidate == proposal }
+                try TestRunner.assertEqual(defaults.string(forKey: PrefKey.bindAddress), "203.0.113.9")
+                try TestRunner.assertEqual(
+                    onMain { engine.toast?.action },
+                    .rebind(name: "utun5", address: "10.9.0.3"))
+
+                onMain { engine.rebind(to: proposal) }
+                try TestRunner.assertEqual(defaults.string(forKey: PrefKey.bindAddress), "10.9.0.3")
+                try TestRunner.assertEqual(defaults.string(forKey: PrefKey.bindInterfaceName), "utun5")
+                try TestRunner.assertNil(onMain { engine.bindCandidate })
+            }
+
             TestRunner.run("Engine: guardie del dettaglio fuori selezione e richieste obsolete") {
                 let workspace = try IntegrationWorkspace()
                 let engine = try makeEngine(in: workspace, name: "detail-guards")
