@@ -2,6 +2,11 @@
 
 using namespace vertex_bridge;
 
+namespace {
+// A .torrent file held in memory (preview and add).
+constexpr int max_torrent_buffer = 10 * 1024 * 1024;
+} // namespace
+
 extern "C" {
 
 char* vt_magnet_uri(vt_session* session, const char* torrent_id_value)
@@ -177,6 +182,60 @@ int vt_add_torrent_buffer(vt_session* session,
                           int paused,
                           int sequential)
 {
+    return vt_add_torrent_buffer_prioritized(
+        session, data, length, save_path, paused, sequential, nullptr, 0);
+}
+
+char* vt_torrent_buffer_info_json(const char* data, int length)
+{
+    if (!data || length <= 0 || length > max_torrent_buffer)
+        return nullptr;
+
+    try
+    {
+        lt::error_code ec;
+        auto const params = lt::load_torrent_buffer(
+            lt::span<char const>(data, length), ec, lt::load_torrent_limits{});
+        if (ec || !params.ti)
+            return nullptr;
+
+        auto const& storage = params.ti->layout();
+        std::ostringstream out;
+        out.imbue(std::locale::classic());
+        out << "{\"name\":\"" << json_escape(params.ti->name()) << "\",";
+        out << "\"file_count\":" << storage.num_files() << ",\"files\":[";
+        bool first = true;
+        for (int i = 0; i < storage.num_files(); ++i)
+        {
+            auto const index = lt::file_index_t(i);
+            if (storage.pad_file_at(index))
+                continue;
+            if (!first)
+                out << ",";
+            first = false;
+            out << "{\"index\":" << i << ",";
+            out << "\"path\":\"" << json_escape(storage.file_path(index)) << "\",";
+            out << "\"size\":" << storage.file_size(index) << "}";
+        }
+        out << "]}";
+        auto const text = out.str();
+        return ::strdup(text.c_str());
+    }
+    catch (...)
+    {
+        return nullptr;
+    }
+}
+
+int vt_add_torrent_buffer_prioritized(vt_session* session,
+                                      const char* data,
+                                      int length,
+                                      const char* save_path,
+                                      int paused,
+                                      int sequential,
+                                      const int* priorities,
+                                      int priority_count)
+{
     if (!session)
         return -1;
     VT_LOCK_SESSION(session);
@@ -185,8 +244,7 @@ int vt_add_torrent_buffer(vt_session* session,
         set_last_error(session, VT_ERR_INVALID_PARAMS, "Parametri non validi");
         return -1;
     }
-    constexpr int MAX_TORRENT_FILE = 10 * 1024 * 1024;
-    if (length > MAX_TORRENT_FILE)
+    if (length > max_torrent_buffer)
     {
         set_last_error(session, VT_ERR_TORRENT_FILE_TOO_LARGE, "Torrent file exceeds maximum size");
         return -1;
@@ -201,6 +259,26 @@ int vt_add_torrent_buffer(vt_session* session,
         {
             set_last_error(session, VT_ERR_NONE, ec.message());
             return -1;
+        }
+
+        // Priorities are part of the add, so a skipped file is never started.
+        if (priorities)
+        {
+            if (!params.ti || priority_count != params.ti->layout().num_files())
+            {
+                set_last_error(session, VT_ERR_INVALID_PARAMS, "Parametri non validi");
+                return -1;
+            }
+            params.file_priorities.clear();
+            for (int i = 0; i < priority_count; ++i)
+            {
+                if (priorities[i] < 0 || priorities[i] > 7)
+                {
+                    set_last_error(session, VT_ERR_INVALID_PARAMS, "Parametri non validi");
+                    return -1;
+                }
+                params.file_priorities.emplace_back(std::uint8_t(priorities[i]));
+            }
         }
 
         return add_torrent_common(session, params, save_path, paused, sequential);

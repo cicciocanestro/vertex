@@ -34,6 +34,10 @@ enum TorrentIntegrationTests {
             try filePriority()
         }
 
+        TestRunner.run("Aggiunta con scelta dei file: anteprima e file esclusi") {
+            try addWithSelectedFiles()
+        }
+
         TestRunner.run("Rimozione: i file restano e libtorrent conferma di averli chiusi") {
             try removeAndDeleteFiles()
         }
@@ -364,6 +368,68 @@ enum TorrentIntegrationTests {
             let size = (attributes?[.size] as? NSNumber)?.intValue ?? 0
             try TestRunner.assertEqual(size, 0, "Il file con priorità 0 è stato scritto")
         }
+    }
+
+    private static func addWithSelectedFiles() throws {
+        let workspace = try IntegrationWorkspace()
+        defer { workspace.cleanup() }
+
+        // The preview lists the real files only, whatever padding v2 adds.
+        for fixture in [IntegrationFixture.v1, .v2] {
+            let preview = try TestRunner.assertNotNil(TorrentPreview.load(fixture.torrentURL), "anteprima")
+            try TestRunner.assertEqual(preview.name, fixture.rootName)
+            try TestRunner.assertEqual(
+                preview.files.map(\.path), fixture.files.map { "\(fixture.rootName)/\($0.path)" })
+            try TestRunner.assertEqual(preview.files.map(\.size), fixture.files.map { Int64($0.size) })
+            try TestRunner.assertTrue(preview.priorities(excluding: []) == nil)
+        }
+        try TestRunner.assertTrue(TorrentPreview.parse(Data("no".utf8)) == nil)
+        try TestRunner.assertTrue(availableCapacity(at: workspace.root.path + "/manca") ?? 0 > 0)
+
+        let fixture = IntegrationFixture.v1
+        let preview = try TestRunner.assertNotNil(TorrentPreview.load(fixture.torrentURL), "anteprima")
+        let excluded: Set<Int> = [preview.files[1].index]
+        try TestRunner.assertEqual(preview.selectedSize(excluding: excluded), 32_768)
+
+        let seed = try IntegrationSwarm.makeSeed(fixture, workspace: workspace)
+        defer { seed.session.close() }
+        let download = try workspace.directory("picked")
+        let resume = try workspace.directory("picked-resume")
+        let session = try BridgeSession(
+            downloadDirectory: download, resumeDirectory: resume, port: try TestsSupport.freeTCPPort())
+        defer { session.close() }
+
+        func add(_ priorities: [Int32]) -> Int32 {
+            preview.data.withUnsafeBytes { buffer in
+                download.path.withCString { path in
+                    priorities.withUnsafeBufferPointer { values in
+                        vt_add_torrent_buffer_prioritized(
+                            session.pointer, buffer.baseAddress!.assumingMemoryBound(to: CChar.self),
+                            Int32(buffer.count), path, 0, 0, values.baseAddress, Int32(values.count))
+                    }
+                }
+            }
+        }
+        try TestRunner.assertEqual(add([0]), -1, "Numero di priorità errato")
+        try TestRunner.assertEqual(add([4, 9]), -1, "Priorità fuori intervallo")
+        try TestRunner.assertTrue(try session.snapshot().torrents.isEmpty)
+
+        let priorities = try TestRunner.assertNotNil(preview.priorities(excluding: excluded), "priorità")
+        try TestRunner.assertEqual(add(priorities), 0)
+        let torrent = try session.waitForTorrent(fixture.rootName)
+        try session.addPeer(torrentID: torrent.id, port: seed.port)
+        try IntegrationSwarm.waitForCompletion(session, name: fixture.rootName)
+        try waitForFilesWritten(fixture, in: download, paths: ["data.bin"])
+        try TestRunner.assertFalse(
+            FileManager.default.fileExists(atPath: fixture.downloadedURL(in: download, path: "second.bin").path),
+            "Il file escluso non deve essere creato")
+
+        session.close()
+        let restarted = try BridgeSession(
+            downloadDirectory: download, resumeDirectory: resume, port: try TestsSupport.freeTCPPort())
+        defer { restarted.close() }
+        _ = try restarted.waitForTorrent(fixture.rootName)
+        try TestRunner.assertEqual(try restarted.detail(torrentID: torrent.id).files.map(\.priority), [4, 0])
     }
 
     private static func removeAndDeleteFiles() throws {

@@ -37,6 +37,10 @@ struct AddTorrentSheet: View {
     @StateObject private var magnet = UIState("")
     @StateObject private var fileURL = UIState<URL?>(nil)
     @StateObject private var selectedFileSize = UIState<Int64?>(nil)
+    @StateObject private var preview = UIState<TorrentPreview?>(nil)
+    @StateObject private var isReadingFile = UIState(false)
+    @StateObject private var excludedFiles = UIState<Set<Int>>([])
+    @StateObject private var freeSpace = UIState<Int64?>(nil)
     @StateObject private var isSubmitting = UIState(false)
     @StateObject private var errorMessage = UIState<String?>(nil)
     @StateObject private var dropTargeted = UIState(false)
@@ -67,6 +71,11 @@ struct AddTorrentSheet: View {
             VStack(spacing: 15) {
                 modePicker(palette)
                 inputContent(palette)
+                if mode.value == .file, let preview = preview.value {
+                    TorrentFileList(
+                        preview: preview, excluded: $excludedFiles.value, freeSpace: freeSpace.value,
+                        palette: palette)
+                }
                 destinationRow(palette)
                 toggles(palette)
 
@@ -138,6 +147,7 @@ struct AddTorrentSheet: View {
             handleDrop(providers)
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: dropTargeted.value)
+        .onChange(of: downloadPath.value) { refreshFreeSpace() }
         .onAppear {
             if mode.value == .magnet {
                 DispatchQueue.main.async {
@@ -365,7 +375,9 @@ struct AddTorrentSheet: View {
             let value = magnet.value.trimmingCharacters(in: .whitespacesAndNewlines)
             return TorrentInput.isMagnet(value)
         case .file:
-            return fileURL.value != nil
+            guard fileURL.value != nil, !isReadingFile.value else { return false }
+            guard let preview = preview.value else { return true }
+            return excludedFiles.value.count < preview.files.count
         }
     }
 
@@ -385,8 +397,20 @@ struct AddTorrentSheet: View {
         case .file:
             guard let url = fileURL.value else { return }
             isSubmitting.value = true
-            engine.addTorrentFile(
-                url,
+            guard let preview = preview.value else {
+                // Unreadable as a torrent: let the engine say why.
+                engine.addTorrentFile(
+                    url,
+                    destination: downloadPath.value,
+                    startPaused: startPaused.value,
+                    sequential: sequential.value,
+                    completion: finishAdd
+                )
+                return
+            }
+            engine.addTorrent(
+                preview,
+                excluding: excludedFiles.value,
                 destination: downloadPath.value,
                 startPaused: startPaused.value,
                 sequential: sequential.value,
@@ -423,6 +447,21 @@ struct AddTorrentSheet: View {
         fileURL.value = url
         selectedFileSize.value = nil
         errorMessage.value = nil
+        preview.value = nil
+        excludedFiles.value = []
+        isReadingFile.value = true
+        let previewState = preview
+        let readingState = isReadingFile
+        let pickedState = fileURL
+        Task.detached(priority: .userInitiated) {
+            let loaded = TorrentPreview.load(url)
+            await MainActor.run {
+                guard pickedState.value == url else { return }
+                previewState.value = loaded
+                readingState.value = false
+            }
+        }
+        refreshFreeSpace()
         let targetState = selectedFileSize
         let selectedURL = url
         let fileURLState = fileURL
@@ -431,6 +470,20 @@ struct AddTorrentSheet: View {
             await MainActor.run {
                 if fileURLState.value == selectedURL {
                     targetState.value = size
+                }
+            }
+        }
+    }
+
+    private func refreshFreeSpace() {
+        let path = downloadPath.value
+        let pathState = downloadPath
+        let spaceState = freeSpace
+        Task.detached(priority: .utility) {
+            let space = availableCapacity(at: Preferences.resolvedDownloadPath(path))
+            await MainActor.run {
+                if pathState.value == path {
+                    spaceState.value = space
                 }
             }
         }

@@ -490,3 +490,6 @@
 "Alcuni file non sono stati spostati nel Cestino" = "Alcuni file non sono stati spostati nel Cestino";
 "Torrent rimosso, file nel Cestino" = "Torrent rimosso, file nel Cestino";
 "%ld torrent rimossi, file nel Cestino" = "%ld torrent rimossi, file nel Cestino";
+"%ld di %ld file · %@" = "%ld di %ld file · %@";
+"Spazio insufficiente: servono %@, liberi %@" = "Spazio insufficiente: servono %@, liberi %@";
+"Spazio libero: %@" = "Spazio libero: %@";

@@ -115,8 +115,50 @@ extension TorrentEngine {
         completion: (@MainActor (String?) -> Void)? = nil
     ) -> String? {
         let filePath = url.path
-        let detail = url.deletingPathExtension().lastPathComponent
+        return submitTorrent(
+            detail: url.deletingPathExtension().lastPathComponent,
+            destination: destination,
+            completion: completion
+        ) { session, path in
+            filePath.withCString { filePointer in
+                vt_add_torrent_file(session, filePointer, path, startPaused ? 1 : 0, sequential ? 1 : 0)
+            }
+        }
+    }
 
+    /// Adds the bytes the add sheet previewed, skipping the excluded files.
+    @discardableResult
+    func addTorrent(
+        _ preview: TorrentPreview,
+        excluding excluded: Set<Int>,
+        destination: String?,
+        startPaused: Bool,
+        sequential: Bool,
+        completion: (@MainActor (String?) -> Void)? = nil
+    ) -> String? {
+        let data = preview.data
+        let priorities = preview.priorities(excluding: excluded)
+        return submitTorrent(detail: preview.name, destination: destination, completion: completion) {
+            session, path in
+            data.withUnsafeBytes { buffer in
+                guard let base = buffer.baseAddress else { return -1 }
+                func add(_ values: UnsafePointer<Int32>?, _ count: Int) -> Int32 {
+                    vt_add_torrent_buffer_prioritized(
+                        session, base.assumingMemoryBound(to: CChar.self), Int32(buffer.count), path,
+                        startPaused ? 1 : 0, sequential ? 1 : 0, values, Int32(count))
+                }
+                guard let priorities else { return add(nil, 0) }
+                return priorities.withUnsafeBufferPointer { add($0.baseAddress, $0.count) }
+            }
+        }
+    }
+
+    private func submitTorrent(
+        detail: String,
+        destination: String?,
+        completion: (@MainActor (String?) -> Void)?,
+        operation: @escaping @Sendable (OpaquePointer, UnsafePointer<CChar>) -> Int32
+    ) -> String? {
         guard !isShuttingDown, hasSession else {
             let message = L("Motore non disponibile.")
             completion?(message)
@@ -149,17 +191,7 @@ extension TorrentEngine {
             }
 
             let outcome = await self.sessionController.perform { session in
-                filePath.withCString { filePointer in
-                    path.withCString { pathPointer in
-                        vt_add_torrent_file(
-                            session,
-                            filePointer,
-                            pathPointer,
-                            startPaused ? 1 : 0,
-                            sequential ? 1 : 0
-                        )
-                    }
-                }
+                path.withCString { operation(session, $0) }
             }
 
             guard !self.isShuttingDown, self.sessionGeneration == generation else {

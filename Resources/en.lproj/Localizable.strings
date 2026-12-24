@@ -521,3 +521,6 @@
 "Alcuni file non sono stati spostati nel Cestino" = "Some files were not moved to the Trash";
 "Torrent rimosso, file nel Cestino" = "Torrent removed, files in the Trash";
 "%ld torrent rimossi, file nel Cestino" = "%ld torrents removed, files in the Trash";
+"%ld di %ld file · %@" = "%ld of %ld files · %@";
+"Spazio insufficiente: servono %@, liberi %@" = "Not enough space: %@ needed, %@ free";
+"Spazio libero: %@" = "Free space: %@";

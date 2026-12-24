@@ -119,6 +119,21 @@ int vt_add_torrent_buffer(vt_session* session,
 /* Connect an already-added torrent to an explicit peer. This is used by the
    deterministic loopback integration tests and can also be useful for
    diagnostics; it does not enable any external discovery service. */
+/* Name and files of a .torrent held in memory, without adding it:
+   {"name", "file_count", "files":[{"index","path","size"}]}. Padding files are
+   left out, so file_count may exceed the listed files. NULL if it cannot be
+   parsed. */
+char* vt_torrent_buffer_info_json(const char* data, int length);
+/* vt_add_torrent_buffer with one priority (0 = skip, 4 = normal, 7 = high) for
+   each of the file_count files. A NULL array keeps the torrent's defaults. */
+int vt_add_torrent_buffer_prioritized(vt_session* session,
+                                      const char* data,
+                                      int length,
+                                      const char* save_path,
+                                      int paused,
+                                      int sequential,
+                                      const int* priorities,
+                                      int priority_count);
 int vt_add_peer(vt_session* session,
                 const char* torrent_id,
                 const char* host,
