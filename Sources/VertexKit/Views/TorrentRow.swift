@@ -254,7 +254,7 @@ struct TorrentRow: View {
                 }
 
                 HStack(spacing: 6) {
-                    phasePill(palette)
+                    PhasePill(torrent: torrent, networkBlocked: engine.stats.isNetworkBlocked, palette: palette)
 
                     let details = metaDetails
                     if !details.isEmpty {
@@ -560,33 +560,6 @@ struct TorrentRow: View {
             return "\(status) · \(Fmt.percent(torrent.displayProgress))"
         }
         return status
-    }
-
-    private func phasePill(_ palette: Palette) -> some View {
-        let held = torrent.phase.isHeld(networkBlocked: engine.stats.isNetworkBlocked)
-        let color = held ? palette.coralText : palette.phaseText(torrent.phase)
-
-        return Group {
-            if torrent.phase == .completedPaused {
-                HStack(spacing: 3) {
-                    Text(L("Completato"))
-                        .foregroundStyle(color)
-                    Text(L("· In pausa"))
-                        .foregroundStyle(palette.mutedText)
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text(torrent.phase.label))
-            } else {
-                Text(torrent.phase.statusLabel(networkBlocked: engine.stats.isNetworkBlocked))
-                    .foregroundStyle(color)
-            }
-        }
-        .font(Typography.microRoundedSemiboldText)
-        .padding(.horizontal, 5)
-        .padding(.vertical, 1.5)
-        // A 12% tint of the muted paused grey disappeared on the light card:
-        // paused rows use the neutral input fill instead.
-        .background(Capsule().fill(torrent.phase == .paused ? palette.input : color.opacity(0.12)))
     }
 
     /// Narrow layout: the pill carries the state, these are the remaining

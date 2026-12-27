@@ -181,7 +181,7 @@ struct InspectorView: View {
                     .truncationMode(.middle)
 
                 HStack(spacing: 6) {
-                    phasePill(palette)
+                    PhasePill(torrent: torrent, networkBlocked: engine.stats.isNetworkBlocked, palette: palette)
 
                     Text(shortHash)
                         .font(Typography.captionTinyMonoText)
@@ -192,31 +192,6 @@ struct InspectorView: View {
 
             Spacer(minLength: 0)
         }
-    }
-
-    func phasePill(_ palette: Palette) -> some View {
-        let held = torrent.phase.isHeld(networkBlocked: engine.stats.isNetworkBlocked)
-        let color = held ? palette.coralText : palette.phaseText(torrent.phase)
-
-        return Group {
-            if torrent.phase == .completedPaused {
-                HStack(spacing: 3) {
-                    Text(L("Completato"))
-                        .foregroundStyle(color)
-                    Text(L("· In pausa"))
-                        .foregroundStyle(palette.mutedText)
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text(torrent.phase.label))
-            } else {
-                Text(torrent.phase.statusLabel(networkBlocked: engine.stats.isNetworkBlocked))
-                    .foregroundStyle(color)
-            }
-        }
-        .font(Typography.microRoundedSemiboldText)
-        .padding(.horizontal, 5)
-        .padding(.vertical, 1.5)
-        .background(Capsule().fill(torrent.phase == .paused ? palette.input : color.opacity(0.12)))
     }
 
     func actions(_ palette: Palette) -> some View {

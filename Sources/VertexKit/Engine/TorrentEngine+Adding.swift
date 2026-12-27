@@ -123,77 +123,11 @@ extension TorrentEngine {
             return message
         }
 
-        guard !isShuttingDown, hasSession else {
-            let message = L("Motore non disponibile.")
-            completion?(message)
-            return message
+        return submitTorrent(destination: destination, completion: completion) { session, path in
+            trimmed.withCString { uriPointer in
+                vt_add_magnet(session, uriPointer, path, startPaused ? 1 : 0, sequential ? 1 : 0)
+            }
         }
-        let generation = sessionGeneration
-        let fallbackDestination = defaultDestinationFallback
-
-        Task { [weak self] in
-            let prepared = await Task.detached(priority: .userInitiated) {
-                Self.preparedDestination(destination, fallbackDownloadPath: fallbackDestination)
-            }.value
-            guard let self else {
-                // Always answer: a dropped completion leaves the caller waiting
-                // forever (the add sheet never closes).
-                completion?(L("Motore non disponibile."))
-                return
-            }
-            guard !self.isShuttingDown, self.sessionGeneration == generation else {
-                // Always answer: a dropped completion leaves the caller waiting
-                // forever (the add sheet never closes).
-                completion?(L("Motore non disponibile."))
-                return
-            }
-            guard let path = prepared.path else {
-                let message = prepared.error ?? L("Cartella di destinazione non valida.")
-                self.showToast(message, kind: .error)
-                completion?(message)
-                return
-            }
-
-            let outcome = await self.sessionController.perform { session in
-                trimmed.withCString { uriPointer in
-                    path.withCString { pathPointer in
-                        vt_add_magnet(
-                            session,
-                            uriPointer,
-                            pathPointer,
-                            startPaused ? 1 : 0,
-                            sequential ? 1 : 0
-                        )
-                    }
-                }
-            }
-
-            guard !self.isShuttingDown, self.sessionGeneration == generation else {
-                completion?(L("Motore non disponibile."))
-                return
-            }
-            if outcome.code != 0 {
-                let message = self.localizedError(
-                    outcome.error.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                        ? L("Errore sconosciuto.")
-                        : outcome.error
-                )
-                self.showToast(message, kind: .error)
-                completion?(message)
-                return
-            }
-
-            self.showToast(
-                L("Torrent aggiunto"),
-                kind: .success,
-                actionTitle: L("Apri cartella"),
-                action: .openFolder(path: path)
-            )
-            self.poll()
-            completion?(nil)
-        }
-
-        return nil
     }
 
     /// Adds a `.torrent` file. Same contract as `addMagnet`: validation errors
@@ -247,7 +181,7 @@ extension TorrentEngine {
     }
 
     private func submitTorrent(
-        detail: String,
+        detail: String? = nil,
         destination: String?,
         completion: (@MainActor (String?) -> Void)?,
         operation: @escaping @Sendable (OpaquePointer, UnsafePointer<CChar>) -> Int32

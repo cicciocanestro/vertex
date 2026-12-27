@@ -123,14 +123,7 @@ struct FileSortMenu: View {
                     Text(sort.label)
                 }
             }
-            .font(Typography.captionMediumText)
-            .foregroundStyle(palette.secondary)
-            .padding(.horizontal, 9)
-            .padding(.vertical, 3)
-            .frame(minHeight: 22)
-            .background(Capsule().fill(palette.cardHover))
-            .overlay(Capsule().stroke(palette.stroke, lineWidth: 1).allowsHitTesting(false))
-            .contentShape(Capsule())
+            .smallCapsule(palette)
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
