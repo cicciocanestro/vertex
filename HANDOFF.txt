@@ -42,7 +42,7 @@ Riferimento completo e versionato. `CONTRIBUTING.md` ne è il riassunto in ingle
 - Tema via `AppAppearance.apply()`, mai `.preferredColorScheme`. Tipografia con i token Dynamic Type di `Typography.swift` (niente `.system(size:)`), colori con i token `Palette.*Text`.
 - Le modali usano `ModalHeader` + `ModalFooterBar`. Non togliere `.allowsHitTesting(false)` dagli overlay decorativi né `.contentShape(...)` dai pulsanti custom.
 - `MenuBarController` congela gli aggiornamenti mentre il menu è aperto (`NSMenuDelegate`), per evitare glitch di hover durante il polling.
-- Negli `init` delle viste usare `Preferences.rawDownloadPath`, non `downloadPath` (che chiama `stat`/bridge). Non registrare in `PrefDefault.dictionary` le chiavi `@AppStorage` di solo stato finestra/lista (`uiFilter`, `uiSort`, `uiSortAscending`, `uiInspectorWidth`); `uiDensity` invece è registrata.
+- Negli `init` delle viste usare `Preferences.rawDownloadPath`, non `downloadPath` (che chiama `stat`/bridge). Non registrare in `PrefDefault.dictionary` le chiavi `@AppStorage` di solo stato finestra/lista (`uiFilter`, `uiSort`, `uiSortAscending`, `uiInspectorWidth`, `uiFileSort`, `uiFileSortAscending`); `uiDensity` invece è registrata.
 
 3.3 Sessione e bridge C++ (`CTorrent`)
 - `SessionController` (`actor`) è l'unico proprietario di `vt_session*`. Nessuna chiamata sincrona al bridge, I/O disco o lettura Portachiavi sul `@MainActor`: `Preferences.proxyPassword` legge solo la cache precaricata sull'actor e il backend Portachiavi/file è serializzato su `ProxyPasswordStore.ioQueue`.

@@ -10,7 +10,8 @@ extension InspectorView {
             if !detail.metadata {
                 waiting(palette, text: "In attesa dei metadati…")
             } else if !detail.files.isEmpty {
-                let files = detail.files
+                let files = fileOrder.sorted(
+                    detail.files, by: FileSort(rawValue: fileSortRaw) ?? .name, ascending: fileSortAscending)
                 VStack(alignment: .leading, spacing: 6) {
                     if files.count > 1 {
                         filesToolbar(files: files, palette: palette)
@@ -39,7 +40,23 @@ extension InspectorView {
         let allWanted = wantedCount == files.count
         let noneWanted = wantedCount == 0
 
-        return HStack(spacing: 6) {
+        // At the narrowest inspector the sort menu drops its label.
+        return ViewThatFits(in: .horizontal) {
+            filesToolbarRow(
+                files: files, wantedCount: wantedCount, allWanted: allWanted, noneWanted: noneWanted,
+                showsSortLabel: true, palette: palette)
+            filesToolbarRow(
+                files: files, wantedCount: wantedCount, allWanted: allWanted, noneWanted: noneWanted,
+                showsSortLabel: false, palette: palette)
+        }
+        .padding(.bottom, 2)
+    }
+
+    private func filesToolbarRow(
+        files: [TorrentFile], wantedCount: Int, allWanted: Bool, noneWanted: Bool, showsSortLabel: Bool,
+        palette: Palette
+    ) -> some View {
+        HStack(spacing: 6) {
             Text(
                 wantedCount == 1
                     ? LF("%ld di %ld selezionato", wantedCount, files.count)
@@ -47,8 +64,12 @@ extension InspectorView {
             )
             .font(Typography.captionText)
             .foregroundStyle(palette.tertiary)
+            .lineLimit(1)
 
             Spacer()
+
+            FileSortMenu(
+                sortRaw: $fileSortRaw, ascending: $fileSortAscending, palette: palette, showsLabel: showsSortLabel)
 
             Button(L("Tutti")) {
                 engine.setAllFilePriorities(wanted: true, torrentID: torrent.id)
@@ -62,7 +83,6 @@ extension InspectorView {
             .buttonStyle(SmallButtonStyle())
             .disabled(noneWanted)
         }
-        .padding(.bottom, 2)
     }
 
     func fileRow(_ file: TorrentFile, _ palette: Palette) -> some View {

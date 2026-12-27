@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+
+### English
+- **File lists are now sorted by name**, folder by folder, and can be sorted by size, both in the inspector and when adding a `.torrent`.
+
+### Italiano
+- **Gli elenchi dei file ora sono ordinati per nome**, cartella per cartella, e si possono ordinare per dimensione, sia nel pannello dettagli sia quando aggiungi un `.torrent`.
+
 ## [2.1.0] — 2026-12-24
 
 ### English

@@ -396,6 +396,31 @@ enum ModelsTests {
             try TestRunner.assertEqual(counts[.completed, default: -1], 4)
         }
 
+        TestRunner.run("FileListOrder: cartelle, numeri, dimensione e indici") {
+            func file(_ index: Int, _ path: String, _ size: Int64) -> TorrentFile {
+                TorrentFile(index: index, path: path, size: size, progress: 0, priority: 4)
+            }
+            let files = [
+                file(0, "show/Episode 10.mkv", 300), file(1, "show/episode 2.mkv", 100),
+                file(2, "show extras/a.srt", 300), file(3, "show/subs/a.srt", 5),
+            ]
+            func order(_ sort: FileSort, _ ascending: Bool) -> [Int] {
+                FileListOrder.apply(to: files, sort: sort, ascending: ascending).map(\.index)
+            }
+
+            // "show" stays whole even though "show extras/" sorts before "show/"
+            // as a plain string; 2 comes before 10.
+            try TestRunner.assertEqual(order(.name, true), [1, 0, 3, 2])
+            try TestRunner.assertEqual(order(.name, false), [2, 3, 0, 1])
+            // Equal sizes read A→Z in both directions.
+            try TestRunner.assertEqual(order(.size, false), [0, 2, 1, 3])
+            try TestRunner.assertEqual(order(.size, true), [3, 1, 0, 2])
+
+            try TestRunner.assertTrue(FileListOrder.apply(to: [TorrentFile](), sort: .name, ascending: true).isEmpty)
+            try TestRunner.assertEqual(FileSort.name.defaultAscending, true)
+            try TestRunner.assertEqual(FileSort.size.defaultAscending, false)
+        }
+
         TestRunner.run("TorrentListPipeline: filtro, ricerca e ordinamento") {
             let tA = Torrent.test(id: "A", name: "Alpha", progress: 0.1, size: 100, downloadRate: 50, added: 100)
             let tB = Torrent.test(id: "B", name: "Beta", progress: 0.9, size: 500, downloadRate: 500, added: 200)

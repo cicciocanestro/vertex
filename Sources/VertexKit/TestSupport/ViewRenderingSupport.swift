@@ -582,6 +582,24 @@
                     metadata: true
                 )
 
+                results["TorrentFileListSorted"] = render(
+                    TorrentFileList(
+                        preview: TorrentPreview(
+                            data: Data(), name: "demo", fileCount: 2,
+                            files: [
+                                TorrentPreview.File(index: 0, path: "b/video.mkv", size: 1_000_000),
+                                TorrentPreview.File(index: 1, path: "a/notes.txt", size: 10_000),
+                            ]),
+                        excluded: .constant([1]), freeSpace: 5_000_000, palette: Palette(scheme: .light)),
+                    width: 496,
+                    height: 160
+                )
+                results["InspectorView.filesNarrow"] = render(
+                    InspectorView(engine: engine, torrent: torrent, onClose: {}, onDeleteWithFiles: { _ in }),
+                    width: InspectorResize.minimum,
+                    height: 700
+                )
+
                 for tab in DetailTab.allCases {
                     results["InspectorView.\(tab.rawValue)"] = render(
                         InspectorView(

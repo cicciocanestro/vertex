@@ -538,7 +538,7 @@
                     ViewRenderingSupport.renderExtendedViews(engine: engine, torrents: engine.torrents)
                 }
                 // One variant per inspector tab (File, Peer, Tracker, Statistiche).
-                try TestRunner.assertEqual(extended.count, 36)
+                try TestRunner.assertEqual(extended.count, 38)
                 for (name, area) in extended {
                     try TestRunner.assertTrue(
                         area > 0,

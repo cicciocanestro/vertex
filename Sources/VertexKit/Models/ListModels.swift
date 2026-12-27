@@ -142,6 +142,80 @@ package enum TorrentSort: String, CaseIterable, Identifiable {
     }
 }
 
+/// Criteria for the files of one torrent, in the inspector and the add window.
+package enum FileSort: String, CaseIterable, Identifiable {
+    case name
+    case size
+
+    package var id: String { rawValue }
+
+    package var label: String {
+        switch self {
+        case .name: return L("Nome")
+        case .size: return L("Dimensione")
+        }
+    }
+
+    package var icon: String {
+        switch self {
+        case .name: return "textformat"
+        case .size: return "externaldrive"
+        }
+    }
+
+    /// Names read A→Z, sizes start from the largest.
+    package var defaultAscending: Bool { self == .name }
+}
+
+package protocol SortableFile {
+    var index: Int { get }
+    var path: String { get }
+    var size: Int64 { get }
+}
+
+extension TorrentFile: SortableFile {}
+extension TorrentPreview.File: SortableFile {}
+
+/// Display order of a file list. Only what is shown moves: priorities and
+/// exclusions keep following `index`.
+package enum FileListOrder {
+    package static func apply<File: SortableFile>(to files: [File], sort: FileSort, ascending: Bool) -> [File] {
+        positions(of: files, sort: sort, ascending: ascending).map { files[$0] }
+    }
+
+    /// Where each row of the sorted list is found in `files`.
+    package static func positions<File: SortableFile>(of files: [File], sort: FileSort, ascending: Bool) -> [Int] {
+        // Split once per file, not once per comparison.
+        let folders = files.map { $0.path.split(separator: "/").map(String.init) }
+
+        // Folder by folder, so the files of one folder stay together.
+        func compareNames(_ lhs: Int, _ rhs: Int) -> ComparisonResult {
+            for (left, right) in zip(folders[lhs], folders[rhs]) where left != right {
+                let result = left.localizedStandardCompare(right)
+                if result != .orderedSame { return result }
+                return left < right ? .orderedAscending : .orderedDescending
+            }
+            if folders[lhs].count != folders[rhs].count {
+                return folders[lhs].count < folders[rhs].count ? .orderedAscending : .orderedDescending
+            }
+            if files[lhs].index == files[rhs].index { return .orderedSame }
+            return files[lhs].index < files[rhs].index ? .orderedAscending : .orderedDescending
+        }
+
+        return files.indices.sorted { lhs, rhs in
+            switch sort {
+            case .name:
+                return compareNames(lhs, rhs) == (ascending ? .orderedAscending : .orderedDescending)
+            case .size:
+                let left = files[lhs].size
+                let right = files[rhs].size
+                if left == right { return compareNames(lhs, rhs) == .orderedAscending }
+                return ascending ? left < right : left > right
+            }
+        }
+    }
+}
+
 package struct TorrentListResult {
     package let torrents: [Torrent]
     package let counts: [TorrentFilter: Int]

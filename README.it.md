@@ -120,6 +120,7 @@ repository, vedi [Verificare il download](#verificare-il-download).
   spostamento dei file, verifica dei file con gli hash, resume data ed errori visibili.
 - Scelta dei file da scaricare quando aggiungi un `.torrent`, con dimensione scelta e spazio
   libero.
+- Elenchi dei file ordinati per nome, cartella per cartella, oppure per dimensione.
 - **Limiti di velocità** globali o per torrent (mantenuti al riavvio), più la modalità
   *Tartaruga* per limiti temporanei con un clic.
 - Tetto configurabile di connessioni peer (400 predefinite), coda dei torrent attivi, uTP
@@ -460,7 +461,7 @@ impone una soglia di copertura (70% delle regioni, alzata man mano che la suite 
 esegue la suite sotto ThreadSanitizer e AddressSanitizer e fa fuzzing di escaping JSON e
 validazione UTF-8 dello snapshot su ogni build non di release. Un job di compatibilità, non
 bloccante, esegue la suite sulle immagini runner macOS 26 e macOS 27 e vi avvia la DMG
-compilata su macOS 15. La suite (233 test) copre
+compilata su macOS 15. La suite (234 test) copre
 formattatori, decodifica snapshot JSON, modelli, preferenze, lo storage della password
 SOCKS5 (sia Portachiavi sia backend file `0600`, contro un Portachiavi finto), isolamento
 nel Cestino della Watch Folder, controller menu bar, limiti di velocità ridotta, limiti di

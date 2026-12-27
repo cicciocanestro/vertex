@@ -164,6 +164,7 @@
 "%ld di %ld selezionati" = "%ld of %ld selected";
 "%ld di %ld selezionato" = "%ld of %ld selected";
 "Nessuno" = "None";
+"Ordina file" = "Sort files";
 "Inverti ordine" = "Reverse sort order";
 
 /* Network diagnostics */

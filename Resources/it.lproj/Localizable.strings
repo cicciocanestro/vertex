@@ -145,6 +145,7 @@
 "%ld di %ld selezionati" = "%ld di %ld selezionati";
 "%ld di %ld selezionato" = "%ld di %ld selezionato";
 "Nessuno" = "Nessuno";
+"Ordina file" = "Ordina file";
 "Inverti ordine" = "Inverti ordine";
 "Porta, mapping UPnP/NAT-PMP e raggiungibilità esterna" = "Porta, mapping UPnP/NAT-PMP e raggiungibilità esterna";
 "In ascolto" = "In ascolto";
