@@ -408,19 +408,4 @@ void vt_fail_close_proxy_ex(vt_session* session, int error_code, const char* err
         : VT_ERR_INVALID_PARAMS;
     internal_fail_close_proxy(session, sane_code, error_reason);
 }
-
-void vt_fail_close_proxy(vt_session* session, const char* error_reason)
-{
-    if (!session || !session->session)
-        return;
-    VT_LOCK_SESSION(session);
-    int const code = error_reason != nullptr
-        && std::string_view(error_reason) == "Porta proxy fuori intervallo (1–65535)."
-        ? VT_ERR_PROXY_PORT_INVALID
-        : error_reason != nullptr
-            && std::string_view(error_reason) == "Host proxy non valido"
-        ? VT_ERR_PROXY_HOST_INVALID
-        : VT_ERR_INVALID_PARAMS;
-    internal_fail_close_proxy(session, code, error_reason);
-}
 }

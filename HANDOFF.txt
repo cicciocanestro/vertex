@@ -59,7 +59,7 @@ Riferimento completo e versionato. `CONTRIBUTING.md` ne è il riassunto in ingle
 3.4 Rete fail-closed, firma e test
 - Proxy SOCKS5 e `bindAddress` non degradano mai in chiaro:
   • con `bindAddress` assente la sessione va in pausa e la DHT si spegne, con o senza proxy; un nuovo indirizzo si propone soltanto, mai applicato in automatico;
-  • con proxy attivo e host/porta non validi, `applySettings` chiama per primo `vt_fail_close_proxy` (anche se `downloadPath` non è scrivibile);
+  • con proxy attivo e host/porta non validi, `applySettings` chiama per primo `vt_fail_close_proxy_ex` (anche se `downloadPath` non è scrivibile);
   • i cambi validi di proxy o `bindAddress` chiudono i socket peer (`drop_all_peer_connections`) e ri-annunciano i torrent attivi (`reannounce_active_torrents`);
   • sotto SOCKS5 e nel fail-close UPnP/NAT-PMP e LSD restano spenti e la DHT resta spenta salvo opt-in `proxyAllowDHT`.
 - Firma: `--options runtime` e `--timestamp` **solo** con certificato `Developer ID Application`. Con l'identità self-signed `dyld` rifiuterebbe al lancio le dylib incluse per Team ID diversi (`Scripts/check-launch.sh` verifica il lancio reale in CI).

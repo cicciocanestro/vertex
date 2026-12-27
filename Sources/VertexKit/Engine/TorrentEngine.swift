@@ -44,8 +44,7 @@ package final class TorrentEngine: ObservableObject {
     var trashItem: TorrentFileDisposal.Trash = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }
     var interfaceScanner: @Sendable () -> [NetworkInterface] = { LocalNetwork.ipv4Interfaces() }
     @Published var isReady = false
-    /// Readiness exposed to the `Vertex` executable target (AppDelegate waits
-    /// for the session before consuming files opened from Finder).
+    /// Readiness and startup failure, readable from the test runner.
     package var isEngineReady: Bool { isReady }
     package var engineStartupError: String? { startupError }
     @Published var isStarting = false

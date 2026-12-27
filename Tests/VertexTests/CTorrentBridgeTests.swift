@@ -774,7 +774,7 @@ enum CTorrentBridgeTests {
             try bridgeSecurityAndBoundsGuards()
         }
 
-        TestRunner.run("Bridge: vt_fail_close_proxy, vt_session_create_configured_v4 e validazioni confine C") {
+        TestRunner.run("Bridge: vt_fail_close_proxy_ex, vt_session_create_configured_v4 e validazioni confine C") {
             try failCloseProxyAndBoundaryValidations()
         }
 
@@ -1029,24 +1029,6 @@ enum CTorrentBridgeTests {
                     "Lo snapshot deve esporre il codice esplicito passato a vt_fail_close_proxy_ex"
                 )
                 try TestRunner.assertEqual(snapshot.stats.proxy.error, "Host proxy non valido")
-
-                // vt_fail_close_proxy (legacy): deriva il codice dal messaggio esatto.
-                "Porta proxy fuori intervallo (1–65535).".withCString { reason in
-                    vt_fail_close_proxy(session, reason)
-                }
-                let cSnapshot2 = try TestRunner.assertNotNil(
-                    vt_snapshot_json(session),
-                    "vt_snapshot_json deve restituire un puntatore non nullo"
-                )
-                let snapshot2 = try JSONDecoder().decode(
-                    VertexSnapshot.self,
-                    from: Data(String(cString: cSnapshot2).utf8)
-                )
-                vt_free_string(cSnapshot2)
-                try TestRunner.assertEqual(
-                    snapshot2.stats.proxy.errorCode, Int(VT_ERR_PROXY_PORT_INVALID),
-                    "vt_fail_close_proxy deve derivare Int32(VT_ERR_PROXY_PORT_INVALID) dal messaggio esatto"
-                )
             }
         }
     }
@@ -1892,10 +1874,10 @@ enum CTorrentBridgeTests {
             ?? 0
         try TestRunner.assertEqual(resumePerms & 0o777, 0o700, "resume_dir deve essere forzata a permessi 0700")
 
-        // vt_fail_close_proxy halts listening, sets proxy error, resists vt_clear_proxy_error,
+        // vt_fail_close_proxy_ex halts listening, sets proxy error, resists vt_clear_proxy_error,
         // and recovers once valid proxy settings or proxy_type = 0 are applied.
         "Host proxy non valido".withCString { reason in
-            vt_fail_close_proxy(session, reason)
+            vt_fail_close_proxy_ex(session, Int32(VT_ERR_PROXY_HOST_INVALID), reason)
         }
         let failClosedSnap = try Self.decodeSnapshot(session)
         try TestRunner.assertTrue(failClosedSnap.proxy.enabled, "Il proxy deve risultare abilitato in fail-close")
@@ -1937,10 +1919,10 @@ enum CTorrentBridgeTests {
         try TestRunner.assertFalse(validProxySnap.proxy.error == "Host proxy non valido")
         try TestRunner.assertFalse(validProxySnap.proxy.error == "Porta proxy fuori intervallo (1–65535).")
 
-        // Transitioning from an active proxy endpoint to vt_fail_close_proxy must clear stale
+        // Transitioning from an active proxy endpoint to vt_fail_close_proxy_ex must clear stale
         // hostname/port/auth metadata so the TCP health probe stops hitting the old endpoint.
         "Porta proxy fuori intervallo (1–65535).".withCString { reason in
-            vt_fail_close_proxy(session, reason)
+            vt_fail_close_proxy_ex(session, Int32(VT_ERR_PROXY_PORT_INVALID), reason)
         }
         let clearedEndpointSnap = try Self.decodeSnapshot(session)
         try TestRunner.assertTrue(clearedEndpointSnap.proxy.enabled)
@@ -2399,11 +2381,11 @@ enum CTorrentBridgeTests {
             "vt_apply_settings_ex deve preservare proxy_allow_dht"
         )
         "Host proxy non valido".withCString { reason in
-            vt_fail_close_proxy(proxySession, reason)
+            vt_fail_close_proxy_ex(proxySession, Int32(VT_ERR_PROXY_HOST_INVALID), reason)
         }
         try TestRunner.assertEqual(
             vt_dht_enabled(proxySession), 0,
-            "vt_fail_close_proxy deve forzare il DHT spento anche con proxy_allow_dht=1"
+            "vt_fail_close_proxy_ex deve forzare il DHT spento anche con proxy_allow_dht=1"
         )
         try TestRunner.assertEqual(
             "127.0.0.1".withCString { proxyHost in

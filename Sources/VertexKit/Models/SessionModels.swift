@@ -62,7 +62,7 @@ package struct ProxyInfo: Decodable, Equatable {
 
     package var hasError: Bool { !error.isEmpty }
     package var localizedError: String { RuntimeErrorLocalizer.proxy(error) }
-    /// True when `vt_fail_close_proxy` halted the session due to invalid proxy parameters.
+    /// True when `vt_fail_close_proxy_ex` halted the session due to invalid proxy parameters.
     package var isFailClosed: Bool { enabled && hostname.isEmpty && port == 0 }
 
     package init(

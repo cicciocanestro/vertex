@@ -232,7 +232,7 @@
                 try TestRunner.assertEqual(checks[3].status, .warning)
                 try TestRunner.assertEqual(checks[3].detail, L("In attesa"))
 
-                // #14: during vt_fail_close_proxy, hostname is "" and port is 0 while enabled == true:
+                // #14: during vt_fail_close_proxy_ex, hostname is "" and port is 0 while enabled == true:
                 // UPnP and DHT must still report .info (disabled by SOCKS5), and StatusBarView help text
                 // must surface the localized proxy error without formatting a broken "(:0)" endpoint.
                 stats.proxy = ProxyInfo(

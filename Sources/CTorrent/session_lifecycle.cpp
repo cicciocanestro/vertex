@@ -592,7 +592,7 @@ void vt_session_poll(vt_session* session)
             else if (auto* socks = lt::alert_cast<lt::socks5_alert>(alert))
             {
                 // Ignore stale SOCKS5 alerts queued before the proxy was disabled
-                // or moved into proxy_config_guard_paused (vt_fail_close_proxy),
+                // or moved into proxy_config_guard_paused (vt_fail_close_proxy_ex),
                 // otherwise a late connection error from the previous endpoint
                 // overwrites the fail-closed configuration reason.
                 if (socks->error && session->proxy_type == 1 && !session->proxy_config_guard_paused)

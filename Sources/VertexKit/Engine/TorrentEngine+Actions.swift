@@ -471,20 +471,6 @@ extension TorrentEngine {
         )
     }
 
-    /// Reads the magnet URI off the main thread. The old synchronous variant
-    /// blocked the main actor behind the session work (up to seconds with a
-    /// large library), which is exactly what the actor exists to avoid.
-    func magnetURI(for torrent: Torrent, completion: @escaping @MainActor (String) -> Void) {
-        let queued = fetchMagnetURI(torrentID: torrent.id) { uri in
-            completion(uri)
-        } onFailure: { _ in
-            completion("")
-        }
-        if !queued {
-            completion("")
-        }
-    }
-
     func copyMagnet(for torrent: Torrent) {
         let queued = fetchMagnetURI(torrentID: torrent.id) { [weak self] uri in
             NSPasteboard.general.clearContents()
@@ -498,10 +484,11 @@ extension TorrentEngine {
         }
     }
 
-    /// Shared by `magnetURI` and `copyMagnet`: an empty URI counts as a
+    /// Reads the magnet URI off the main thread: a synchronous read would block
+    /// the main actor behind the session work. An empty URI counts as a
     /// failure, so `onSuccess` always receives a usable link. Returns false
     /// when the operation could not be queued (no session).
-    private func fetchMagnetURI(
+    package func fetchMagnetURI(
         torrentID: String,
         onSuccess: @escaping @MainActor (String) -> Void,
         onFailure: @escaping @MainActor (String) -> Void

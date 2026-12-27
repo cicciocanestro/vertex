@@ -235,7 +235,12 @@
 
                 onMain { engine.reannounce(torrent) }
                 let magnetURI = onMain { AsyncBox<String>() }
-                onMain { engine.magnetURI(for: torrent) { magnetURI.value = $0 } }
+                onMain {
+                    _ = engine.fetchMagnetURI(torrentID: torrent.id) {
+                        magnetURI.value = $0
+                    } onFailure: { _ in
+                    }
+                }
                 try waitUntil("magnet URI disponibile") {
                     onMain { !(magnetURI.value ?? "").isEmpty }
                 }
@@ -963,7 +968,7 @@
                     }
                 }
 
-                // C-1: proxyEnabled with an empty host or out-of-range port must invoke vt_fail_close_proxy.
+                // C-1: proxyEnabled with an empty host or out-of-range port must invoke vt_fail_close_proxy_ex.
                 defaults.set(Int(configuration.port), forKey: PrefKey.listenPort)
                 defaults.set("", forKey: PrefKey.bindAddress)
                 defaults.set(true, forKey: PrefKey.proxyEnabled)
@@ -988,7 +993,7 @@
                     }
                 }
 
-                // #1: an unwritable downloadPath must NEVER prevent vt_fail_close_proxy or
+                // #1: an unwritable downloadPath must NEVER prevent vt_fail_close_proxy_ex or
                 // vt_apply_proxy_settings from running first and updating the proxy baseline.
                 defaults.set(false, forKey: PrefKey.proxyEnabled)
                 defaults.set("127.0.0.1", forKey: PrefKey.proxyHost)
