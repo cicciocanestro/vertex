@@ -250,11 +250,13 @@
                 try TestRunner.assertFalse(onMain { invalidBox.value } ?? true, "Un URL non valido deve fallire")
                 try TestRunner.assertNotNil(onMain { engine.toast }, "Il rifiuto deve essere mostrato all'utente")
 
-                // magnetURI: success for a real torrent, empty string for an unknown id.
+                // Magnet URI: a link for a real torrent, a failure for an unknown id.
                 let uriBox = onMain { ActionBox<String>() }
                 onMain {
-                    engine.magnetURI(for: first) { value in
+                    _ = engine.fetchMagnetURI(torrentID: first.id) { value in
                         uriBox.value = value
+                        uriBox.isDone = true
+                    } onFailure: { _ in
                         uriBox.isDone = true
                     }
                 }
@@ -267,13 +269,15 @@
                 let ghost = Torrent.test(id: "0000000000000000000000000000000000000000", name: "ghost")
                 let ghostBox = onMain { ActionBox<String>() }
                 onMain {
-                    engine.magnetURI(for: ghost) { value in
+                    _ = engine.fetchMagnetURI(torrentID: ghost.id) { value in
                         ghostBox.value = value
+                        ghostBox.isDone = true
+                    } onFailure: { _ in
                         ghostBox.isDone = true
                     }
                 }
                 try waitUntil("magnet URI di un torrent assente") { onMain { ghostBox.isDone } }
-                try TestRunner.assertEqual(onMain { ghostBox.value }, "")
+                try TestRunner.assertNil(onMain { ghostBox.value })
 
                 // Copy to the pasteboard, then the refused variant.
                 onMain { engine.dismissToast() }
@@ -769,15 +773,10 @@
                 try waitUntil("esito setTrackers a motore fermo") { onMain { trackerBox.isDone } }
                 try TestRunner.assertFalse(onMain { trackerBox.value } ?? true)
 
-                let magnetBox = onMain { ActionBox<String>() }
-                onMain {
-                    engine.magnetURI(for: torrent) { value in
-                        magnetBox.value = value
-                        magnetBox.isDone = true
-                    }
+                let magnetQueued = onMain {
+                    engine.fetchMagnetURI(torrentID: torrent.id, onSuccess: { _ in }, onFailure: { _ in })
                 }
-                try waitUntil("esito magnetURI a motore fermo") { onMain { magnetBox.isDone } }
-                try TestRunner.assertEqual(onMain { magnetBox.value }, "")
+                try TestRunner.assertFalse(magnetQueued, "A motore fermo il link magnet non si accoda")
 
                 onMain { engine.dismissToast() }
                 onMain { engine.copyMagnet(for: torrent) }

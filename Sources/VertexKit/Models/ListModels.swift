@@ -179,10 +179,6 @@ extension TorrentPreview.File: SortableFile {}
 /// Display order of a file list. Only what is shown moves: priorities and
 /// exclusions keep following `index`.
 package enum FileListOrder {
-    package static func apply<File: SortableFile>(to files: [File], sort: FileSort, ascending: Bool) -> [File] {
-        positions(of: files, sort: sort, ascending: ascending).map { files[$0] }
-    }
-
     /// Where each row of the sorted list is found in `files`.
     package static func positions<File: SortableFile>(of files: [File], sort: FileSort, ascending: Bool) -> [Int] {
         // Split once per file, not once per comparison.

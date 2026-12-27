@@ -268,12 +268,8 @@ void vt_clear_proxy_error(vt_session* session);
    disables DHT and UPnP/NAT-PMP, drops existing peer connections, pauses the
    session, and records `error_reason` until a valid proxy configuration (or
    proxy_type = 0) is applied via vt_apply_proxy_settings. The reason is stored
-   with VT_ERR_PROXY_HOST_INVALID or VT_ERR_PROXY_PORT_INVALID when it matches
-   one of the two canonical reasons, VT_ERR_INVALID_PARAMS otherwise. */
-void vt_fail_close_proxy(vt_session* session, const char* error_reason);
-
-/* Same fail-closed enforcement with an explicit VT_ERR_* code for the stored
-   proxy error, so the UI does not have to re-derive it from the message. */
+   with the given VT_ERR_* code (VT_ERR_INVALID_PARAMS if out of range), so the
+   UI does not have to re-derive it from the message. */
 void vt_fail_close_proxy_ex(vt_session* session, int error_code, const char* error_reason);
 
 /* Updates the fallback folder used when a torrent is added without an explicit

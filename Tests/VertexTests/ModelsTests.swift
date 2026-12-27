@@ -405,7 +405,7 @@ enum ModelsTests {
                 file(2, "show extras/a.srt", 300), file(3, "show/subs/a.srt", 5),
             ]
             func order(_ sort: FileSort, _ ascending: Bool) -> [Int] {
-                FileListOrder.apply(to: files, sort: sort, ascending: ascending).map(\.index)
+                FileListOrder.positions(of: files, sort: sort, ascending: ascending).map { files[$0].index }
             }
 
             // "show" stays whole even though "show extras/" sorts before "show/"
@@ -416,7 +416,8 @@ enum ModelsTests {
             try TestRunner.assertEqual(order(.size, false), [0, 2, 1, 3])
             try TestRunner.assertEqual(order(.size, true), [3, 1, 0, 2])
 
-            try TestRunner.assertTrue(FileListOrder.apply(to: [TorrentFile](), sort: .name, ascending: true).isEmpty)
+            try TestRunner.assertTrue(
+                FileListOrder.positions(of: [TorrentFile](), sort: .name, ascending: true).isEmpty)
             try TestRunner.assertEqual(FileSort.name.defaultAscending, true)
             try TestRunner.assertEqual(FileSort.size.defaultAscending, false)
         }

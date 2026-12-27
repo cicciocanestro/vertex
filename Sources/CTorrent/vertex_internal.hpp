@@ -216,7 +216,7 @@ struct vt_session
     // missing from every interface. It can only tighten the fail-closed
     // guard, never relax it, so it is harmless outside the test runner.
     bool simulate_bound_address_absent = false;
-    // True when vt_fail_close_proxy halted the session due to invalid proxy
+    // True when vt_fail_close_proxy_ex halted the session due to invalid proxy
     // settings in the UI/engine until vt_apply_proxy_settings resolves them.
     bool proxy_config_guard_paused = false;
     // Tracks whether lt::session is currently paused by either fail-closed guard.
