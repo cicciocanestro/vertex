@@ -68,6 +68,9 @@ struct InspectorView: View {
     let onEditLimits: () -> Void
 
     @Environment(\.colorScheme) var scheme
+    @AppStorage(PrefKey.uiFileSort) var fileSortRaw = FileSort.name.rawValue
+    @AppStorage(PrefKey.uiFileSortAscending) var fileSortAscending = FileSort.name.defaultAscending
+    @StateObject var fileOrder = FileOrderCache()
     @StateObject var tab = UIState<DetailTab>(.files)
     @StateObject var newTracker = UIState("")
     @StateObject var pendingAddedTrackers = UIState<[String]>([])

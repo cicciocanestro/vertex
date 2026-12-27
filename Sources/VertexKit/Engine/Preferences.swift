@@ -44,7 +44,7 @@ package enum PrefKey {
     /// Store the SOCKS5 password in a 0600 file instead of the Keychain, to
     /// avoid access prompts after rebuilds. Default: Keychain.
     package static let proxyPasswordInFile = "proxyPasswordInFile"
-    /// Interface state (filter, sort, inspector width) not registered as defaults
+    /// Interface state (filter, sorting, inspector width) not registered as defaults
     /// (`uiDensity` is registered in `PrefDefault.dictionary` below). A missing
     /// value falls back to the view's own default.
     package static let uiDensity = "uiDensity"
@@ -52,6 +52,8 @@ package enum PrefKey {
     package static let uiSort = "uiSort"
     package static let uiSortAscending = "uiSortAscending"
     package static let uiInspectorWidth = "uiInspectorWidth"
+    package static let uiFileSort = "uiFileSort"
+    package static let uiFileSortAscending = "uiFileSortAscending"
     /// Per-torrent rate limits, persisted by the app because libtorrent does not
     /// serialize them in the resume data. Dynamic state, not a default: it is
     /// deliberately absent from `PrefDefault.dictionary`.
