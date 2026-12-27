@@ -48,47 +48,15 @@ jobs:
         # style findings are not enforced, so they cannot block a release.
         run: shellcheck -S warning build.sh Scripts/*.sh Scripts/lib/*.sh
 
-  fuzz:
-    name: Fuzz string escaping
-    if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
-    runs-on: macos-15
-    timeout-minutes: 20
-    permissions:
-      contents: read
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Select canonical Xcode
-        run: |
-          source Scripts/toolchain.env
-          if [ -d "$VERTEX_CANONICAL_XCODE_PATH" ]; then
-            sudo xcode-select --switch "$VERTEX_CANONICAL_XCODE_PATH"
-            echo "DEVELOPER_DIR=$VERTEX_CANONICAL_XCODE_PATH/Contents/Developer" >> "$GITHUB_ENV"
-            xcodebuild -version
-          else
-            echo "::warning::Xcode canonico non trovato; fuzzing con la toolchain di sviluppo"
-          fi
-
-      - name: Fuzz JSON escaping and UTF-8 validation
-        env:
-          VERTEX_FUZZ_SECONDS: "60"
-        run: ./Scripts/run-fuzz.sh
-
   sanitizers:
-    name: Sanitizers (${{ matrix.sanitizer }})
+    name: Sanitizers and fuzz
     # Tagged builds are release builds: keep them focused. Pull requests and
-    # pushes run both sanitizers so a race or a buffer overrun fails early.
+    # pushes run both sanitizers and the fuzzer so a race or a buffer overrun
+    # fails early. One job, not three: macOS runners are the scarce resource,
+    # and each extra job is one more that may never be assigned one.
     if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
     runs-on: macos-15
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        sanitizer: [thread, address]
+    timeout-minutes: 90
     permissions:
       contents: read
 
@@ -125,8 +93,19 @@ jobs:
       - name: Build pinned engine dependencies
         run: ./Scripts/build-deps.sh
 
-      - name: Run tests under ${{ matrix.sanitizer }} sanitizer
-        run: ./Scripts/run-sanitizers.sh ${{ matrix.sanitizer }}
+      # Each check runs even if an earlier one failed, as separate jobs would.
+      - name: Run tests under thread sanitizer
+        run: ./Scripts/run-sanitizers.sh thread
+
+      - name: Run tests under address sanitizer
+        if: ${{ !cancelled() }}
+        run: ./Scripts/run-sanitizers.sh address
+
+      - name: Fuzz JSON escaping and UTF-8 validation
+        if: ${{ !cancelled() }}
+        env:
+          VERTEX_FUZZ_SECONDS: "60"
+        run: ./Scripts/run-fuzz.sh
 
   build-and-test:
     name: Build, Test & Package (macOS 15, arm64)
@@ -366,8 +345,9 @@ jobs:
     # releases of macOS were never exercised. This job runs the suite on the
     # newer runner images and launches the DMG that build-and-test produced,
     # i.e. the binary users download. It reports without blocking: a red job
-    # here is a warning about the next macOS, not a broken release.
-    if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+    # here is a warning about the next macOS, not a broken release. It runs on
+    # main only: that is still before any tag, and spares two runners per PR.
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     needs: build-and-test
     continue-on-error: true
     runs-on: ${{ matrix.runner }}
