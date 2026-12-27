@@ -559,14 +559,7 @@ struct SmallButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         let palette = Palette(scheme: scheme)
         configuration.label
-            .font(Typography.captionMediumText)
-            .foregroundStyle(palette.secondary)
-            .padding(.horizontal, 9)
-            .padding(.vertical, 3)
-            .frame(minHeight: 22)
-            .background(Capsule().fill(palette.cardHover))
-            .overlay(Capsule().stroke(palette.stroke, lineWidth: 1).allowsHitTesting(false))
-            .contentShape(Capsule())
+            .smallCapsule(palette)
             .opacity(configuration.isPressed ? 0.7 : 1)
     }
 }

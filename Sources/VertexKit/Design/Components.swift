@@ -521,3 +521,51 @@ struct SpeedText: View {
         .foregroundStyle(color)
     }
 }
+
+/// State of a torrent, in the list rows and in the inspector.
+struct PhasePill: View {
+    let torrent: Torrent
+    let networkBlocked: Bool
+    let palette: Palette
+
+    var body: some View {
+        let held = torrent.phase.isHeld(networkBlocked: networkBlocked)
+        let color = held ? palette.coralText : palette.phaseText(torrent.phase)
+
+        Group {
+            if torrent.phase == .completedPaused {
+                HStack(spacing: 3) {
+                    Text(L("Completato"))
+                        .foregroundStyle(color)
+                    Text(L("· In pausa"))
+                        .foregroundStyle(palette.mutedText)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(torrent.phase.label))
+            } else {
+                Text(torrent.phase.statusLabel(networkBlocked: networkBlocked))
+                    .foregroundStyle(color)
+            }
+        }
+        .font(Typography.microRoundedSemiboldText)
+        .padding(.horizontal, 5)
+        .padding(.vertical, 1.5)
+        // A 12% tint of the muted paused grey disappeared on the light card:
+        // paused rows use the neutral input fill instead.
+        .background(Capsule().fill(torrent.phase == .paused ? palette.input : color.opacity(0.12)))
+    }
+}
+
+extension View {
+    /// The small capsule of the toolbar buttons and menus.
+    func smallCapsule(_ palette: Palette) -> some View {
+        font(Typography.captionMediumText)
+            .foregroundStyle(palette.secondary)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 3)
+            .frame(minHeight: 22)
+            .background(Capsule().fill(palette.cardHover))
+            .overlay(Capsule().stroke(palette.stroke, lineWidth: 1).allowsHitTesting(false))
+            .contentShape(Capsule())
+    }
+}

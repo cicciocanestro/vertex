@@ -11,53 +11,10 @@ extension SettingsSheet {
         invalidDetail: String? = nil,
         palette: Palette
     ) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: icon)
-                .font(Typography.bodyMediumText)
-                .foregroundStyle(isInvalid ? palette.coralText : palette.secondary)
-                .frame(width: 18)
-
-            VStack(alignment: .leading, spacing: 1) {
-                Text(L(title))
-                    .font(Typography.bodyLargeMediumText)
-                    .foregroundStyle(palette.text)
-                Text(isInvalid ? (invalidDetail ?? L(subtitle)) : L(subtitle))
-                    .font(Typography.microText)
-                    .foregroundStyle(isInvalid ? palette.coralText : palette.tertiary)
-            }
-            .layoutPriority(1)
-
-            Spacer(minLength: 8)
-
-            HStack(spacing: 4) {
-                TextField("", value: value, format: .number.grouping(.never))
-                    .textFieldStyle(.plain)
-                    .multilineTextAlignment(.trailing)
-                    .font(Typography.smallRoundedMediumText)
-                    .monospacedDigit()
-                    .foregroundStyle(palette.text)
-                    .frame(minWidth: 62, maxWidth: 84)
-                    .accessibilityLabel(Text(L(title)))
-
-                Text(suffix)
-                    .font(Typography.microMediumText)
-                    .foregroundStyle(palette.tertiary)
-                    .fixedSize(horizontal: true, vertical: false)
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .frame(minHeight: 26)
-            .background(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(palette.input)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .stroke(isInvalid ? Theme.coral.opacity(0.65) : palette.stroke, lineWidth: 1)
-                    .allowsHitTesting(false)
-            )
-        }
-        .padding(.vertical, 8)
+        fieldRow(
+            icon: icon, title: title, subtitle: subtitle, value: value, format: .number.grouping(.never),
+            fieldWidth: 62...84, suffix: suffix, isInvalid: isInvalid, invalidDetail: invalidDetail,
+            palette: palette)
     }
 
     func decimalRow(
@@ -70,6 +27,24 @@ extension SettingsSheet {
         invalidDetail: String? = nil,
         palette: Palette
     ) -> some View {
+        fieldRow(
+            icon: icon, title: title, subtitle: subtitle, value: value, format: .number.grouping(.never),
+            fieldWidth: 52...72, suffix: suffix, isInvalid: isInvalid, invalidDetail: invalidDetail,
+            palette: palette)
+    }
+
+    private func fieldRow<Format: ParseableFormatStyle>(
+        icon: String,
+        title: String,
+        subtitle: String,
+        value: Binding<Format.FormatInput>,
+        format: Format,
+        fieldWidth: ClosedRange<CGFloat>,
+        suffix: String,
+        isInvalid: Bool,
+        invalidDetail: String?,
+        palette: Palette
+    ) -> some View where Format.FormatOutput == String {
         HStack(spacing: 10) {
             Image(systemName: icon)
                 .font(Typography.bodyMediumText)
@@ -89,13 +64,13 @@ extension SettingsSheet {
             Spacer(minLength: 8)
 
             HStack(spacing: 4) {
-                TextField("", value: value, format: .number.grouping(.never))
+                TextField("", value: value, format: format)
                     .textFieldStyle(.plain)
                     .multilineTextAlignment(.trailing)
                     .font(Typography.smallRoundedMediumText)
                     .monospacedDigit()
                     .foregroundStyle(palette.text)
-                    .frame(minWidth: 52, maxWidth: 72)
+                    .frame(minWidth: fieldWidth.lowerBound, maxWidth: fieldWidth.upperBound)
                     .accessibilityLabel(Text(L(title)))
 
                 Text(suffix)
