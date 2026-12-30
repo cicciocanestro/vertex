@@ -841,6 +841,8 @@ extension TorrentEngine {
         case "Troppi tracker": return L("Troppi tracker")
         case "Host proxy non valido": return L("Host proxy non valido")
         case "Porta proxy fuori intervallo (1–65535).": return L("Porta proxy non valida")
+        case "Nome non valido.": return L("Nome non valido.")
+        case "Rinomina già in corso.": return L("Rinomina già in corso.")
         case "Errore sconosciuto": return L("Errore sconosciuto")
         default: return RuntimeErrorLocalizer.torrent(value)
         }
