@@ -1,5 +1,15 @@
 # Changelog
 
+## [2.3.0] — 2026-12-30
+
+### English
+- **Rename a torrent's folder, or its file when it has no folder**, from its menu, while downloading or seeding. The name changes on disk too, and nothing existing is overwritten.
+- **Long file names now wrap** in the inspector and when adding a `.torrent`, instead of being cut in the middle.
+
+### Italiano
+- **Rinomina la cartella di un torrent, o il suo file se non ha una cartella**, dal suo menu, anche durante download e seed. Il nome cambia anche su disco e nulla di esistente viene sovrascritto.
+- **I nomi lunghi dei file ora vanno a capo** nel pannello dettagli e quando aggiungi un `.torrent`, invece di essere tagliati al centro.
+
 ## [2.2.0] — 2026-12-27
 
 ### English
