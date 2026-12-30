@@ -59,6 +59,10 @@ html[data-lang="it"] body [lang="en"] { display: none !important; }
 .nav-links { display: flex; align-items: center; gap: 6px; }
 .nav-links a, .lang { padding: 8px 14px; border-radius: 999px; font-size: 15px; color: var(--muted); transition: .2s; display: inline-flex; align-items: center; gap: 8px; }
 .nav-links a:hover, .lang:hover { color: var(--text); background: var(--panel); }
+.nav-links a.sponsor { color: var(--text); border: 1px solid var(--panel-b); }
+.heart { color: #f472b6; flex: none; }
+.support { text-align: center; margin: 28px 0; }
+.support p { margin: 0 0 12px; }
 .lang { font: 600 13px var(--mono); border: 1px solid var(--panel-b); background: transparent; cursor: pointer; margin-left: 6px; }
 
 /* hero */
@@ -200,7 +204,7 @@ kbd { padding: 1px 6px; border-radius: 6px; border: 1px solid var(--panel-b); ba
   .strip-inner { grid-template-columns: repeat(2, 1fr); }
 }
 @media (max-width: 640px) {
-  .hide-sm, .nav-links a:not(.gh) { display: none; }
+  .hide-sm, .nav-links a:not(.gh):not(.sponsor) { display: none; }
   .cards, .dl-grid { grid-template-columns: 1fr; }
   .dl { padding: 36px 20px; }
   .hero { padding-top: 48px; }
