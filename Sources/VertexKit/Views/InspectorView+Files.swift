@@ -113,7 +113,7 @@ extension InspectorView {
             .accessibilityLabel(Text(L("Priorità del file")))
 
             VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 5) {
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
                     Image(systemName: fileTypeIcon(file.path))
                         .font(Typography.badgeText)
                         .foregroundStyle(palette.tertiary)
@@ -121,8 +121,7 @@ extension InspectorView {
                     Text(fileName(file.path))
                         .font(Typography.smallMediumText)
                         .foregroundStyle(file.isWanted ? palette.text : palette.tertiary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+                        .fixedSize(horizontal: false, vertical: true)
                         .help(file.path)
                 }
 
@@ -133,8 +132,7 @@ extension InspectorView {
                     Text(folder)
                         .font(Typography.captionTinyMonoText)
                         .foregroundStyle(palette.tertiary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
                 if file.progress > 0 && file.progress < 1 {

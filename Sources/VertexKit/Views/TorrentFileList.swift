@@ -11,6 +11,19 @@ struct TorrentFileList: View {
     @AppStorage(PrefKey.uiFileSort) private var sortRaw = FileSort.name.rawValue
     @AppStorage(PrefKey.uiFileSortAscending) private var sortAscending = FileSort.name.defaultAscending
     @StateObject private var order = FileOrderCache()
+    /// Measured: names wrap, so the rows have no fixed height.
+    @StateObject private var contentHeight: UIState<CGFloat>
+
+    private static let maxListHeight: CGFloat = 220
+
+    init(preview: TorrentPreview, excluded: Binding<Set<Int>>, freeSpace: Int64?, palette: Palette) {
+        self.preview = preview
+        _excluded = excluded
+        self.freeSpace = freeSpace
+        self.palette = palette
+        // One line per file, until the real height is measured.
+        _contentHeight = StateObject(wrappedValue: UIState(CGFloat(preview.files.count) * 22 + 4))
+    }
 
     var body: some View {
         let sort = FileSort(rawValue: sortRaw) ?? .name
@@ -42,8 +55,13 @@ struct TorrentFileList: View {
                     }
                 }
                 .padding(.vertical, 2)
+                .onGeometryChange(for: CGFloat.self) { proxy in
+                    proxy.size.height
+                } action: { height in
+                    contentHeight.value = height
+                }
             }
-            .frame(height: min(CGFloat(preview.files.count) * 22 + 4, 150))
+            .frame(height: min(contentHeight.value, Self.maxListHeight))
 
             if let freeSpace {
                 Text(
@@ -77,8 +95,7 @@ struct TorrentFileList: View {
                 Text(verbatim: file.path)
                     .font(Typography.smallText)
                     .foregroundStyle(palette.text)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
                 Text(verbatim: Fmt.bytes(file.size))
                     .font(Typography.microRoundedText)
@@ -86,7 +103,7 @@ struct TorrentFileList: View {
             }
         }
         .toggleStyle(.checkbox)
-        .frame(height: 18)
+        .frame(minHeight: 18)
     }
 }
 

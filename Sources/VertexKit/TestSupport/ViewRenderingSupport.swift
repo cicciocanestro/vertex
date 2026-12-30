@@ -556,6 +556,9 @@
                     files: [
                         TorrentFile(index: 0, path: "video.mkv", size: 1_000_000, progress: 0.5, priority: 4),
                         TorrentFile(index: 1, path: "sample.mkv", size: 10_000, progress: 0, priority: 0),
+                        TorrentFile(
+                            index: 2, path: String(repeating: "long.name.", count: 20) + "mkv", size: 10_000,
+                            progress: 0, priority: 4),
                     ],
                     trackers: [
                         TorrentTracker(
@@ -589,6 +592,9 @@
                             files: [
                                 TorrentPreview.File(index: 0, path: "b/video.mkv", size: 1_000_000),
                                 TorrentPreview.File(index: 1, path: "a/notes.txt", size: 10_000),
+                                TorrentPreview.File(
+                                    index: 2, path: "a/" + String(repeating: "long name ", count: 20) + ".mkv",
+                                    size: 10_000),
                             ]),
                         excluded: .constant([1]), freeSpace: 5_000_000, palette: Palette(scheme: .light)),
                     width: 496,
