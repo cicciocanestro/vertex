@@ -403,7 +403,7 @@ void vt_fail_close_proxy_ex(vt_session* session, int error_code, const char* err
     VT_LOCK_SESSION(session);
     // Only canonical VT_ERR_* codes may be stored/emitted in snapshots:
     // an out-of-range caller code degrades to VT_ERR_INVALID_PARAMS.
-    int const sane_code = (error_code > VT_ERR_NONE && error_code <= VT_ERR_PROXY_PORT_INVALID)
+    int const sane_code = (error_code > VT_ERR_NONE && error_code <= VT_ERR_RENAME_IN_PROGRESS)
         ? error_code
         : VT_ERR_INVALID_PARAMS;
     internal_fail_close_proxy(session, sane_code, error_reason);

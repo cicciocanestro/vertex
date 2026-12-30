@@ -116,6 +116,7 @@ really comes from this repository, see [Verify the download](#verify-the-downloa
 - **Watch folder**: new `.torrent` files start automatically and the sources go to the Trash.
 - Pause/resume, sequential download, file priorities (Do not download/Normal/High), move files,
   verify files against their hashes, resume data and visible error details.
+- **Rename** a torrent's folder, or its only file, while downloading or seeding.
 - Choose what to download while adding a `.torrent`, with the selected size and free space.
 - File lists sorted by name, folder by folder, or by size.
 - **Speed limits** global or per torrent (persisted across restarts), plus one-click
@@ -450,7 +451,7 @@ CI uploads both, treats every compiler warning as an error, enforces a coverage 
 of regions, raised as the suite grows), runs the suite under ThreadSanitizer and
 AddressSanitizer, and fuzzes the JSON escaping and UTF-8 validation used by the snapshot on
 every non-tag build. A non-blocking compatibility job on `main` runs the suite on the macOS 26 and
-macOS 27 runner images and launches there the DMG built on macOS 15. The suite (234 tests) covers formatters, snapshot JSON decoding,
+macOS 27 runner images and launches there the DMG built on macOS 15. The suite (239 tests) covers formatters, snapshot JSON decoding,
 models, preferences, the SOCKS5 password storage (both the Keychain and the `0600` file
 backend, against a fake keychain), watch-folder Trash isolation, menu-bar controller state,
 reduced-speed limits, per-torrent speed limits and session statistics counters, the offline

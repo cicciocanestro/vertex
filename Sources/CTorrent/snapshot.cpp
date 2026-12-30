@@ -1,5 +1,7 @@
 #include "vertex_internal.hpp"
 
+#include <libtorrent/file_storage.hpp>
+
 using namespace vertex_bridge;
 
 extern "C" {
@@ -43,8 +45,10 @@ char* vt_snapshot_json(vt_session* session)
         // status_cache entries for one poll.
         if (session->status_cache.size() > handles.size() * 2 + 64
             || session->invalidated_status_ids.size() > handles.size() * 2 + 64
-            || session->disk_errors.size() > handles.size() * 2 + 64)
+            || session->disk_errors.size() > handles.size() * 2 + 64
+            || session->display_names.size() > handles.size() * 2 + 64)
         {
+            session->display_names.clear();
             session->status_cache.clear();
             session->invalidated_status_ids.clear();
             session->disk_errors.clear();
@@ -98,7 +102,8 @@ char* vt_snapshot_json(vt_session* session)
                     disk_err_it != session->disk_errors.end() ? disk_err_it->second.message : empty_disk_error;
                 std::ostringstream entry;
                 entry.imbue(std::locale::classic());
-                append_torrent_json(entry, status, fallback_disk_error);
+                append_torrent_json(entry, status, fallback_disk_error,
+                                    display_name(session, handle, cache_id, status.has_metadata));
 
                 download_rate += status.download_payload_rate;
                 upload_rate += status.upload_payload_rate;
@@ -304,6 +309,8 @@ char* vt_detail_json(vt_session* session, const char* torrent_id_value)
                 auto progress = handle.file_progress(lt::torrent_handle::piece_granularity);
                 auto priorities = handle.get_file_priorities();
                 auto const& storage = info->layout();
+                auto const renames = handle.get_renamed_files();
+                lt::filenames const names(storage, renames);
                 bool first = true;
                 for (int i = 0; i < storage.num_files(); ++i)
                 {
@@ -320,7 +327,7 @@ char* vt_detail_json(vt_session* session, const char* torrent_id_value)
                     first = false;
                     out << "{";
                     out << "\"index\":" << i << ",";
-                    out << "\"path\":\"" << json_escape(storage.file_path(index)) << "\",";
+                    out << "\"path\":\"" << json_escape(names.file_path(index)) << "\",";
                     out << "\"size\":" << size << ",";
                     out << "\"progress\":" << std::fixed << std::setprecision(4) << fraction << ",";
                     out << "\"priority\":" << priority;

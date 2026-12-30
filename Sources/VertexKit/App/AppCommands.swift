@@ -9,6 +9,7 @@ extension Notification.Name {
     static let vertexRemove = Notification.Name("vertex.remove")
     static let vertexReveal = Notification.Name("vertex.reveal")
     static let vertexMoveStorage = Notification.Name("vertex.moveStorage")
+    static let vertexRename = Notification.Name("vertex.rename")
     static let vertexCopyMagnet = Notification.Name("vertex.copyMagnet")
     static let vertexRecheck = Notification.Name("vertex.recheck")
     static let vertexFind = Notification.Name("vertex.find")
@@ -28,6 +29,7 @@ enum AppCommand: Equatable {
     case pauseResume
     case reveal
     case moveStorage
+    case rename
     case copyMagnet
     case recheck
     case remove
@@ -47,6 +49,7 @@ enum AppCommand: Equatable {
         .vertexRemove,
         .vertexReveal,
         .vertexMoveStorage,
+        .vertexRename,
         .vertexCopyMagnet,
         .vertexRecheck,
         .vertexFind,
@@ -64,6 +67,7 @@ enum AppCommand: Equatable {
         case .pauseResume: return .vertexPauseResume
         case .reveal: return .vertexReveal
         case .moveStorage: return .vertexMoveStorage
+        case .rename: return .vertexRename
         case .copyMagnet: return .vertexCopyMagnet
         case .recheck: return .vertexRecheck
         case .remove: return .vertexRemove
@@ -122,6 +126,10 @@ package struct AppCommands: Commands {
 
             Button(L("Sposta file…")) {
                 post(.moveStorage)
+            }
+
+            Button(L("Rinomina…")) {
+                post(.rename)
             }
 
             Button(L("Copia link magnet")) {

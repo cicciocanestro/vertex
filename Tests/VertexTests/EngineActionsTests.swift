@@ -1010,13 +1010,35 @@
                     fixture.torrentURL, destination: download.path, startPaused: true, sequential: false)
             }
             try waitFor(engine) { !engine.torrents.isEmpty }
+
+            // Renamed first: the Trash must follow the new paths.
+            let outcome = onMain { ActionBox<String>() }
+            onMain {
+                engine.renameContent(engine.torrents[0], to: "..") { message in
+                    outcome.value = message
+                    outcome.isDone = true
+                }
+            }
+            try waitUntil("rifiuto della rinomina") { onMain { outcome.isDone } }
+            try TestRunner.assertEqual(onMain { outcome.value ?? "" }, L("Nome non valido."))
+            onMain {
+                engine.fetchIsSingleFile(torrentID: engine.torrents[0].id) { single in
+                    outcome.value = single ? "file" : "cartella"
+                }
+            }
+            try waitUntil("tipo di contenuto") { onMain { outcome.value == "cartella" } }
+            onMain { engine.renameContent(engine.torrents[0], to: "Rinominata") { _ in } }
+            try waitFor(engine) {
+                engine.torrents.first?.name == "Rinominata" && engine.toast?.text == L("Rinominato")
+            }
+
             onMain { engine.remove(engine.torrents, deleteFiles: true) }
             try waitFor(engine) {
                 engine.torrents.isEmpty && engine.toast?.text == L("Torrent rimosso, file nel Cestino")
             }
-            try TestRunner.assertEqual(moved.take(), [fixture.rootName])
+            try TestRunner.assertEqual(moved.take(), ["Rinominata"])
             try TestRunner.assertFalse(
-                FileManager.default.fileExists(atPath: download.appendingPathComponent(fixture.rootName).path))
+                FileManager.default.fileExists(atPath: download.appendingPathComponent("Rinominata").path))
         }
 
         private static func makeEngine(

@@ -11,6 +11,8 @@ enum ActiveModal: Equatable {
     case diagnostics
     /// Ids of the torrents whose per-torrent speed limits are being edited.
     case limits([String])
+    /// Id of the torrent whose folder or file is being renamed.
+    case rename(String)
 }
 
 package struct RootView: View {
@@ -277,6 +279,16 @@ package struct RootView: View {
                 )
                 .onExitCommand { activeModal.value = nil }
             }
+        } else if case .rename(let id) = activeModal.value {
+            // Mounted even when the torrent is gone, like the limits sheet.
+            modalBackdrop {
+                RenameSheet(
+                    engine: engine,
+                    torrent: engine.torrent(withID: id),
+                    onClose: { activeModal.value = nil }
+                )
+                .onExitCommand { activeModal.value = nil }
+            }
         }
     }
 
@@ -421,7 +433,8 @@ package struct RootView: View {
             onEditLimits: {
                 guard !showDeleteConfirmation.value else { return }
                 activeModal.value = .limits([torrent.id])
-            }
+            },
+            onRename: { requestRename(torrent) }
         )
         .id(torrent.id)
         .frame(width: inspectorWidthValue)
@@ -512,9 +525,15 @@ package struct RootView: View {
                     let ids = targets.map(\.id)
                     guard !ids.isEmpty, !showDeleteConfirmation.value else { return }
                     activeModal.value = .limits(ids)
-                }
+                },
+                onRename: requestRename
             )
         }
+    }
+
+    private func requestRename(_ torrent: Torrent) {
+        guard torrent.hasMetadata, !showDeleteConfirmation.value else { return }
+        activeModal.value = .rename(torrent.id)
     }
 
     private var selectedTorrent: Torrent? {
@@ -615,7 +634,7 @@ package struct RootView: View {
                     if case .add = nextModal, hasModalOverlay {
                         return
                     }
-                    // The Add and Limits sheets own per-sheet draft state:
+                    // The Add, Limits and Rename sheets own per-sheet draft state:
                     // replacing them from a shortcut (Cmd+, / Cmd+Shift+D)
                     // would destroy it. The intentional Settings <->
                     // Diagnostics switch goes through the sheets' own
@@ -624,6 +643,9 @@ package struct RootView: View {
                         return
                     }
                     if case .limits = activeModal.value {
+                        return
+                    }
+                    if case .rename = activeModal.value {
                         return
                     }
                     activeModal.value = nextModal
@@ -855,6 +877,7 @@ struct RootEventHandlerActions {
     var onRemove: () -> Void = {}
     var onReveal: () -> Void = {}
     var onMoveStorage: () -> Void = {}
+    var onRename: () -> Void = {}
     var onCopyMagnet: () -> Void = {}
     var onRecheck: () -> Void = {}
     var onFind: () -> Void = {}
@@ -872,6 +895,7 @@ struct RootEventHandlerActions {
         case .vertexRemove: onRemove()
         case .vertexReveal: onReveal()
         case .vertexMoveStorage: onMoveStorage()
+        case .vertexRename: onRename()
         case .vertexCopyMagnet: onCopyMagnet()
         case .vertexRecheck: onRecheck()
         case .vertexFind: onFind()

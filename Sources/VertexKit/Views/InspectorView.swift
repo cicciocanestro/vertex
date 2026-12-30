@@ -66,6 +66,7 @@ struct InspectorView: View {
     /// Opens the per-torrent speed limit sheet. Defaulted so the rendering tests
     /// and any other caller that only inspects a torrent keep compiling.
     let onEditLimits: () -> Void
+    let onRename: () -> Void
 
     @Environment(\.colorScheme) var scheme
     @AppStorage(PrefKey.uiFileSort) var fileSortRaw = FileSort.name.rawValue
@@ -96,7 +97,8 @@ struct InspectorView: View {
         initialPeerTooltip: PeerTooltipState? = nil,
         onClose: @escaping () -> Void,
         onDeleteWithFiles: @escaping (Torrent) -> Void,
-        onEditLimits: @escaping () -> Void = {}
+        onEditLimits: @escaping () -> Void = {},
+        onRename: @escaping () -> Void = {}
     ) {
         _engine = ObservedObject(wrappedValue: engine)
         self.torrent = torrent
@@ -105,6 +107,7 @@ struct InspectorView: View {
         self.onClose = onClose
         self.onDeleteWithFiles = onDeleteWithFiles
         self.onEditLimits = onEditLimits
+        self.onRename = onRename
     }
 
     var body: some View {
@@ -251,6 +254,13 @@ struct InspectorView: View {
                 } label: {
                     Label(L("Sposta file…"), systemImage: "folder.badge.gearshape")
                 }
+
+                Button {
+                    onRename()
+                } label: {
+                    Label(L("Rinomina…"), systemImage: "pencil")
+                }
+                .disabled(!torrent.hasMetadata)
 
                 Button {
                     engine.recheck(torrent)

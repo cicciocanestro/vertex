@@ -663,6 +663,12 @@
                 height: 320
             )
 
+            results["RenameSheet"] = render(
+                RenameSheet(engine: engine, torrent: torrents.first, onClose: {}),
+                width: 460,
+                height: 240
+            )
+
             let originalState = engine.pollState
             engine.pollState = TorrentEngine.PollState()
             results["StatusBarEmpty"] = render(

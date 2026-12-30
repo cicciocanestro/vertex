@@ -1011,7 +1011,8 @@ bool write_resume_impl(std::string const& resume_dir, lt::add_torrent_params con
 
 void append_torrent_json(std::ostringstream& out,
                          lt::torrent_status const& status,
-                         std::string const& fallback_disk_error)
+                         std::string const& fallback_disk_error,
+                         std::string const& renamed)
 {
     std::int64_t total_size = status.total;
     if (total_size <= 0)
@@ -1057,7 +1058,7 @@ void append_torrent_json(std::ostringstream& out,
     // Hybrid torrents: the id was the v1 hash until the metadata arrived.
     if (status.info_hashes.has_v1() && status.info_hashes.has_v2())
         out << "\"v1_id\":\"" << to_hex(status.info_hashes.v1) << "\",";
-    out << "\"name\":\"" << json_escape(status.name) << "\",";
+    out << "\"name\":\"" << json_escape(renamed.empty() ? status.name : renamed) << "\",";
     out << "\"state_code\":" << static_cast<int>(status.state) << ",";
     out << "\"progress\":" << std::fixed << std::setprecision(5) << progress << ",";
     out << "\"size\":" << size << ",";

@@ -69,6 +69,12 @@ enum RootActionFactory {
                     engine.chooseAndMoveStorage(for: torrent)
                 }
             },
+            onRename: {
+                guard !dependencies.isModalOpen() else { return }
+                if let torrent = dependencies.selectedTorrent(), torrent.hasMetadata {
+                    dependencies.setModal(.rename(torrent.id))
+                }
+            },
             onCopyMagnet: {
                 guard !dependencies.isModalOpen() else { return }
                 if let torrent = dependencies.selectedTorrent() {

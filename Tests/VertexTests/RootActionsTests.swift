@@ -106,6 +106,7 @@
                 actions.onRemove()
                 actions.onReveal()
                 actions.onMoveStorage()
+                actions.onRename()
                 actions.onCopyMagnet()
                 actions.onFind()
                 actions.onToggleInspector()

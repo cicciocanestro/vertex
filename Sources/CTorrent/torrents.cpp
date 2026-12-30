@@ -1,5 +1,7 @@
 #include "vertex_internal.hpp"
 
+#include <libtorrent/file_storage.hpp>
+
 using namespace vertex_bridge;
 
 namespace {
@@ -491,6 +493,7 @@ int vt_control(vt_session* session, const char* torrent_id_value, const char* ac
                 session->status_cache.erase(best_id);
                 session->invalidated_status_ids.erase(best_id);
                 session->disk_errors.erase(best_id);
+                forget_rename(session, best_id);
             }
             if (!v1_id.empty() && v1_id != best_id)
             {
@@ -498,6 +501,7 @@ int vt_control(vt_session* session, const char* torrent_id_value, const char* ac
                 session->status_cache.erase(v1_id);
                 session->invalidated_status_ids.erase(v1_id);
                 session->disk_errors.erase(v1_id);
+                forget_rename(session, v1_id);
             }
             // Only a confirmation that follows this removal counts.
             session->released_ids.erase(best_id);
@@ -774,13 +778,22 @@ int vt_move_storage(vt_session* session, const char* torrent_id_value, const cha
                 return 0;
         }
 
+        // The paths are changing under a rename: wait for it.
+        if (session->renames.count(to_hex(handle.info_hashes().get_best())) > 0)
+        {
+            set_last_error(session, VT_ERR_RENAME_IN_PROGRESS, "Rinomina già in corso.");
+            return -1;
+        }
+
         if (auto info = handle.torrent_file())
         {
             auto const& storage = info->layout();
+            auto const renames = handle.get_renamed_files();
+            lt::filenames const names(storage, renames);
             std::error_code ec;
             for (int i = 0; i < storage.num_files(); ++i)
             {
-                fs::path target_file = fs::path(destination) / storage.file_path(lt::file_index_t(i));
+                fs::path target_file = fs::path(destination) / names.file_path(lt::file_index_t(i));
                 // symlink_status (not exists): a dangling symlink at the
                 // target must also block the move, not be followed through.
                 auto const target_status = fs::symlink_status(target_file, ec);

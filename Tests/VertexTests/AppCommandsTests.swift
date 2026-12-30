@@ -36,6 +36,7 @@
                 (.pauseResume, .vertexPauseResume),
                 (.reveal, .vertexReveal),
                 (.moveStorage, .vertexMoveStorage),
+                (.rename, .vertexRename),
                 (.copyMagnet, .vertexCopyMagnet),
                 (.recheck, .vertexRecheck),
                 (.remove, .vertexRemove),
@@ -57,6 +58,7 @@
                 .pauseResume,
                 .reveal,
                 .moveStorage,
+                .rename,
                 .copyMagnet,
                 .recheck,
                 .remove,
@@ -104,6 +106,7 @@
                 .pauseResume,
                 .reveal,
                 .moveStorage,
+                .rename,
                 .copyMagnet,
                 .recheck,
                 .remove,
@@ -135,6 +138,7 @@
             actions.onRemove = { recorder.actions.append("remove") }
             actions.onReveal = { recorder.actions.append("reveal") }
             actions.onMoveStorage = { recorder.actions.append("moveStorage") }
+            actions.onRename = { recorder.actions.append("rename") }
             actions.onCopyMagnet = { recorder.actions.append("copyMagnet") }
             actions.onRecheck = { recorder.actions.append("recheck") }
             actions.onFind = { recorder.actions.append("find") }
@@ -151,6 +155,7 @@
                 .vertexRemove,
                 .vertexReveal,
                 .vertexMoveStorage,
+                .vertexRename,
                 .vertexCopyMagnet,
                 .vertexRecheck,
                 .vertexFind,
@@ -172,6 +177,7 @@
                     "remove",
                     "reveal",
                     "moveStorage",
+                    "rename",
                     "copyMagnet",
                     "recheck",
                     "find",

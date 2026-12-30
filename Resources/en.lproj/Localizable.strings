@@ -551,3 +551,11 @@
 "Sposta i download completati" = "Move completed downloads";
 "Solo quelli salvati nella cartella di download" = "Only those saved in the download folder";
 "Spostali in" = "Move them to";
+"Nome non valido." = "Invalid name.";
+"Rinomina già in corso." = "A rename is already in progress.";
+"Rinomina" = "Rename";
+"Rinomina…" = "Rename…";
+"Rinominato" = "Renamed";
+"Nuovo nome" = "New name";
+"L'estensione del file cambia." = "The file extension changes.";
+"Il nome cambia anche su disco." = "The name changes on disk too.";

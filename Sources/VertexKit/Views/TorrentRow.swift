@@ -88,6 +88,7 @@ struct TorrentListView: View {
     let onSelectAll: () -> Void
     let onDeleteSelection: ([Torrent]) -> Void
     let onEditLimits: ([Torrent]) -> Void
+    var onRename: (Torrent) -> Void = { _ in }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(PrefKey.uiDensity) private var densityRaw = PrefDefault.uiDensity
@@ -129,7 +130,8 @@ struct TorrentListView: View {
                             },
                             onEditLimits: {
                                 onEditLimits(isSelected && visibleSelection.count > 1 ? visibleSelection : [torrent])
-                            }
+                            },
+                            onRename: { onRename(torrent) }
                         )
                         .id(torrent.id)
                     }
@@ -203,6 +205,7 @@ struct TorrentRow: View {
     /// Opens the per-torrent speed limit sheet for the clicked row, or for the
     /// whole multi-selection when the row belongs to it.
     var onEditLimits: () -> Void = {}
+    var onRename: () -> Void = {}
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -511,6 +514,11 @@ struct TorrentRow: View {
                 Button(L("Sposta file…")) {
                     engine.chooseAndMoveStorage(for: torrent)
                 }
+
+                Button(L("Rinomina…")) {
+                    onRename()
+                }
+                .disabled(!torrent.hasMetadata)
 
                 Button(L("Verifica file")) {
                     engine.recheck(torrent)

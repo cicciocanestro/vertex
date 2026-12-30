@@ -42,7 +42,9 @@ enum {
     VT_ERR_DESTINATION_NOT_WRITABLE,
     VT_ERR_FILE_EXISTS_IN_DESTINATION,
     VT_ERR_PROXY_HOST_INVALID,
-    VT_ERR_PROXY_PORT_INVALID
+    VT_ERR_PROXY_PORT_INVALID,
+    VT_ERR_NAME_INVALID,
+    VT_ERR_RENAME_IN_PROGRESS
 };
 
 /* v4 adds `connections_limit` to the initial settings_pack: the ceiling on
@@ -178,6 +180,13 @@ int vt_set_torrent_limits(vt_session* session,
    directory; otherwise returns -1 with `last_error` set. The actual move runs
    on libtorrent's disk thread and updates the resume data when completed. */
 int vt_move_storage(vt_session* session, const char* torrent_id, const char* save_path);
+/* Renames the top folder of a torrent, or its file when it has no folder, on
+   disk and in the resume data. `new_name` is a single path component of at most
+   255 bytes, without "/", ":" or control characters. Nothing existing is ever
+   overwritten. The rename is asynchronous: it is over when the snapshot reports
+   the new name; failures of single files arrive in `alert_errors`. Returns 0
+   when the request is accepted, -1 with `last_error` set otherwise. */
+int vt_rename_content(vt_session* session, const char* torrent_id, const char* new_name);
 /* Puts the download queue in the order of `ids`, one torrent id per line, first
    to start on top. Unknown and complete torrents are skipped; torrents not
    listed follow. libtorrent does not save the queue: the caller does. */

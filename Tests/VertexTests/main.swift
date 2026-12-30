@@ -45,6 +45,8 @@ BridgeFuzzTests.runAll()
 #endif
 TestRunner.beginSuite("TorrentIntegrationTests")
 TorrentIntegrationTests.runAll()
+TestRunner.beginSuite("RenameTests")
+RenameTests.runAll()
 TestRunner.beginSuite("NetworkLeakTests")
 NetworkLeakTests.runAll()
 

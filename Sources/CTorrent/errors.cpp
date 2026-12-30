@@ -70,6 +70,12 @@ char* vt_error_message(int code)
     case VT_ERR_PROXY_PORT_INVALID:
         message = "Porta proxy fuori intervallo (1–65535).";
         break;
+    case VT_ERR_NAME_INVALID:
+        message = "Nome non valido.";
+        break;
+    case VT_ERR_RENAME_IN_PROGRESS:
+        message = "Rinomina già in corso.";
+        break;
     default:
         return nullptr;
     }

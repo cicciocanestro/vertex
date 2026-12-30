@@ -74,11 +74,35 @@ void vt_session_destroy(vt_session* session)
             }
         };
 
+        // A rename that completes while the session is closing still has to be
+        // saved, or the next launch would look for the old names.
+        auto handle_rename = [&](lt::alert* alert, int* pending_counter) {
+            lt::torrent_handle finished;
+            if (!handle_rename_alert(session, alert, finished))
+                return false;
+            try
+            {
+                if (finished.is_valid())
+                {
+                    auto const id = to_hex(finished.info_hashes().get_best());
+                    finished.save_resume_data(lt::torrent_handle::save_info_dict);
+                    if (requested_ids.insert(id).second && pending_counter)
+                        ++(*pending_counter);
+                }
+            }
+            catch (...)
+            {
+            }
+            return true;
+        };
+
         auto drain_ready_resume_alerts = [&](int* pending_counter) {
             std::vector<lt::alert*> pre_alerts;
             session->session->pop_alerts(&pre_alerts);
             for (auto* alert : pre_alerts)
             {
+                if (handle_rename(alert, pending_counter))
+                    continue;
                 if (auto* saved = lt::alert_cast<lt::save_resume_data_alert>(alert))
                 {
                     auto const id = to_hex(saved->params.info_hashes.get_best());
@@ -193,9 +217,9 @@ void vt_session_destroy(vt_session* session)
         drain_ready_resume_alerts(&pending);
         auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
         bool final_drain_done = false;
-        while (pending > 0 || !final_drain_done)
+        while (pending > 0 || !session->renames.empty() || !final_drain_done)
         {
-            if (pending == 0)
+            if (pending == 0 && (session->renames.empty() || !final_drain_done))
             {
                 // The drain after the wait can itself discover late
                 // completions (metadata, priorities, storage moves) and
@@ -229,6 +253,8 @@ void vt_session_destroy(vt_session* session)
 
             for (auto* alert : alerts)
             {
+                if (handle_rename(alert, &pending))
+                    continue;
                 if (auto* saved = lt::alert_cast<lt::save_resume_data_alert>(alert))
                 {
                     auto const id = to_hex(saved->params.info_hashes.get_best());
@@ -367,7 +393,21 @@ void vt_session_poll(vt_session* session)
         session->session->pop_alerts(&alerts);
         for (auto* alert : alerts)
         {
-            if (auto* saved = lt::alert_cast<lt::save_resume_data_alert>(alert))
+            lt::torrent_handle renamed;
+            if (handle_rename_alert(session, alert, renamed))
+            {
+                if (renamed.is_valid())
+                {
+                    try
+                    {
+                        renamed.save_resume_data(lt::torrent_handle::save_info_dict);
+                    }
+                    catch (...)
+                    {
+                    }
+                }
+            }
+            else if (auto* saved = lt::alert_cast<lt::save_resume_data_alert>(alert))
             {
                 auto const id = to_hex(saved->params.info_hashes.get_best());
                 if (!is_removed(session, id) && saved->handle.is_valid())
@@ -434,6 +474,9 @@ void vt_session_poll(vt_session* session)
                 // leave status_cache stale or skip persisting a dirty torrent:
                 // invalidate the cache and re-request pending resume saves.
                 session->status_cache.clear();
+                // Lost rename alerts would leave a rename pending forever.
+                session->renames.clear();
+                session->display_names.clear();
                 for (auto const& handle : session->session->get_torrents())
                 {
                     try

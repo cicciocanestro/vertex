@@ -611,6 +611,53 @@ extension TorrentEngine {
         }
     }
 
+    /// Renames the top folder, or the only file, of a torrent. `completion` gets
+    /// nil once the request is accepted: the rename itself is over when the
+    /// name changes in a later snapshot (see `apply`).
+    package func renameContent(
+        _ torrent: Torrent,
+        to newName: String,
+        completion: @escaping @MainActor (String?) -> Void
+    ) {
+        let torrentID = torrent.id
+        let queued = enqueueSessionOperation(
+            operation: { session in
+                torrentID.withCString { idPointer in
+                    newName.withCString { namePointer in
+                        vt_rename_content(session, idPointer, namePointer)
+                    }
+                }
+            },
+            onSuccess: { [weak self] in
+                completion(nil)
+                self?.poll()
+            },
+            onFailure: completion
+        )
+        if !queued {
+            completion(L("Motore non disponibile."))
+        }
+    }
+
+    /// Whether the torrent is one file without a folder around it.
+    package func fetchIsSingleFile(torrentID: String, completion: @escaping @MainActor (Bool) -> Void) {
+        let box = StringBox()
+        _ = enqueueSessionOperation(
+            operation: { session in
+                guard let pointer = torrentID.withCString({ vt_detail_json(session, $0) }) else { return -1 }
+                defer { vt_free_string(pointer) }
+                box.value = String(cString: pointer)
+                return 0
+            },
+            onSuccess: {
+                let files = (try? JSONDecoder().decode(TorrentDetail.self, from: Data(box.value.utf8)))?.files ?? []
+                completion(files.count == 1 && !files[0].path.contains("/"))
+            },
+            // Only a hint in the sheet depends on it.
+            onFailure: { _ in }
+        )
+    }
+
     func chooseAndMoveStorage(for torrent: Torrent) {
         let panel = OpenPanelFactory.directory(
             startingAt: torrent.savePath,

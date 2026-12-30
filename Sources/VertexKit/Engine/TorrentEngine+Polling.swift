@@ -395,29 +395,15 @@ extension TorrentEngine {
             showToast(firstAlert, kind: .error, detail: combinedDetail)
         }
 
-        // A storage move finishes asynchronously: the save path changes only
-        // once the disk thread has moved the files, so a change here is the
+        // Storage moves and renames finish asynchronously: the save path and the
+        // name change only once the disk thread is done, so a change here is the
         // real completion signal (the bridge returns when the request is
-        // accepted, not when the move is done).
+        // accepted, not when the work is done).
         if hasLoadedSnapshot {
             for torrent in snapshot.torrents {
-                guard let previous = pollState.torrentsByID[torrent.id],
-                    !previous.savePath.isEmpty,
-                    !torrent.savePath.isEmpty,
-                    previous.savePath != torrent.savePath
-                else { continue }
-                // The raw strings differ: normalize before reporting, so a
-                // trailing slash is not mistaken for a completed move.
-                let oldPath = URL(fileURLWithPath: previous.savePath).standardizedFileURL.path
-                let newPath = URL(fileURLWithPath: torrent.savePath).standardizedFileURL.path
-                guard oldPath != newPath else { continue }
-                showToast(
-                    L("File spostati"),
-                    kind: .success,
-                    detail: torrent.savePath,
-                    actionTitle: L("Apri cartella"),
-                    action: .openFolder(path: torrent.savePath)
-                )
+                guard let previous = pollState.torrentsByID[torrent.id] else { continue }
+                reportCompletedMove(from: previous, to: torrent)
+                reportCompletedRename(from: previous, to: torrent)
             }
         }
 
@@ -675,6 +661,38 @@ extension TorrentEngine {
             }
         }
     #endif
+
+    private func reportCompletedMove(from previous: Torrent, to torrent: Torrent) {
+        guard !previous.savePath.isEmpty, !torrent.savePath.isEmpty, previous.savePath != torrent.savePath
+        else { return }
+        // The raw strings differ: normalize before reporting, so a trailing
+        // slash is not mistaken for a completed move.
+        let oldPath = URL(fileURLWithPath: previous.savePath).standardizedFileURL.path
+        let newPath = URL(fileURLWithPath: torrent.savePath).standardizedFileURL.path
+        guard oldPath != newPath else { return }
+        showToast(
+            L("File spostati"),
+            kind: .success,
+            detail: torrent.savePath,
+            actionTitle: L("Apri cartella"),
+            action: .openFolder(path: torrent.savePath)
+        )
+    }
+
+    private func reportCompletedRename(from previous: Torrent, to torrent: Torrent) {
+        // A magnet also changes name, when its metadata arrives.
+        guard previous.hasMetadata, torrent.hasMetadata, previous.name != torrent.name else { return }
+        let path =
+            Self.safeTorrentChildURL(savePath: torrent.savePath, name: torrent.name)?.path
+            ?? torrent.savePath
+        showToast(
+            L("Rinominato"),
+            kind: .success,
+            detail: torrent.name,
+            actionTitle: L("Mostra nel Finder"),
+            action: .reveal(path: path)
+        )
+    }
 
     func loadDetail(_ id: String) {
         guard selectedID == id, !isShuttingDown, hasSession else {

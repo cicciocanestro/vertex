@@ -272,6 +272,18 @@ struct vt_session
         bool seen_upload_mode = false;
     };
     std::unordered_map<std::string, disk_error> disk_errors;
+    // A rename in flight: libtorrent reports each file with its own alert.
+    struct content_rename
+    {
+        int pending = 0;
+        // Relative to the save path; removed at the end if left empty.
+        std::set<std::string> old_folders;
+        std::string error;
+    };
+    std::unordered_map<std::string, content_rename> renames;
+    // Top folder (or only file) of each torrent when renamed, else empty. Read
+    // from libtorrent once per torrent instead of at every poll.
+    std::unordered_map<std::string, std::string> display_names;
     // Serializes every public entry point: the bridge owns mutable state
     // (errors, portmap, config) and libtorrent calls are synchronous. A caller
     // may therefore use one session from several threads.
@@ -374,7 +386,14 @@ void retry_waiting_resumes(vt_session* session);
 void drop_waiting_resumes(vt_session* session, lt::info_hash_t const& hashes);
 void remove_resume_files(vt_session* session, std::string const& id);
 bool write_resume_impl(std::string const& resume_dir, lt::add_torrent_params const& params);
-void append_torrent_json(std::ostringstream& out, lt::torrent_status const& status, std::string const& fallback_disk_error);
+void append_torrent_json(std::ostringstream& out, lt::torrent_status const& status, std::string const& fallback_disk_error, std::string const& renamed);
+// The new top name of a renamed torrent, empty when it has the original one.
+std::string renamed_root(lt::file_storage const& layout, lt::renamed_files const& renames);
+std::string const& display_name(vt_session* session, lt::torrent_handle const& handle, std::string const& id, bool has_metadata);
+// True for a rename alert; `finished` is set when it completes a rename and the
+// resume data is due.
+bool handle_rename_alert(vt_session* session, lt::alert* alert, lt::torrent_handle& finished);
+void forget_rename(vt_session* session, std::string const& id);
 
 } // namespace vertex_bridge
 

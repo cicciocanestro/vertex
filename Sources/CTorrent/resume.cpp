@@ -1,5 +1,7 @@
 #include "vertex_internal.hpp"
 
+#include <libtorrent/file_storage.hpp>
+
 namespace vertex_bridge {
 
 namespace {
@@ -115,6 +117,14 @@ void load_resume_file(vt_session* session, fs::path const& path)
             if (params.info_hashes.has_v1() && params.info_hashes.has_v2())
                 entry.v1_id = to_hex(params.info_hashes.v1);
             entry.name = !params.name.empty() || !params.ti ? params.name : params.ti->name();
+            if (params.ti)
+            {
+                lt::renamed_files renames;
+                renames.import_filenames(params.ti->layout(), params.renamed_files);
+                auto const renamed = renamed_root(params.ti->layout(), renames);
+                if (!renamed.empty())
+                    entry.name = renamed;
+            }
             entry.save_path = save_path;
             session->waiting_resumes.push_back(std::move(entry));
             return;
