@@ -79,11 +79,18 @@ shasum -a 256 -c Vertex-*.dmg.sha256
 ### Firma e notarizzazione
 
 Le release sono firmate con un'identità self-signed stabile ma **non sono
-notarizzate** (per ora non è previsto), quindi al primo avvio macOS può bloccare l'app. Fai clic destro su **Vertex**
+notarizzate**, per ora, quindi al primo avvio macOS può bloccare l'app. Fai clic destro su **Vertex**
 nel Finder e scegli **Apri**, oppure usa **Impostazioni di Sistema → Privacy e Sicurezza →
 Apri comunque**. Il Cask Homebrew rimuove l'attributo di quarantena durante l'installazione e
 salta questa richiesta. Per controllare che una release provenga davvero da questo
 repository, vedi [Verificare il download](#verificare-il-download).
+
+## Sostieni Vertex
+
+Per togliere quell'avviso serve l'iscrizione all'Apple Developer Program (99 USD all'anno, o
+il prezzo locale). Puoi [sponsorizzare Vertex](https://github.com/sponsors/cicciocanestro),
+una volta o ogni mese, per contribuire a pagarla: a quel punto le release saranno firmate con
+un Developer ID e notarizzate da Apple. Vertex resta gratuito e con licenza MIT in ogni caso.
 
 ## Caratteristiche
 
@@ -381,8 +388,8 @@ solo arm64; una release universale richiede dipendenze per entrambe le architett
 
 #### Developer ID e notarizzazione
 
-La firma Developer ID, l'hardened runtime e la notarizzazione Apple per ora non sono
-previste, ma la build li supporta già per chi compila con un Developer ID: `VERTEX_SIGN_IDENTITY` seleziona l'identità
+Le release ufficiali useranno la firma Developer ID e la notarizzazione Apple quando le
+[sponsorizzazioni](#sostieni-vertex) copriranno l'iscrizione. La build li supporta già per chi compila con un Developer ID: `VERTEX_SIGN_IDENTITY` seleziona l'identità
 di firma (le build Developer ID ricevono hardened runtime e timestamp) e `Scripts/notarize.sh`
 invia la DMG a `notarytool` e applica il ticket.
 
@@ -511,7 +518,7 @@ richieste, e il browser è fuori dal proxy e dall'interfaccia scelti nell'app.
 - macOS 15.0+ solo su Apple Silicon (arm64); Intel per ora è fuori dagli obiettivi (servirebbe
   una build universale con dipendenze per entrambe le architetture).
 - Firma self-signed, non notarizzata: su un altro Mac aspettati la conferma di Gatekeeper.
-  La notarizzazione per ora è fuori dagli obiettivi; la build la supporta già (vedi sopra).
+  La notarizzazione attende l'iscrizione Apple Developer (vedi [Sostieni Vertex](#sostieni-vertex)).
 - Interfaccia in italiano o inglese in base alla lingua di sistema; nessuna altra lingua.
 - Client volutamente minimale: niente RSS, ricerca torrent integrata o scheduler.
 - La DMG è specifica per l'architettura del Mac di build (arm64 su Apple Silicon).

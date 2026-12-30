@@ -93,7 +93,7 @@ Rete dietro CGNAT (WAN in `100.64.0.0/10`): il test porta su connessione diretta
 5. PROCEDURA PER UNA NUOVA RELEASE
 ----------------------------------
 
-Perimetro: dalla 2.0.0 il progetto è stabile. Sono ammessi correzioni di sicurezza, bug visibili all'utente, compatibilità con le nuove versioni di macOS, aggiornamenti delle dipendenze fissate e piccole funzioni coerenti con un client nativo, minimale e fail-closed. RSS, ricerca integrata, scheduler, notarizzazione Apple e Mac Intel per ora sono fuori dagli obiettivi.
+Perimetro: dalla 2.0.0 il progetto è stabile. Sono ammessi correzioni di sicurezza, bug visibili all'utente, compatibilità con le nuove versioni di macOS, aggiornamenti delle dipendenze fissate e piccole funzioni coerenti con un client nativo, minimale e fail-closed. RSS, ricerca integrata, scheduler e Mac Intel per ora sono fuori dagli obiettivi; la notarizzazione Apple è prevista quando le sponsorizzazioni (GitHub Sponsors) copriranno l'iscrizione al Developer Program.
 
 Versione: patch (X.Y.Z+1) solo per un bug che l'utente vede o per un problema di sicurezza; il resto si raggruppa nella minor successiva. Esportare `VERSION=<X.Y.Z>` e `BUILD=<N>`.
 

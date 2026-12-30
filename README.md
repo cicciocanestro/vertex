@@ -77,11 +77,18 @@ shasum -a 256 -c Vertex-*.dmg.sha256
 
 ### Signing and notarization
 
-Releases are signed with a stable self-signed identity but are **not notarized** (not planned for now), so on
+Releases are signed with a stable self-signed identity but are **not notarized** yet, so on
 first launch macOS may block the app. Right-click **Vertex** in Finder and choose **Open**, or
 use **System Settings → Privacy & Security → Open Anyway**. The Homebrew cask clears the
 quarantine attribute during installation, so it skips this prompt. To check that a release
 really comes from this repository, see [Verify the download](#verify-the-download).
+
+## Support Vertex
+
+Removing that warning takes an Apple Developer Program membership (99 USD a year, or the
+local price). [Sponsor Vertex](https://github.com/sponsors/cicciocanestro), once or monthly,
+to help pay for it: with it, releases will be signed with a Developer ID and notarized by
+Apple. Vertex stays free and MIT licensed either way.
 
 ## Features
 
@@ -372,8 +379,8 @@ release requires dependencies for both architectures.
 
 #### Developer ID and notarization
 
-Developer ID signing, hardened runtime and Apple notarization are not planned for now, but
-the build already supports them for anyone building with a Developer ID: `VERTEX_SIGN_IDENTITY` selects the signing identity
+Official releases will use Developer ID signing and Apple notarization once
+[sponsorships](#support-vertex) cover the membership. The build already supports them for anyone building with a Developer ID: `VERTEX_SIGN_IDENTITY` selects the signing identity
 (Developer ID builds get the hardened runtime and timestamp) and `Scripts/notarize.sh`
 submits the DMG to `notarytool` and staples the ticket.
 
@@ -499,7 +506,7 @@ request, and the browser is outside the proxy and interface chosen in the app.
 - macOS 15.0+ on Apple Silicon (arm64) only; Intel is out of scope for now (it would need a
   universal build with dependencies for both architectures).
 - Self-signed, not notarized signature: expect a Gatekeeper confirmation on another Mac.
-  Notarization is out of scope for now; the build already supports it (see above).
+  Notarization waits for an Apple Developer membership (see [Support Vertex](#support-vertex)).
 - Italian or English interface based on the system language; no other translations.
 - Deliberately minimal: no RSS, built-in torrent search or scheduler.
 - The DMG is specific to the build Mac's architecture (arm64 on Apple Silicon).

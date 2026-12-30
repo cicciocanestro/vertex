@@ -74,8 +74,9 @@ which sentence to fix.
 
 Vertex is stable. A change is in scope when it fixes a security problem, fixes a bug users can
 see, keeps Vertex working on a new macOS version, updates a pinned dependency or adds a small
-feature that fits a native, minimal, fail-closed client. RSS, built-in search, a scheduler,
-Apple notarization and Intel Macs are out of scope for now. Security and user-visible bug
+feature that fits a native, minimal, fail-closed client. RSS, built-in search, a scheduler
+and Intel Macs are out of scope for now; Apple notarization is planned once sponsorships pay
+for the developer membership. Security and user-visible bug
 fixes ship as patch releases (x.y.Z); everything else waits for the next minor release.
 
 ## Releases
